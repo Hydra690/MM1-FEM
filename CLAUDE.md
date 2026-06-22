@@ -16,7 +16,9 @@ To syntax-check a JS file without running it:
 ```
 node --check js/shared.js
 node --check js/torsion.js
-node --check js/flexion.js
+node --check js/flexion-model.js
+node --check js/flexion-solve.js
+node --check js/flexion-view.js
 node --check js/axial.js
 node --check js/main.js
 ```
@@ -25,18 +27,24 @@ Note: the app now references the manual screenshots from `assets/*.jpg` (previou
 
 ## Architecture
 
-Single-page app, three switchable modules (Torsión / Flexión / Axial), loaded via plain `<script>` tags in `index.html`. Script load order matters: `shared.js` → `torsion.js` → `flexion.js` → `axial.js` → `main.js`.
+Single-page app, three switchable modules (Torsión / Flexión / Axial), loaded via plain `<script>` tags in `index.html`. Script load order matters: `shared.js` → `torsion.js` → `flexion-model.js` → `flexion-solve.js` → `flexion-view.js` → `axial.js` → `main.js`.
 
 ```
-index.html      Layout for all three modules, all DOM. ~890 lines.
-css/style.css   All styling (~1420 lines). CSS variables: --bg, --acc, --brd, --txt, --mono.
-assets/         Manual screenshots (manual-1..5-*.jpg), lazy-loaded.
-js/shared.js    Cross-module utilities: parseSci, evalExpr, luSolve, bandedSolve, unit system, sciField. (~530 lines)
-js/torsion.js   Torsion FEM module. Global state: segs[], loads[], charts{}, lastSolveData. (~2330 lines)
-js/flexion.js   Flexion FEM module. Global state: fSegs[], fLoads[], fSupports[], fCharts{}. (~4320 lines)
-js/axial.js     Axial FEM module — two sub-modules (Ejes 1D, Barras 2D truss). State prefixed e*/b*. (~2020 lines)
-js/main.js      Module switching (switchModule), torsion init sequence, manual drawer. (~80 lines)
+index.html         Layout for all three modules, all DOM. ~900 lines.
+css/style.css      All styling (~1450 lines). CSS variables: --bg, --acc, --brd, --txt, --mono.
+assets/            Manual screenshots (manual-1..5-*.jpg), lazy-loaded.
+js/shared.js       Cross-module utilities: parseSci, evalExpr, luSolve, bandedSolve, unit factors,
+                   sciField, downloadText/toCSV, lsSave/Load, share-link, createUndoManager, exportResultsPNG.
+js/torsion.js      Torsion FEM module. Global state: segs[], loads[], charts{}, lastSolveData.
+js/flexion-model.js Flexion state/undo/units/supports/segments/sections/loads. State: fSegs[], fLoads[], fSupports[].
+js/flexion-solve.js Flexion FEM solver: fElemK, fSolveUI, fSolve.
+js/flexion-view.js  Flexion charts, canvas diagrams, section viewer, fInit, save/load/share/export.
+js/axial.js        Axial FEM module — two sub-modules (Ejes 1D, Barras 2D truss). State prefixed e*/b*.
+js/main.js         Module switching, init, global error banner, autosave + share-link loading, manual drawer.
 ```
+
+The flexion module is split across three files that share one global scope (no ES modules), so the
+`<script>` order above is load-bearing: model → solve → view.
 
 ### Module Pattern
 
@@ -58,11 +66,11 @@ Conversion helpers in `shared.js`: `u2si_moment(v)`, `si2u_stress(v)`, etc.
 
 **Torsion** (`torsion.js → solve()`): 1 DOF/node (angle φ). Element stiffness `ke = GJ/le × [1,-1;-1,1]`. Supports variable cross-section (tapered) and composite (bimaterial) shafts. `getGJ(x, L)` interpolates diameter linearly along a segment.
 
-**Flexion** (`flexion.js → fSolve()`): 2 DOF/node (deflection v, rotation θ). Euler-Bernoulli element. `fElemK(EI, le)` returns the 4×4 Hermitian stiffness matrix. Distributed loads use 5-point Gauss quadrature with Hermite shape functions. Thermal loads become equivalent fictitious moments: `M_T = EI·α·ΔT/h` per element. After solve, moment is `M_FEM - EI·κ_T` to remove the fictitious part.
+**Flexion** (`flexion-solve.js → fSolve()`): 2 DOF/node (deflection v, rotation θ). Euler-Bernoulli element. `fElemK(EI, le)` returns the 4×4 Hermitian stiffness matrix. Distributed loads use 5-point Gauss quadrature with Hermite shape functions. Thermal loads become equivalent fictitious moments: `M_T = EI·α·ΔT/h` per element. After solve, moment is `M_FEM - EI·κ_T` to remove the fictitious part.
 
 For singular systems (pivot < 1e-15), `luSolve` returns `null` → displayed as "estructura inestable". Flexion also has a banded solver (`bandedSolve` in `shared.js`, O(n·bw²)) used by the main beam solve.
 
-**Flexion axial sub-solver** (`fAxialSolve` inside `flexion.js`): activated when any load has `tipo='axial'` or any support has `restrictU=true`. Runs as a separate FEM bar system in parallel with the bending solve. Results feed into `σ = N/A ± M·c/I`. This is distinct from the standalone Axial module below.
+**Flexion axial sub-solver** (`fAxialSolve` inside `flexion-solve.js`): activated when any load has `tipo='axial'` or any support has `restrictU=true`. Runs as a separate FEM bar system in parallel with the bending solve. Results feed into `σ = N/A ± M·c/I`. This is distinct from the standalone Axial module below.
 
 **Axial module** (`axial.js`) — two independent sub-modules switched via `switchAxialSub('ejes'|'barras')`:
 
@@ -83,9 +91,16 @@ Project save/load for the axial module is `aSaveProject()` / `aLoadProject(file)
 
 All charts use Chart.js 4.4.1 (`'line'` type) with `chartjs-plugin-annotation` for the y=0 reference line. Created/updated via `fMkChart(id, xs, ys, opts)`. Click on a chart calls `fOnChartClick(x)` which redraws the section viewer (`drawFlexSection`) at that x position.
 
-### Undo/Redo (Flexion only)
+### Undo/Redo (all three modules)
 
-`fPushUndo()` snapshots full state before destructive operations (add/delete segment, load, support). `fTrackEdit()` is a 900ms debounced snapshot for field edits. Max 60 entries. State restored via `fApplySnap(snap)`.
+Flexion has its own `fPushUndo()`/`fTrackEdit()`/`fApplySnap()`. Torsion and axial use the shared `createUndoManager({snapshot, restore, updateUI})` factory in `shared.js`, wired as `tPushUndo/tTrackEdit/tUndo/tRedo` and `aPushUndo/aTrackEdit/aUndo/aRedo`. In all cases: `push()` before destructive ops (add/delete), `trackEdit()` is a 900ms debounced snapshot for field edits, max 60 entries, Ctrl+Z / Ctrl+Y bound per visible module. Snapshots reuse each module's `getProjectData`/`applyProjectData` (axial covers both Ejes and Barras).
+
+### Persistence, sharing & export (shared helpers in `shared.js`)
+
+- **Autosave:** `lsSave/lsLoad/lsClear` persist each module to `localStorage`; `main.js` restores on load and saves on `beforeunload`/`visibilitychange`.
+- **Share link:** `buildShareLink/copyShareLink/decodeShareHash` encode a project as base64 in the URL hash (`#fstate`/`#tstate`/`#astate`); `main.js loadFromHash()` dispatches and switches module.
+- **Export:** `downloadText`/`toCSV` back the per-module CSV export; `exportResultsPNG(opts)` composites diagram + charts into a PNG for all three modules.
+- **Import validation:** `validateImport`/`safeObjArray` guard JSON import in all modules.
 
 ## Adding a New Module
 
