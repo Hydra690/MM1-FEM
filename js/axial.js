@@ -94,6 +94,27 @@ function switchAxialSub(sub) {
   setTimeout(() => { sub === 'ejes' ? eDrawDiagram() : bDrawTruss(); }, 60);
 }
 
+// ── UNDO / REDO (covers both sub-modules via aGetProjectData) ──
+const _aUndo = createUndoManager({
+  snapshot: () => JSON.stringify(aGetProjectData()),
+  restore:  snap => aApplyProjectData(JSON.parse(snap)),
+  updateUI: (canU, canR) => {
+    const u = document.getElementById('aUndoBtn'); if (u) u.disabled = !canU;
+    const r = document.getElementById('aRedoBtn'); if (r) r.disabled = !canR;
+  },
+});
+function aPushUndo()  { _aUndo.push(); }
+function aTrackEdit() { _aUndo.trackEdit(); }
+function aUndo()      { _aUndo.undo(); }
+function aRedo()      { _aUndo.redo(); }
+document.addEventListener('keydown', e => {
+  if (document.getElementById('moduleAxial')?.style.display === 'none') return;
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'TEXTAREA') return;
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); aUndo(); }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y' || (e.shiftKey && (e.key === 'z' || e.key === 'Z')))) { e.preventDefault(); aRedo(); }
+});
+
 // ══════════════════════════════════════════════════════════════
 // EJES — 1D AXIAL BAR
 // ══════════════════════════════════════════════════════════════
@@ -123,6 +144,7 @@ function eMkSeg(id, xa, xb) {
 }
 
 function eAddSeg() {
+  aPushUndo();
   const n = eSegs.length;
   if (n === 0) {
     const s = eMkSeg(++eSid, 0, 1);
@@ -142,6 +164,7 @@ function eDelSeg(id) {
   if (eSegs.length <= 1) return;
   const i = eSegs.findIndex(s => s.id===id);
   if (i < 0) return;
+  aPushUndo();
   if (i < eSegs.length-1) eSegs[i+1].xa = eSegs[i].xa;
   eSegs.splice(i, 1);
   // Remove gap: if deleting last segment → remove last gap; else remove gap at i (interface before next segment)
@@ -151,6 +174,7 @@ function eDelSeg(id) {
 }
 
 function eSetGap(i, val) {
+  aTrackEdit();
   const v = parseFloat(val);
   eGaps[i] = isNaN(v) || v < 0 ? 0 : aLtoSI(v);
   eDrawDiagram();
@@ -179,6 +203,7 @@ function eSetSegBoundary(id, val) {
   if (isNaN(v)) return;
   const vSI = aLtoSI(v);
   const s = eSegs.find(s => s.id===id); if (!s) return;
+  aTrackEdit();
   const i = eSegs.indexOf(s);
   s.xb = Math.max(s.xa+1e-6, Math.min(i<eSegs.length-1 ? eSegs[i+1].xb-1e-6 : Infinity, vSI));
   if (i < eSegs.length-1) eSegs[i+1].xa = s.xb;
@@ -190,6 +215,7 @@ function eSetSeg(id, field, rawVal) {
   const s = eSegs.find(s => s.id===id); if (!s) return;
   const v = typeof rawVal==='number' ? rawVal : (parseSci ? parseSci(String(rawVal)) : parseFloat(rawVal));
   if (isNaN(v)) return;
+  aTrackEdit();
   const lenFields = ['d','di','d2','di2','b','h','b2','h2','t','t2','bI','hI'];
   if (lenFields.includes(field)) {
     s[field] = aDimToSI(v);
@@ -279,6 +305,7 @@ function eGetSecType(s) { return s.secType || 'circ'; }
 
 function eSetSecType(id, type) {
   const s = eSegs.find(s => s.id===id); if (!s) return;
+  aPushUndo();
   s.secType = type;
   // Sensible defaults when switching into composite types
   if (type==='compCirc' && !(s.di>0)) s.di = s.d * 0.5;
@@ -289,6 +316,7 @@ function eSetSecType(id, type) {
 
 function eToggleVariable(id) {
   const s = eSegs.find(s => s.id===id); if (!s) return;
+  aPushUndo();
   s.variable = !s.variable;
   if (s.variable) {
     if (s.d2  === undefined) s.d2  = s.d;
@@ -502,6 +530,7 @@ function eGetKB() {
 
 // ── Loads ─────────────────────────────────────────────────────
 function eAddLoad(tipo) {
+  aPushUndo();
   const L = eGetL();
   tipo = tipo || 'pun';
   if      (tipo==='pun')  eLoads.push({id:++eLid, tipo:'pun',  x:L/2, val:0});
@@ -512,12 +541,16 @@ function eAddLoad(tipo) {
 }
 
 function eDelLoad(id) {
-  eLoads.splice(eLoads.findIndex(l=>l.id===id), 1);
+  const i = eLoads.findIndex(l=>l.id===id);
+  if (i < 0) return;
+  aPushUndo();
+  eLoads.splice(i, 1);
   eRenderLoads();
 }
 
 function eSetLoad(id, field, rawVal) {
   const l = eLoads.find(l => l.id===id); if (!l) return;
+  aTrackEdit();
   const posFields = ['x','xa','xb'];
   if (posFields.includes(field)) {
     const v = parseFloat(rawVal); if (!isNaN(v)) l[field] = aLtoSI(v);
@@ -1502,12 +1535,14 @@ let bLastSolveData = null;
 
 // ── Nodes ─────────────────────────────────────────────────────
 function bAddNode() {
+  aPushUndo();
   const n=bNodes.length;
   const x=n?bNodes[n-1].x+1:0, y=n?bNodes[n-1].y:0;
   bNodes.push({id:++bNid, x:aLtoSI(x), y:aLtoSI(y)});
   bRenderNodes(); bDrawTruss();
 }
 function bDelNode(id) {
+  aPushUndo();
   // Remove connected bars and supports/loads
   bBars     = bBars.filter(b=>b.nA!==id&&b.nB!==id);
   bSupports = bSupports.filter(s=>s.nodeId!==id);
@@ -1518,6 +1553,7 @@ function bDelNode(id) {
 function bSetNode(id, field, val) {
   const n=bNodes.find(n=>n.id===id); if(!n) return;
   const v=parseFloat(val); if(isNaN(v)) return;
+  aTrackEdit();
   n[field]=aLtoSI(v);
   bDrawTruss();
 }
@@ -1538,18 +1574,23 @@ function bRenderNodes() {
 function bAddBar() {
   if(bNodes.length<2){aShowErr('Necesitás al menos 2 nodos para agregar una barra.');return;}
   aShowErr('');
+  aPushUndo();
   const n1=bNodes[0],n2=bNodes[1];
   bBars.push({id:++bBid, nA:n1.id, nB:n2.id, E:200e9, A:1e-4, delta:0});
   bRenderBars(); bDrawTruss();
 }
 function bDelBar(id) {
-  bBars.splice(bBars.findIndex(b=>b.id===id),1);
+  const i=bBars.findIndex(b=>b.id===id);
+  if(i<0) return;
+  aPushUndo();
+  bBars.splice(i,1);
   bRenderBars(); bDrawTruss();
 }
 function bSetBar(id, field, rawVal) {
   const b=bBars.find(b=>b.id===id); if(!b) return;
   const v=parseSci?parseSci(String(rawVal)):parseFloat(rawVal);
   if(isNaN(v)) return;
+  aTrackEdit();
   if(field==='E')     b.E     = aEtoSI(v);
   else if(field==='A') b.A    = aAreaToSI(v);
   else if(field==='delta') b.delta = aLtoSI(v);
@@ -1591,15 +1632,20 @@ function bRenderBars() {
 function bAddSupport() {
   if(!bNodes.length){aShowErr('Agrega nodos primero.');return;}
   aShowErr('');
+  aPushUndo();
   bSupports.push({id:++bSpid, nodeId:bNodes[0].id, type:'pin'});
   bRenderSupports(); bDrawTruss();
 }
 function bDelSupport(id) {
-  bSupports.splice(bSupports.findIndex(s=>s.id===id),1);
+  const i=bSupports.findIndex(s=>s.id===id);
+  if(i<0) return;
+  aPushUndo();
+  bSupports.splice(i,1);
   bRenderSupports(); bDrawTruss();
 }
 function bSetSupport(id, field, val) {
   const s=bSupports.find(s=>s.id===id); if(!s) return;
+  aTrackEdit();
   if(field==='nodeId') s.nodeId=parseInt(val);
   else s[field]=val;
   bDrawTruss();
@@ -1627,15 +1673,20 @@ function bRenderSupports() {
 function bAddLoad() {
   if(!bNodes.length){aShowErr('Agrega nodos primero.');return;}
   aShowErr('');
+  aPushUndo();
   bLoads.push({id:++bLid2, nodeId:bNodes[0].id, Fx:0, Fy:0});
   bRenderLoads(); bDrawTruss();
 }
 function bDelLoad(id) {
-  bLoads.splice(bLoads.findIndex(l=>l.id===id),1);
+  const i=bLoads.findIndex(l=>l.id===id);
+  if(i<0) return;
+  aPushUndo();
+  bLoads.splice(i,1);
   bRenderLoads(); bDrawTruss();
 }
 function bSetLoad(id, field, rawVal) {
   const l=bLoads.find(l=>l.id===id); if(!l) return;
+  aTrackEdit();
   if(field==='nodeId') { l.nodeId=parseInt(rawVal); bRenderLoads(); bDrawTruss(); return; }
   const v=parseSci?parseSci(String(rawVal)):parseFloat(rawVal);
   l[field]=isNaN(v)?0:aFtoSI(v);

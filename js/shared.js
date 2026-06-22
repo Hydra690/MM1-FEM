@@ -389,6 +389,44 @@ function decodeShareHash(hashKey) {
   catch (e) { return null; }
 }
 
+// ── GENERIC UNDO/REDO MANAGER ─────────────────────────────────
+// Parameterised by a snapshot() → string and restore(string). Mirrors the
+// flexion undo behaviour: push() before destructive ops, trackEdit() (debounced)
+// for field edits, undo()/redo() walk the stacks. updateUI(canUndo,canRedo)
+// is called whenever the stacks change.
+function createUndoManager({ snapshot, restore, updateUI, max = 60 }) {
+  const undoStack = [], redoStack = [];
+  let preEdit = null, timer = null;
+  const refresh = () => { if (updateUI) updateUI(undoStack.length > 0, redoStack.length > 0); };
+  const pushSnap = snap => {
+    undoStack.push(snap);
+    if (undoStack.length > max) undoStack.shift();
+    redoStack.length = 0;
+    refresh();
+  };
+  return {
+    push() { pushSnap(snapshot()); },
+    trackEdit() {
+      if (!preEdit) preEdit = snapshot();
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (preEdit) { pushSnap(preEdit); preEdit = null; } }, 900);
+    },
+    undo() {
+      if (!undoStack.length) return;
+      redoStack.push(snapshot());
+      restore(undoStack.pop());
+      refresh();
+    },
+    redo() {
+      if (!redoStack.length) return;
+      undoStack.push(snapshot());
+      restore(redoStack.pop());
+      refresh();
+    },
+    refresh,
+  };
+}
+
 function luSolve(A, b) {
   const n = b.length, M = A.map(r => [...r]), x = [...b];
   for (let i = 0; i < n; i++) {

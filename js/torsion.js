@@ -24,8 +24,29 @@ let lastSolveData = null;  // { T, tau, GJe, le, phi, nEl, L }
 // State for interactive τ(r) diagram hover/click
 let stpDiagState = null;
 
+// ── UNDO / REDO ───────────────────────────────────────────────
+const _tUndo = createUndoManager({
+  snapshot: () => JSON.stringify(tGetProjectData()),
+  restore:  snap => tApplyProjectData(JSON.parse(snap)),
+  updateUI: (canU, canR) => {
+    const u = document.getElementById('tUndoBtn'); if (u) u.disabled = !canU;
+    const r = document.getElementById('tRedoBtn'); if (r) r.disabled = !canR;
+  },
+});
+function tPushUndo()  { _tUndo.push(); }
+function tTrackEdit() { _tUndo.trackEdit(); }
+function tUndo()      { _tUndo.undo(); }
+function tRedo()      { _tUndo.redo(); }
+document.addEventListener('keydown', e => {
+  if (document.getElementById('moduleTorsion')?.style.display === 'none') return;
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'TEXTAREA') return;
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); tUndo(); }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y' || (e.shiftKey && (e.key === 'z' || e.key === 'Z')))) { e.preventDefault(); tRedo(); }
+});
 
 function addSeg() {
+  tPushUndo();
   const n = segs.length;
   const u = currentUnits;
 
@@ -67,6 +88,7 @@ function addSeg() {
 
 function delSeg(id) {
   if (segs.length <= 1) return;
+  tPushUndo();
   const i = segs.findIndex(s => s.id === id);
   if (i < 0) return;
 
@@ -103,6 +125,7 @@ function setSegBoundary(id, field, rawVal) {
 
   const i = segs.findIndex(s => s.id === id);
   if (i < 0) return;
+  tTrackEdit();
   const s = segs[i];
 
   if (field === 'xb') {
@@ -125,6 +148,7 @@ function setSegBoundary(id, field, rawVal) {
 function setSeg(id, field, val) {
   const s = segs.find(s => s.id === id);
   if (!s) return;
+  tTrackEdit();
 
   const n = typeof val === 'number' ? val : parseSci(String(val));
   s[field] = isNaN(n) ? +val : n;
@@ -559,6 +583,7 @@ function getKB() {
 
 // ── LOADS ─────────────────────────────────────────────────────
 function addLoad(tipo) {
+  tPushUndo();
   const L = +iL();
   const id = ++lid;
   // Default values in user units (stored as user units, converted at solve time)
@@ -571,13 +596,16 @@ function addLoad(tipo) {
 
 function delLoad(id) {
   const i = loads.findIndex(l => l.id === id);
-  if (i >= 0) loads.splice(i,1);
+  if (i < 0) return;
+  tPushUndo();
+  loads.splice(i,1);
   renderLoads();
 }
 
 function setLoad(id, field, val) {
   const l = loads.find(l => l.id === id);
   if (!l) return;
+  tTrackEdit();
   if (field === 'expr') {
     l[field] = val;
   } else {
