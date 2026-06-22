@@ -22,7 +22,12 @@ function showGlobalError(msg) {
   box.style.display = 'block';
 }
 window.addEventListener('error', e => {
-  showGlobalError((e && e.message) || 'desconocido');
+  const msg = (e && e.message) || '';
+  // Ignore opaque cross-origin "Script error." events: the browser strips all
+  // detail from exceptions raised inside CDN scripts (e.g. Chart.js), so they
+  // carry nothing actionable and shouldn't alarm the user.
+  if (!msg || /^script error\.?$/i.test(msg)) return;
+  showGlobalError(msg);
 });
 window.addEventListener('unhandledrejection', e => {
   const r = e && e.reason;

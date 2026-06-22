@@ -56,13 +56,17 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
     data:{labels,datasets:[{data,borderColor:color,backgroundColor:color+'14',fill:true,tension:stepped?0:tension,pointRadius:0,pointHoverRadius:4,pointHitRadius:12,borderWidth:1.5,stepped:stepped||false}]},
     options:{responsive:true,maintainAspectRatio:false,animation:{duration:280},interaction:{mode:'nearest',intersect:false},
       onClick:(evt,elements,ci)=>{
-        const pts=ci.getElementsAtEventForMode(evt,'nearest',{intersect:false},true);
-        if(pts.length){
-          fSelectedPoints[id]=pts[0].index;
-          fLastClickedChart = id;
-          fMkChart(id,labels,data,color,yLbl,stepped,dec,reverseY,tension,includeZero);
-          drawBeamDiagram();
-        }
+        // Wrapped so a redraw error can't bubble through the Chart.js CDN bundle
+        // (where the browser would mask it as an opaque "Script error.").
+        try {
+          const pts=ci.getElementsAtEventForMode(evt,'nearest',{intersect:false},true);
+          if(pts.length){
+            fSelectedPoints[id]=pts[0].index;
+            fLastClickedChart = id;
+            fMkChart(id,labels,data,color,yLbl,stepped,dec,reverseY,tension,includeZero);
+            drawBeamDiagram();
+          }
+        } catch(err) { console.error('Error en click de gráfica de flexión:', err); }
       },
       onHover:(event,active,ci)=>{ci.canvas.style.cursor=active.length?'crosshair':'default';},
       plugins:{legend:{display:false},annotation:{annotations},
