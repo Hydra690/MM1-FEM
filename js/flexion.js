@@ -122,8 +122,8 @@ document.addEventListener('keydown', e => {
 // fUnitLen / fUnitE sólo afectan display e input.
 let fUnitLen = 'm';    // 'm' | 'cm' | 'mm'
 let fUnitE   = 'MPa';  // 'MPa' | 'GPa' | 'kgcm2' | 'tcm2'
-const _fLenFactor = { m: 1, cm: 0.01, mm: 0.001 };
-const _fEFactor   = { MPa: 1e6, GPa: 1e9, kgcm2: 98066.5, tcm2: 98066500 };
+const _fLenFactor = LEN_TO_M;                                               // ← shared.js
+const _fEFactor   = { MPa: 1e6, GPa: 1e9, kgcm2: KGFCM2_TO_PA, tcm2: TFCM2_TO_PA };
 function fLenToSI(v)   { return (parseFloat(v) || 0) * (_fLenFactor[fUnitLen] || 1); }
 function fLenFromSI(v) { return v / (_fLenFactor[fUnitLen] || 1); }
 function fEToSI(v)     { return (parseFloat(v) || 0) * (_fEFactor[fUnitE]   || 1e6); }
@@ -145,11 +145,11 @@ let fUnitStress = 'MPa';  // 'MPa'|'kPa'|'kgcm2'|'tcm2' — tensión (resultados
 let fUnitDeltaV = 'mm';   // 'm'|'cm'|'mm'   — asentamiento vertical
 let fUnitDeltaR = 'mrad'; // 'rad'|'mrad'    — giro prescrito
 
-const _fForceFactor  = { N:1, kN:1e3, kgf:9.80665, tf:9806.65 };
-const _fSpanFactor   = { m:1, cm:0.01, mm:0.001 };
+const _fForceFactor  = FORCE_TO_N;                                          // ← shared.js
+const _fSpanFactor   = LEN_TO_M;                                            // ← shared.js
 const _fDeflFactor   = { m:1, mm:1e-3, 'μm':1e-6 };
-const _fStressFactor = { MPa:1e6, kPa:1e3, kgcm2:98066.5, tcm2:98066500 };
-const _fDeltaVFactor = { m:1, cm:0.01, mm:0.001 };
+const _fStressFactor = { MPa:1e6, kPa:1e3, kgcm2:KGFCM2_TO_PA, tcm2:TFCM2_TO_PA };
+const _fDeltaVFactor = LEN_TO_M;                                            // ← shared.js
 const _fDeltaRFactor = { rad:1, mrad:0.001 };
 
 // Fuerza / Momento (factor idéntico — momento = fuerza × m)
@@ -4229,7 +4229,7 @@ function fShareLink() {
       const btn = document.getElementById('fShareBtn');
       if (btn) { const orig = btn.textContent; btn.textContent = '✓ Copiado'; setTimeout(() => { btn.textContent = orig; }, 2000); }
     });
-  } catch(e) { alert('No se pudo copiar el enlace: ' + e.message); }
+  } catch(e) { fShowErr('No se pudo copiar el enlace: ' + e.message); setTimeout(() => fShowErr(''), 4000); }
 }
 
 function fLoadFromHash() {
@@ -4246,7 +4246,7 @@ function fLoadFromHash() {
 
 // ── EXPORTAR RESULTADOS (PNG) ─────────────────────────────────
 function fExportPNG() {
-  if (!fLastSolveData) { alert('Calcula primero para exportar resultados.'); return; }
+  if (!fLastSolveData) { fShowErr('Calcula primero para exportar resultados.'); setTimeout(() => fShowErr(''), 3500); return; }
   const BG = '#0d0f10', BG2 = '#14171a', BG3 = '#1b1f23';
   const W = 900, PAD = 24, HEADER = 90, BEAM_H = 160, CHART_H = 190, GAP = 8;
 

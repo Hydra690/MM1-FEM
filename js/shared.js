@@ -1,7 +1,7 @@
 // ══════════════════════════════════════════════════════════════
 // shared.js — Utilidades comunes para Torsión y Flexión FEM
 // Contenido:
-//   · UNIT_SYSTEMS + setUnits + funciones de conversión
+//   · Factores de unidad canónicos + estado de unidades de Torsión + conversión
 //   · parseSci, fmtSciPreview, sciField, initSciBadges
 //   · evalExpr
 //   · luSolve
@@ -18,201 +18,18 @@
 //
 // For display: SIvalue / fromSI_xxx gives user units
 
-const UNIT_SYSTEMS = {
-  SI_N: {
-    id: 'SI_N',
-    label: 'N · m · GPa',
-    // lengths stay in m, forces in N, moments in N·m, G in GPa
-    toSI_moment: 1,           // N·m → N·m
-    toSI_momentPerLen: 1,     // N·m/m → N·m/m
-    toSI_G: 1e9,              // GPa → Pa
-    toSI_springK: 1,          // N·m/rad → N·m/rad
-    fromSI_moment: 1,
-    fromSI_momentPerLen: 1,
-    fromSI_G: 1e-9,
-    fromSI_springK: 1,
-    fromSI_stress: 1e-6,      // Pa → MPa
-    unitMoment: 'N·m',
-    unitMomentPerLen: 'N·m/m',
-    unitG: 'GPa',
-    unitSpringK: 'N·m/rad',
-    unitStress: 'MPa',
-    unitGJ: 'kN·m²',
-    fromSI_GJ: 1e-3,
-    defaultG: 79.3,
-    defaultSpringK: 1000,
-    hintText: 'Entradas en N, m, GPa. Ángulo en mrad, esfuerzo en MPa.',
-  },
-  SI_kN: {
-    id: 'SI_kN',
-    label: 'kN · m · GPa',
-    toSI_moment: 1e3,         // kN·m → N·m
-    toSI_momentPerLen: 1e3,   // kN·m/m → N·m/m
-    toSI_G: 1e9,              // GPa → Pa
-    toSI_springK: 1e3,        // kN·m/rad → N·m/rad
-    fromSI_moment: 1e-3,
-    fromSI_momentPerLen: 1e-3,
-    fromSI_G: 1e-9,
-    fromSI_springK: 1e-3,
-    fromSI_stress: 1e-3,      // Pa → kPa  (but we show in GPa equiv → use MPa/1000 → kPa)
-    unitMoment: 'kN·m',
-    unitMomentPerLen: 'kN·m/m',
-    unitG: 'GPa',
-    unitSpringK: 'kN·m/rad',
-    unitStress: 'kPa',
-    unitGJ: 'kN·m²',
-    fromSI_GJ: 1e-3,
-    defaultG: 79.3,
-    defaultSpringK: 1,
-    hintText: 'Entradas en kN, m, GPa. Ángulo en mrad, esfuerzo en kPa.',
-  },
-  kgf: {
-    id: 'kgf',
-    label: 'kgf · m · kgf/m²',
-    // 1 kgf = 9.80665 N
-    toSI_moment: 9.80665,           // kgf·m → N·m
-    toSI_momentPerLen: 9.80665,     // kgf·m/m → N·m/m
-    toSI_G: 9.80665,                // kgf/m² → Pa
-    toSI_springK: 9.80665,          // kgf·m/rad → N·m/rad
-    fromSI_moment: 1/9.80665,
-    fromSI_momentPerLen: 1/9.80665,
-    fromSI_G: 1/9.80665,
-    fromSI_springK: 1/9.80665,
-    fromSI_stress: 1/9.80665,       // Pa → kgf/m²
-    unitMoment: 'kgf·m',
-    unitMomentPerLen: 'kgf·m/m',
-    unitG: 'kgf/m²',
-    unitSpringK: 'kgf·m/rad',
-    unitStress: 'kgf/m²',
-    unitGJ: 'kgf·m²',
-    fromSI_GJ: 1/9.80665,
-    defaultG: 79.3e9/9.80665,
-    defaultSpringK: 1000/9.80665,
-    hintText: 'Entradas en kgf, m, kgf/m². Ángulo en mrad, esfuerzo en kgf/m².',
-  },
-  tf: {
-    id: 'tf',
-    label: 'tf · m · tf/m²',
-    // 1 tf = 1000 kgf = 9806.65 N
-    toSI_moment: 9806.65,
-    toSI_momentPerLen: 9806.65,
-    toSI_G: 9806.65,
-    toSI_springK: 9806.65,
-    fromSI_moment: 1/9806.65,
-    fromSI_momentPerLen: 1/9806.65,
-    fromSI_G: 1/9806.65,
-    fromSI_springK: 1/9806.65,
-    fromSI_stress: 1/9806.65,
-    unitMoment: 'tf·m',
-    unitMomentPerLen: 'tf·m/m',
-    unitG: 'tf/m²',
-    unitSpringK: 'tf·m/rad',
-    unitStress: 'tf/m²',
-    unitGJ: 'tf·m²',
-    fromSI_GJ: 1/9806.65,
-    defaultG: 79.3e9/9806.65,
-    defaultSpringK: 1000/9806.65,
-    hintText: 'Entradas en tf, m, tf/m². Ángulo en mrad, esfuerzo en tf/m².',
-  },
-  // ── cm² systems: moment in N·m or kN·m, G in pressure/cm²  ──
-  // 1 kgf/cm² = 98066.5 Pa
-  // 1 kN/cm²  = 10000000 Pa = 10 MPa
-  N_cm2: {
-    id: 'N_cm2',
-    label: 'N · m · kgf/cm²',
-    toSI_moment: 1,
-    toSI_momentPerLen: 1,
-    toSI_G: 98066.5,           // kgf/cm² → Pa
-    toSI_springK: 1,
-    fromSI_moment: 1,
-    fromSI_momentPerLen: 1,
-    fromSI_G: 1/98066.5,
-    fromSI_springK: 1,
-    fromSI_stress: 1/98066.5,  // Pa → kgf/cm²
-    unitMoment: 'N·m',
-    unitMomentPerLen: 'N·m/m',
-    unitG: 'kgf/cm²',
-    unitSpringK: 'N·m/rad',
-    unitStress: 'kgf/cm²',
-    unitGJ: 'N·m²',
-    fromSI_GJ: 1,
-    defaultG: 79.3e9/98066.5,   // ~808500 kgf/cm²
-    defaultSpringK: 1000,
-    hintText: 'Entradas en N, m, kgf/cm². Ángulo en mrad, esfuerzo en kgf/cm².',
-  },
-  kN_cm2: {
-    id: 'kN_cm2',
-    label: 'kN · m · kN/cm²',
-    toSI_moment: 1e3,
-    toSI_momentPerLen: 1e3,
-    toSI_G: 1e7,               // kN/cm² → Pa  (1 kN/cm² = 10 MPa = 1e7 Pa)
-    toSI_springK: 1e3,
-    fromSI_moment: 1e-3,
-    fromSI_momentPerLen: 1e-3,
-    fromSI_G: 1e-7,
-    fromSI_springK: 1e-3,
-    fromSI_stress: 1e-7,       // Pa → kN/cm²
-    unitMoment: 'kN·m',
-    unitMomentPerLen: 'kN·m/m',
-    unitG: 'kN/cm²',
-    unitSpringK: 'kN·m/rad',
-    unitStress: 'kN/cm²',
-    unitGJ: 'kN·m²',
-    fromSI_GJ: 1e-3,
-    defaultG: 79.3e9/1e7,      // 7930 kN/cm²  (≈ 79.3 GPa)
-    defaultSpringK: 1,
-    hintText: 'Entradas en kN, m, kN/cm². Ángulo en mrad, esfuerzo en kN/cm².',
-  },
-  kgf_cm2: {
-    id: 'kgf_cm2',
-    label: 'kgf · m · kgf/cm²',
-    toSI_moment: 9.80665,
-    toSI_momentPerLen: 9.80665,
-    toSI_G: 98066.5,
-    toSI_springK: 9.80665,
-    fromSI_moment: 1/9.80665,
-    fromSI_momentPerLen: 1/9.80665,
-    fromSI_G: 1/98066.5,
-    fromSI_springK: 1/9.80665,
-    fromSI_stress: 1/98066.5,
-    unitMoment: 'kgf·m',
-    unitMomentPerLen: 'kgf·m/m',
-    unitG: 'kgf/cm²',
-    unitSpringK: 'kgf·m/rad',
-    unitStress: 'kgf/cm²',
-    unitGJ: 'kgf·m²',
-    fromSI_GJ: 1/9.80665,
-    defaultG: 79.3e9/98066.5,
-    defaultSpringK: 1000/9.80665,
-    hintText: 'Entradas en kgf, m, kgf/cm². Ángulo en mrad, esfuerzo en kgf/cm².',
-  },
-  tf_cm2: {
-    id: 'tf_cm2',
-    label: 'tf · m · tf/cm²',
-    // 1 tf/cm² = 1000 kgf/cm² = 98066500 Pa
-    toSI_moment: 9806.65,
-    toSI_momentPerLen: 9806.65,
-    toSI_G: 98066500,
-    toSI_springK: 9806.65,
-    fromSI_moment: 1/9806.65,
-    fromSI_momentPerLen: 1/9806.65,
-    fromSI_G: 1/98066500,
-    fromSI_springK: 1/9806.65,
-    fromSI_stress: 1/98066500,
-    unitMoment: 'tf·m',
-    unitMomentPerLen: 'tf·m/m',
-    unitG: 'tf/cm²',
-    unitSpringK: 'tf·m/rad',
-    unitStress: 'tf/cm²',
-    unitGJ: 'tf·m²',
-    fromSI_GJ: 1/9806.65,
-    defaultG: 79.3e9/98066500, // ~0.8085 tf/cm²  → show as ~808.5 to be useful; actually 79.3GPa / 98066500 ≈ 808.5
-    defaultSpringK: 1000/9806.65,
-    hintText: 'Entradas en tf, m, tf/cm². Ángulo en mrad, esfuerzo en tf/cm².',
-  }
-};
+// ── CANONICAL UNIT FACTORS (single source of truth) ──────────
+// Every module's unit selectors reference these constants instead of
+// re-hardcoding the magic numbers, so the conversions can never drift apart.
+const KGF_TO_N     = 9.80665;    // 1 kgf      → N
+const TF_TO_N      = 9806.65;    // 1 tf       → N  (= 1000 kgf)
+const KGFCM2_TO_PA = 98066.5;    // 1 kgf/cm²  → Pa
+const TFCM2_TO_PA  = 98066500;   // 1 tf/cm²   → Pa
 
-let currentUnits = UNIT_SYSTEMS.SI_kN;  // overwritten by tBuildUnits() on init
+const FORCE_TO_N = { N: 1, kN: 1e3, kgf: KGF_TO_N, tf: TF_TO_N };  // → N
+const LEN_TO_M   = { m: 1, cm: 0.01, mm: 0.001 };                  // → m
+
+let currentUnits = {};  // built by tBuildUnits() on init (see main.js)
 
 // ── TORSION INDEPENDENT UNIT STATE ───────────────────────────
 let tUnitTorque = 'kNm';   // 'Nm'|'kNm'|'kgfm'|'tfm'
@@ -222,20 +39,20 @@ let tUnitStress = 'MPa';   // 'MPa'|'kPa'|'kgcm2'|'tcm2'
 const _tTorqueCfg = {
   Nm:   { toSI:1,          fromSI:1,            unit:'N\u00b7m',   unitPerLen:'N\u00b7m/m',   unitK:'N\u00b7m/rad',   unitGJ:'N\u00b7m\u00b2',   fromSI_GJ:1,         defK:1000 },
   kNm:  { toSI:1e3,        fromSI:1e-3,         unit:'kN\u00b7m',  unitPerLen:'kN\u00b7m/m',  unitK:'kN\u00b7m/rad',  unitGJ:'kN\u00b7m\u00b2',  fromSI_GJ:1e-3,      defK:1 },
-  kgfm: { toSI:9.80665,    fromSI:1/9.80665,    unit:'kgf\u00b7m', unitPerLen:'kgf\u00b7m/m', unitK:'kgf\u00b7m/rad', unitGJ:'kgf\u00b7m\u00b2', fromSI_GJ:1/9.80665, defK:102 },
-  tfm:  { toSI:9806.65,    fromSI:1/9806.65,    unit:'tf\u00b7m',  unitPerLen:'tf\u00b7m/m',  unitK:'tf\u00b7m/rad',  unitGJ:'tf\u00b7m\u00b2',  fromSI_GJ:1/9806.65, defK:0.1 },
+  kgfm: { toSI:KGF_TO_N,    fromSI:1/KGF_TO_N,    unit:'kgf\u00b7m', unitPerLen:'kgf\u00b7m/m', unitK:'kgf\u00b7m/rad', unitGJ:'kgf\u00b7m\u00b2', fromSI_GJ:1/KGF_TO_N, defK:102 },
+  tfm:  { toSI:TF_TO_N,    fromSI:1/TF_TO_N,    unit:'tf\u00b7m',  unitPerLen:'tf\u00b7m/m',  unitK:'tf\u00b7m/rad',  unitGJ:'tf\u00b7m\u00b2',  fromSI_GJ:1/TF_TO_N, defK:0.1 },
 };
 const _tGCfg = {
   GPa:   { toSI:1e9,       fromSI:1e-9,       unit:'GPa',       defG:79.3 },
   MPa:   { toSI:1e6,       fromSI:1e-6,       unit:'MPa',       defG:79300 },
-  kgcm2: { toSI:98066.5,   fromSI:1/98066.5,  unit:'kgf/cm\u00b2', defG:+(79.3e9/98066.5).toFixed(0) },
-  tcm2:  { toSI:98066500,  fromSI:1/98066500, unit:'tf/cm\u00b2',  defG:+(79.3e9/98066500).toFixed(3) },
+  kgcm2: { toSI:KGFCM2_TO_PA,   fromSI:1/KGFCM2_TO_PA,  unit:'kgf/cm\u00b2', defG:+(79.3e9/KGFCM2_TO_PA).toFixed(0) },
+  tcm2:  { toSI:TFCM2_TO_PA,  fromSI:1/TFCM2_TO_PA, unit:'tf/cm\u00b2',  defG:+(79.3e9/TFCM2_TO_PA).toFixed(3) },
 };
 const _tStressCfg = {
   MPa:   { fromSI:1e-6,       unit:'MPa' },
   kPa:   { fromSI:1e-3,       unit:'kPa' },
-  kgcm2: { fromSI:1/98066.5,  unit:'kgf/cm\u00b2' },
-  tcm2:  { fromSI:1/98066500, unit:'tf/cm\u00b2' },
+  kgcm2: { fromSI:1/KGFCM2_TO_PA,  unit:'kgf/cm\u00b2' },
+  tcm2:  { fromSI:1/TFCM2_TO_PA, unit:'tf/cm\u00b2' },
 };
 
 function tBuildUnits() {
@@ -309,13 +126,6 @@ function tRenderUnitPanel() {
     </button>
     ${body}
   </div>`;
-}
-
-// Legacy — kept so any residual call doesn't crash
-function setUnits(id) {
-  if (UNIT_SYSTEMS[id]) currentUnits = UNIT_SYSTEMS[id];
-  tRenderUnitPanel();
-  renderBCFields(); renderSegs(); renderLoads(); updateChartUnitLabels();
 }
 
 function updateChartUnitLabels() {
@@ -410,14 +220,53 @@ function initSciBadges() {
 
 // ── SEGMENTS ──────────────────────────────────────────────────
 
+// Whitelisted math helpers/constants available inside user expressions.
+// Anything NOT listed here (window, document, constructor, Function, …) is
+// rejected, so an `expr` arriving from a shared link or imported JSON can't
+// inject arbitrary code through the `Function` constructor below.
+const _EXPR_CONSTS = { PI: Math.PI, E: Math.E };
+const _EXPR_FUNCS = {
+  sin: Math.sin, cos: Math.cos, tan: Math.tan,
+  asin: Math.asin, acos: Math.acos, atan: Math.atan, atan2: Math.atan2,
+  sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh,
+  exp: Math.exp, log: Math.log, log10: Math.log10, log2: Math.log2,
+  sqrt: Math.sqrt, cbrt: Math.cbrt, abs: Math.abs, sign: Math.sign,
+  floor: Math.floor, ceil: Math.ceil, round: Math.round,
+  min: Math.min, max: Math.max, pow: Math.pow,
+};
+const _EXPR_VARS = new Set(['x', 'L']);
+const _EXPR_ARG_NAMES = ['x', 'L', ...Object.keys(_EXPR_CONSTS), ...Object.keys(_EXPR_FUNCS)];
+const _EXPR_CACHE = new Map();   // sanitized expr → compiled function (or null if invalid)
+
+function _compileExpr(expr) {
+  if (_EXPR_CACHE.has(expr)) return _EXPR_CACHE.get(expr);
+  let fn = null;
+  // Normalize power operator ^ → **
+  const s = expr.replace(/\^/g, '**');
+  // Strip numeric literals (incl. 1e3 / 1.5E-2) so their letters don't look
+  // like identifiers, then ensure every remaining identifier is whitelisted.
+  const sNoNum = s.replace(/(\d+\.?\d*|\.\d+)([eE][+\-]?\d+)?/g, ' ');
+  const ids = sNoNum.match(/[A-Za-z_$][A-Za-z0-9_$]*/g) || [];
+  const idsOk = ids.every(id => _EXPR_VARS.has(id) || id in _EXPR_CONSTS || id in _EXPR_FUNCS);
+  // Reject any character outside the safe arithmetic set.
+  const charsOk = !/[^0-9A-Za-z_$.\s+\-*/(),]/.test(s);
+  if (idsOk && charsOk) {
+    try {
+      fn = Function(..._EXPR_ARG_NAMES, '"use strict";return(' + s + ')');
+    } catch (e) { fn = null; }
+  }
+  _EXPR_CACHE.set(expr, fn);
+  return fn;
+}
+
 function evalExpr(expr, x, L) {
+  if (typeof expr !== 'string') return NaN;
+  const fn = _compileExpr(expr);
+  if (!fn) return NaN;
   try {
-    const s = expr
-      .replace(/\^/g,'**')
-      .replace(/\bPI\b/g,Math.PI)
-      .replace(/\bE\b(?![0-9+\-])/g,Math.E);
-    return Function('x','L','"use strict";return('+s+')')(x, L);
-  } catch(e) {
+    const v = fn(x, L, ...Object.values(_EXPR_CONSTS), ...Object.values(_EXPR_FUNCS));
+    return typeof v === 'number' && isFinite(v) ? v : NaN;
+  } catch (e) {
     return NaN;
   }
 }

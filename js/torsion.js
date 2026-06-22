@@ -2234,7 +2234,7 @@ function tLoadProject(file) {
 
 // ── EXPORT PNG ────────────────────────────────────────────────
 function tExportPNG() {
-  if (!lastSolveData) { alert('Calcula primero para exportar resultados.'); return; }
+  if (!lastSolveData) { showErr('Calcula primero para exportar resultados.'); setTimeout(() => showErr(''), 3500); return; }
   const BG = '#0d0f10', BG2 = '#14171a', BG3 = '#1b1f23';
   const W = 900, PAD = 24, HEADER = 80, SHAFT_H = 120, CHART_H = 190, GAP = 8;
 

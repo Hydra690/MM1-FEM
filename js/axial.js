@@ -20,11 +20,11 @@ let aUnitDim    = 'cm';    // 'm'|'cm'|'mm'  — section cross-section dimension
 let aUnitE      = 'GPa';   // 'GPa'|'MPa'|'kgf/cm2'|'tf/cm2'
 let aUnitStress = 'MPa';   // 'MPa'|'kPa'|'kgf/cm2'|'tf/cm2'
 
-const _aForce  = { N:1, kN:1e3, kgf:9.80665, tf:9806.65 };
-const _aLen    = { m:1, cm:0.01, mm:0.001 };
-const _aDim    = { m:1, cm:0.01, mm:0.001 };
-const _aE      = { GPa:1e9, MPa:1e6, 'kgf/cm2':98066.5, 'tf/cm2':98066500 };
-const _aStress = { MPa:1e-6, kPa:1e-3, 'kgf/cm2':1/98066.5, 'tf/cm2':1/98066500 };
+const _aForce  = FORCE_TO_N;                                                // ← shared.js
+const _aLen    = LEN_TO_M;                                                  // ← shared.js
+const _aDim    = LEN_TO_M;                                                  // ← shared.js
+const _aE      = { GPa:1e9, MPa:1e6, 'kgf/cm2':KGFCM2_TO_PA, 'tf/cm2':TFCM2_TO_PA };
+const _aStress = { MPa:1e-6, kPa:1e-3, 'kgf/cm2':1/KGFCM2_TO_PA, 'tf/cm2':1/TFCM2_TO_PA };
 
 function aFtoSI(v)        { return v * _aForce[aUnitForce]; }
 function aFfromSI(v)      { return v / _aForce[aUnitForce]; }
