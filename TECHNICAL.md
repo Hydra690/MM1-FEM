@@ -1,11 +1,11 @@
 # MM1 FEM Libre — Documentación Técnica Interna
-**Versión 3.5 — Abril 2026**
+**Versión 3.6 — Junio 2026**
 
 ---
 
 ## 1. Visión General
 
-Aplicación web educativa de cálculo estructural por elementos finitos (FEM) para la cátedra de Mecánica de Materiales 1 (MM1). Implementada en HTML5 + JavaScript vanilla sin frameworks. Dos módulos conmutables: **Torsión** y **Flexión Simple**.
+Aplicación web educativa de cálculo estructural por elementos finitos (FEM) para la cátedra de Mecánica de Materiales 1 (MM1). Implementada en HTML5 + JavaScript vanilla sin frameworks. **Tres** módulos conmutables: **Torsión**, **Flexión Simple** y **Axial** (este último con dos sub-módulos: *Ejes* 1D y *Barras* truss 2D).
 
 **Stack:**
 - HTML5 + CSS3 (sin frameworks UI)
@@ -16,13 +16,17 @@ Aplicación web educativa de cálculo estructural por elementos finitos (FEM) pa
 
 **Archivos:**
 ```
-index.html          (~580 líneas) — Layout principal, ambos módulos
+index.html          (~890 líneas)  — Layout principal, los tres módulos
 css/style.css       (~1420 líneas) — Estilos globales + drawer manual
-js/main.js          (~74 líneas)  — Inicialización y conmutación de módulos
-js/shared.js        (~500 líneas) — Utilidades compartidas entre módulos
-js/flexion.js       (~4150 líneas) — Módulo de Flexión (FEM Euler-Bernoulli)
-js/torsion.js       (~1900 líneas) — Módulo de Torsión (FEM 1D)
+assets/             — Capturas del manual (manual-1..5-*.jpg), carga diferida
+js/main.js          (~80 líneas)   — Inicialización y conmutación de módulos
+js/shared.js        (~530 líneas)  — Utilidades compartidas entre módulos
+js/torsion.js       (~2330 líneas) — Módulo de Torsión (FEM 1D)
+js/flexion.js       (~4320 líneas) — Módulo de Flexión (FEM Euler-Bernoulli)
+js/axial.js         (~2020 líneas) — Módulo Axial (Ejes 1D + Barras truss 2D)
 ```
+
+> **Nota sobre `assets/`:** las capturas del manual antes estaban embebidas como data-URIs base64 dentro de `index.html` (lo que lo inflaba a ~747 KB). Ahora son archivos `.jpg` externos con `loading="lazy"`. Por esto, abrir `index.html` vía `file://` puede bloquear las imágenes en algunos navegadores; servir por HTTP las muestra. Los módulos de cálculo funcionan igual en ambos casos.
 
 ---
 
@@ -31,20 +35,22 @@ js/torsion.js       (~1900 líneas) — Módulo de Torsión (FEM 1D)
 ```
 index.html
 ├── #moduleTorsion     (div, visible por defecto)
-└── #moduleFlexion     (div, oculto al inicio)
+├── #moduleFlexion     (div, oculto al inicio)
+└── #moduleAxial       (div, oculto al inicio; sub-tabs Ejes / Barras)
 
 main.js
-└── Conmutación entre módulos (switchModule)
+└── Conmutación entre módulos (switchModule) + fInit() + aInit() + init de Torsión
 
 shared.js
 ├── parseSci(str)       — Parser de notación científica
 ├── sciField(...)       — Genera inputs con notación científica
 ├── evalExpr(expr,x,L)  — Evaluador de expresiones q(x)
 ├── luSolve(A, b)       — Resolución sistema lineal LU con pivoteo parcial
+├── bandedSolve(bw,KB,b)— Solver bandeado O(n·bw²) (usado por flexión)
 └── fmtSciPreview(v)    — Formateador de valores para display
 ```
 
-Cada módulo (torsion.js, flexion.js) es **autocontenido**: gestiona su propio estado, DOM y solver. No comparten variables entre sí excepto las utilidades de shared.js.
+Cada módulo (torsion.js, flexion.js, axial.js) es **autocontenido**: gestiona su propio estado, DOM y solver. No comparten variables entre sí excepto las utilidades de shared.js. Prefijos de estado: Torsión sin prefijo (`segs`, `loads`), Flexión `f*`, Axial `a*` para lo común y `e*`/`b*` para los sub-módulos Ejes/Barras.
 
 ---
 
@@ -416,16 +422,45 @@ Solver FEM 1D para barras bajo torsión. Estructura análoga al módulo de flexi
 
 ---
 
+## 10b. Módulo Axial (axial.js)
+
+Dos sub-módulos conmutados con `switchAxialSub('ejes'|'barras')`. Unidades propias mediante cinco selectores independientes (`aUnitForce`, `aUnitLen`, `aUnitDim`, `aUnitE`, `aUnitStress`) con tablas `_aForce`/`_aLen`/`_aDim`/`_aE`/`_aStress` y helpers `aFtoSI`/`aFfromSI`, etc.
+
+### 10b.1 Sub-módulo Ejes (barra escalonada 1D) — `eSolve()`
+
+- 1 DOF por nodo (desplazamiento axial u). Rigidez elemental `k = EA/le`.
+- Secciones variables (cónicas) y compuestas; `eGetEAAt(s, xm)` interpola EA a lo largo del segmento.
+- Cargas: puntual (`pun`), distribuida (`dis`), triangular (`tri`) y térmica (`temp`).
+- **Contacto con holguras (gaps):** `eGaps[]` (holguras internas entre segmentos) y `eGapA`/`eGapB` (holguras de extremo). Cada gap interno duplica su nodo en dos DOFs (k_L, k_R). Resolución en **dos fases**:
+  1. Se resuelve con todas las holguras abiertas (sin contacto).
+  2. Para cada gap cuyo cierre se supera (`u_L − u_R ≥ Δ`, o el extremo alcanza su tope), se impone restricción master-slave (`u_R = u_L − Δ`) o desplazamiento de extremo prescrito, y se re-resuelve.
+- Post-proceso: `N = N_raw − N_thermal` (se descuenta la fuerza térmica ficticia), `σ = N/A`, `ε = σ/E`. Reacciones según condición de borde (F=fijo, S=resorte, libre=null).
+
+### 10b.2 Sub-módulo Barras (truss plano 2D) — `bSolve()`
+
+- 2 DOF por nodo (u, v). Matriz elemental `EA/L · [c²,cs,…]` rotada por cosenos directores.
+- Estado: `bNodes`, `bBars`, `bSupports`, `bLoads`.
+- Apoyos: `pin` (fija u y v), `rollerH` (fija v), `rollerV` (fija u). Prestrain / defecto de montaje por barra vía `bar.delta`.
+- Ensamblado global de `nDOF = 2·nNodos`; se arma el subsistema de DOFs libres y se resuelve con `luSolve` (denso). Reacciones recuperadas como `K·u − F`.
+- Resultados por barra: `N`, `σ = N/A`, elongación. Dibujo del truss deformado en `bDrawTruss`.
+
+### 10b.3 Persistencia
+
+`aSaveProject()` serializa ambos sub-módulos a JSON; `aLoadProject(file)` lo restaura. (El enlace compartible por URL existe solo en Flexión.)
+
+---
+
 ## 11. Extensibilidad — Cómo Agregar un Nuevo Módulo
 
-Para agregar un módulo nuevo (ej: Axial):
+Los tres módulos actuales (Torsión, Flexión, Axial) siguen el mismo patrón. Para agregar otro:
 
-1. **HTML:** agregar `<div id="moduleAxial" class="main" style="display:none">` con la estructura aside/results, y un botón en `.mod-bar`
-2. **JS:** crear `js/axial.js` con el mismo patrón de state + solver + render
-3. **main.js:** agregar el módulo al array de módulos en `switchModule()`
-4. **shared.js:** las utilidades `luSolve`, `evalExpr`, `parseSci` ya están disponibles
+1. **HTML:** agregar `<div id="moduleXxx" class="main" style="display:none">` con la estructura aside/results, y un botón en `.mod-bar`.
+2. **JS:** crear `js/xxx.js` con estado **prefijado** (no contaminar globals de otros módulos) + solver + render. `axial.js` es la referencia para un archivo con varios sub-módulos.
+3. **main.js:** extender `switchModule()` (toggle de display + clase activa + redibujo diferido con `setTimeout`) y llamar a `xInit()`.
+4. **index.html:** agregar `<script src="js/xxx.js">` antes de `main.js`.
+5. **shared.js:** las utilidades `luSolve`, `bandedSolve`, `evalExpr`, `parseSci`, `sciField` ya están disponibles.
 
-El solver axial FEM ya existe como subrutina dentro de `fSolve()` en flexion.js y puede extraerse directamente.
+> Nota histórica: además del módulo Axial standalone, persiste un sub-solver axial dentro de `fSolve()` (flexion.js) que resuelve el sistema de barra en paralelo a la flexión cuando hay cargas axiales o apoyos con `restrictU`.
 
 ---
 
@@ -441,4 +476,4 @@ Sin bundler, sin transpilación, sin node_modules. El proyecto corre directament
 
 ---
 
-*Documentación generada en sesión de desarrollo — Abril 2026*
+*Documentación generada en sesión de desarrollo — Abril 2026 · Actualizada Junio 2026 (módulo Axial, assets externos).*
