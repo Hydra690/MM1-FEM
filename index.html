@@ -92,7 +92,7 @@
         <p class="sec-t">Segmentos — sección y material</p>
         <canvas class="seg-bar" id="cvSeg"></canvas>
         <div id="cSeg"></div>
-        <button class="btn btn-g" style="width:100%;justify-content:center;margin-top:2px" onclick="addSeg()">+ segmento</button>
+        <button class="btn btn-g btn-add-sm" onclick="addSeg()">+ segmento</button>
         <p class="subhint">Puedes ajustar los límites internos de cada segmento. El primero inicia en 0 y el último termina en L.</p>
       </div>
     </div>
@@ -117,12 +117,12 @@
   </div>
 
   <div class="aside-foot">
-    <div style="display:flex;gap:4px;margin-bottom:7px">
-      <button id="tUndoBtn" class="btn btn-g" style="flex:1;font-size:10px;padding:5px 0" onclick="tUndo()" disabled title="Deshacer (Ctrl+Z)">&#x21A9; Deshacer</button>
-      <button id="tRedoBtn" class="btn btn-g" style="flex:1;font-size:10px;padding:5px 0" onclick="tRedo()" disabled title="Rehacer (Ctrl+Y)">&#x21AA; Rehacer</button>
-      <button class="btn btn-g" style="padding:5px 9px;font-size:13px" onclick="tSaveProject()" title="Guardar proyecto como JSON">&#x1F4BE;</button>
-      <button class="btn btn-g" style="padding:5px 9px;font-size:13px" onclick="document.getElementById('tLoadInput').click()" title="Cargar proyecto desde JSON">&#x1F4C2;</button>
-      <button id="tShareBtn" class="btn btn-g" style="padding:5px 9px;font-size:11px;letter-spacing:-.01em" onclick="tShareLink()" title="Copiar enlace compartible">🔗</button>
+    <div class="toolbar-row">
+      <button id="tUndoBtn" class="btn btn-g btn-ur" onclick="tUndo()" disabled title="Deshacer (Ctrl+Z)">&#x21A9; Deshacer</button>
+      <button id="tRedoBtn" class="btn btn-g btn-ur" onclick="tRedo()" disabled title="Rehacer (Ctrl+Y)">&#x21AA; Rehacer</button>
+      <button class="btn btn-g btn-icon" onclick="tSaveProject()" title="Guardar proyecto como JSON">&#x1F4BE;</button>
+      <button class="btn btn-g btn-icon" onclick="document.getElementById('tLoadInput').click()" title="Cargar proyecto desde JSON">&#x1F4C2;</button>
+      <button id="tShareBtn" class="btn btn-g btn-icon-sm" onclick="tShareLink()" title="Copiar enlace compartible">🔗</button>
       <input id="tLoadInput" type="file" accept=".json" style="display:none" onchange="tLoadProject(this.files[0]);this.value=''">
     </div>
     <div id="errBox" class="err"></div>
@@ -138,10 +138,10 @@
         <p>Análisis torsional de barras circulares por elementos finitos 1D. Ángulo de giro, torque y esfuerzo cortante.<br>
         <span style="color:var(--txt3);font-size:12px">Desarrollado por <strong style="color:var(--txt2)">Celso Gómez</strong> — FIUNA, Paraguay</span></p>
       </div>
-      <div style="display:flex;flex-direction:column;gap:5px;flex-shrink:0;padding-top:4px">
-        <button class="btn btn-g" style="font-size:10px;padding:5px 10px;white-space:nowrap" onclick="tExportPNG()" title="Exportar resultados como imagen PNG">&#x1F5BC; Exportar PNG</button>
-        <button class="btn btn-g" style="font-size:10px;padding:5px 10px;white-space:nowrap" onclick="tExportCSV()" title="Exportar resultados numéricos como CSV">&#x1F4C4; Exportar CSV</button>
-        <button class="btn btn-g" style="font-size:10px;padding:5px 10px;white-space:nowrap" onclick="window.print()" title="Imprimir o guardar como PDF">&#x1F5A8; Imprimir / PDF</button>
+      <div class="export-col">
+        <button class="btn btn-g btn-export" onclick="tExportPNG()" title="Exportar resultados como imagen PNG">&#x1F5BC; Exportar PNG</button>
+        <button class="btn btn-g btn-export" onclick="tExportCSV()" title="Exportar resultados numéricos como CSV">&#x1F4C4; Exportar CSV</button>
+        <button class="btn btn-g btn-export" onclick="window.print()" title="Imprimir o guardar como PDF">&#x1F5A8; Imprimir / PDF</button>
       </div>
     </div>
   </div>
@@ -285,7 +285,7 @@
         <p class="sec-t">Segmentos — sección transversal</p>
         <canvas class="seg-bar" id="fCvSeg"></canvas>
         <div id="fCSeg"></div>
-        <button class="btn btn-g" style="width:100%;justify-content:center;margin-top:2px" onclick="fAddSeg()">+ segmento</button>
+        <button class="btn btn-g btn-add-sm" onclick="fAddSeg()">+ segmento</button>
         <p class="subhint">Sección rectangular o circular. El módulo E define la rigidez EI.</p>
       </div>
     </div>
@@ -313,12 +313,12 @@
 
   <div class="aside-foot">
     <!-- Undo / Redo / Save / Load toolbar -->
-    <div style="display:flex;gap:4px;margin-bottom:7px">
-      <button id="fUndoBtn" class="btn btn-g" style="flex:1;font-size:10px;padding:5px 0" onclick="fUndo()" disabled title="Deshacer (Ctrl+Z)">&#x21A9; Deshacer</button>
-      <button id="fRedoBtn" class="btn btn-g" style="flex:1;font-size:10px;padding:5px 0" onclick="fRedo()" disabled title="Rehacer (Ctrl+Y)">&#x21AA; Rehacer</button>
-      <button class="btn btn-g" style="padding:5px 9px;font-size:13px" onclick="fSaveProject()" title="Guardar proyecto como JSON">&#x1F4BE;</button>
-      <button class="btn btn-g" style="padding:5px 9px;font-size:13px" onclick="document.getElementById('fLoadInput').click()" title="Cargar proyecto desde JSON">&#x1F4C2;</button>
-      <button id="fShareBtn" class="btn btn-g" style="padding:5px 9px;font-size:11px;letter-spacing:-.01em" onclick="fShareLink()" title="Copiar enlace compartible">🔗</button>
+    <div class="toolbar-row">
+      <button id="fUndoBtn" class="btn btn-g btn-ur" onclick="fUndo()" disabled title="Deshacer (Ctrl+Z)">&#x21A9; Deshacer</button>
+      <button id="fRedoBtn" class="btn btn-g btn-ur" onclick="fRedo()" disabled title="Rehacer (Ctrl+Y)">&#x21AA; Rehacer</button>
+      <button class="btn btn-g btn-icon" onclick="fSaveProject()" title="Guardar proyecto como JSON">&#x1F4BE;</button>
+      <button class="btn btn-g btn-icon" onclick="document.getElementById('fLoadInput').click()" title="Cargar proyecto desde JSON">&#x1F4C2;</button>
+      <button id="fShareBtn" class="btn btn-g btn-icon-sm" onclick="fShareLink()" title="Copiar enlace compartible">🔗</button>
       <input id="fLoadInput" type="file" accept=".json" style="display:none" onchange="fLoadProject(this.files[0]);this.value=''">
     </div>
     <div id="fOverlapWarn" style="display:none;margin-bottom:6px;padding:7px 10px;background:rgba(240,112,112,0.10);border:1px solid rgba(240,112,112,0.40);border-radius:6px;font-size:10px;color:#f07070;line-height:1.45"></div>
@@ -337,10 +337,10 @@
         <p>Análisis de vigas por elementos finitos 1D (Euler-Bernoulli). Deflexión, giro, cortante y momento flector.<br>
         <span style="color:var(--txt3);font-size:12px">Desarrollado por <strong style="color:var(--txt2)">Celso Gómez</strong> — FIUNA, Paraguay</span></p>
       </div>
-      <div style="display:flex;flex-direction:column;gap:5px;flex-shrink:0;padding-top:4px">
-        <button class="btn btn-g" style="font-size:10px;padding:5px 10px;white-space:nowrap" onclick="fExportPNG()" title="Exportar resultados como imagen PNG">&#x1F5BC; Exportar PNG</button>
-        <button class="btn btn-g" style="font-size:10px;padding:5px 10px;white-space:nowrap" onclick="fExportCSV()" title="Exportar resultados numéricos como CSV">&#x1F4C4; Exportar CSV</button>
-        <button class="btn btn-g" style="font-size:10px;padding:5px 10px;white-space:nowrap" onclick="window.print()" title="Imprimir o guardar como PDF">&#x1F5A8; Imprimir / PDF</button>
+      <div class="export-col">
+        <button class="btn btn-g btn-export" onclick="fExportPNG()" title="Exportar resultados como imagen PNG">&#x1F5BC; Exportar PNG</button>
+        <button class="btn btn-g btn-export" onclick="fExportCSV()" title="Exportar resultados numéricos como CSV">&#x1F4C4; Exportar CSV</button>
+        <button class="btn btn-g btn-export" onclick="window.print()" title="Imprimir o guardar como PDF">&#x1F5A8; Imprimir / PDF</button>
       </div>
     </div>
   </div>
@@ -521,7 +521,7 @@
         <div class="sec">
           <p class="sec-t">Segmentos</p>
           <div id="eCSeg"></div>
-          <button class="btn btn-g" style="width:100%;justify-content:center;margin-top:2px" onclick="eAddSeg()">+ segmento</button>
+          <button class="btn btn-g btn-add-sm" onclick="eAddSeg()">+ segmento</button>
           <p class="subhint">El primer segmento inicia en x = 0.</p>
         </div>
       </div>
@@ -558,7 +558,7 @@
           <p class="sec-t">Nodos</p>
           <div id="abNodes"></div>
           <p id="abHNodes" class="hint">Sin nodos. Agrega al menos 2.</p>
-          <button class="btn btn-g" style="width:100%;justify-content:center;margin-top:4px" onclick="bAddNode()">+ nodo</button>
+          <button class="btn btn-g btn-add" onclick="bAddNode()">+ nodo</button>
         </div>
       </div>
       <div id="ab-bars" style="display:none">
@@ -566,7 +566,7 @@
           <p class="sec-t">Barras</p>
           <div id="abBars"></div>
           <p id="abHBars" class="hint">Sin barras definidas.</p>
-          <button class="btn btn-g" style="width:100%;justify-content:center;margin-top:4px" onclick="bAddBar()">+ barra</button>
+          <button class="btn btn-g btn-add" onclick="bAddBar()">+ barra</button>
         </div>
       </div>
       <div id="ab-supports" style="display:none">
@@ -574,7 +574,7 @@
           <p class="sec-t">Apoyos</p>
           <div id="abSupports"></div>
           <p id="abHSupports" class="hint">Sin apoyos. Agrega al menos uno.</p>
-          <button class="btn btn-g" style="width:100%;justify-content:center;margin-top:4px" onclick="bAddSupport()">+ apoyo</button>
+          <button class="btn btn-g btn-add" onclick="bAddSupport()">+ apoyo</button>
         </div>
       </div>
       <div id="ab-loads" style="display:none">
@@ -582,19 +582,19 @@
           <p class="sec-t">Cargas nodales</p>
           <div id="abLoads"></div>
           <p id="abHLoads" class="hint">Sin cargas nodales.</p>
-          <button class="btn btn-g" style="width:100%;justify-content:center;margin-top:4px" onclick="bAddLoad()">+ carga</button>
+          <button class="btn btn-g btn-add" onclick="bAddLoad()">+ carga</button>
         </div>
       </div>
     </div>
   </div>
 
   <div class="aside-foot">
-    <div style="display:flex;gap:4px;margin-bottom:7px">
-      <button id="aUndoBtn" class="btn btn-g" style="flex:1;font-size:10px;padding:5px 0" onclick="aUndo()" disabled title="Deshacer (Ctrl+Z)">&#x21A9; Deshacer</button>
-      <button id="aRedoBtn" class="btn btn-g" style="flex:1;font-size:10px;padding:5px 0" onclick="aRedo()" disabled title="Rehacer (Ctrl+Y)">&#x21AA; Rehacer</button>
-      <button class="btn btn-g" style="padding:5px 9px;font-size:13px" onclick="aSaveProject()" title="Guardar proyecto como JSON">&#x1F4BE;</button>
-      <button class="btn btn-g" style="padding:5px 9px;font-size:13px" onclick="document.getElementById('aLoadInput').click()" title="Cargar proyecto desde JSON">&#x1F4C2;</button>
-      <button id="aShareBtn" class="btn btn-g" style="padding:5px 9px;font-size:11px;letter-spacing:-.01em" onclick="aShareLink()" title="Copiar enlace compartible">🔗</button>
+    <div class="toolbar-row">
+      <button id="aUndoBtn" class="btn btn-g btn-ur" onclick="aUndo()" disabled title="Deshacer (Ctrl+Z)">&#x21A9; Deshacer</button>
+      <button id="aRedoBtn" class="btn btn-g btn-ur" onclick="aRedo()" disabled title="Rehacer (Ctrl+Y)">&#x21AA; Rehacer</button>
+      <button class="btn btn-g btn-icon" onclick="aSaveProject()" title="Guardar proyecto como JSON">&#x1F4BE;</button>
+      <button class="btn btn-g btn-icon" onclick="document.getElementById('aLoadInput').click()" title="Cargar proyecto desde JSON">&#x1F4C2;</button>
+      <button id="aShareBtn" class="btn btn-g btn-icon-sm" onclick="aShareLink()" title="Copiar enlace compartible">🔗</button>
       <input id="aLoadInput" type="file" accept=".json" style="display:none" onchange="aLoadProject(this.files[0]);this.value=''">
     </div>
     <div id="aErrBox" class="err"></div>
@@ -611,10 +611,10 @@
         <p>Análisis por FEM 1D de barras axiales (Ejes) y armaduras 2D (Barras).<br>
         <span style="color:var(--txt3);font-size:12px">Desarrollado por <strong style="color:var(--txt2)">Celso Gómez</strong> — FIUNA, Paraguay</span></p>
       </div>
-      <div style="display:flex;flex-direction:column;gap:5px;flex-shrink:0;padding-top:4px">
-        <button class="btn btn-g" style="font-size:10px;padding:5px 10px;white-space:nowrap" onclick="aExportPNG()" title="Exportar resultados como imagen PNG">&#x1F5BC; Exportar PNG</button>
-        <button class="btn btn-g" style="font-size:10px;padding:5px 10px;white-space:nowrap" onclick="aExportCSV()" title="Exportar resultados numéricos como CSV">&#x1F4C4; Exportar CSV</button>
-        <button class="btn btn-g" style="font-size:10px;padding:5px 10px;white-space:nowrap" onclick="window.print()" title="Imprimir">&#x1F5A8; Imprimir</button>
+      <div class="export-col">
+        <button class="btn btn-g btn-export" onclick="aExportPNG()" title="Exportar resultados como imagen PNG">&#x1F5BC; Exportar PNG</button>
+        <button class="btn btn-g btn-export" onclick="aExportCSV()" title="Exportar resultados numéricos como CSV">&#x1F4C4; Exportar CSV</button>
+        <button class="btn btn-g btn-export" onclick="window.print()" title="Imprimir">&#x1F5A8; Imprimir</button>
       </div>
     </div>
   </div>
