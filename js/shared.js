@@ -355,6 +355,21 @@ function toCSV(header, rows) {
   return [header, ...rows].map(r => r.map(esc).join(',')).join('\r\n');
 }
 
+// ── LOCALSTORAGE AUTOSAVE ─────────────────────────────────────
+// Best-effort persistence so an accidental refresh/close doesn't lose the model.
+// All calls are guarded: private-mode / disabled storage just no-ops.
+const LS_PREFIX = 'mm1fem:';
+function lsSave(key, obj) {
+  try { localStorage.setItem(LS_PREFIX + key, JSON.stringify(obj)); } catch (e) {}
+}
+function lsLoad(key) {
+  try { const s = localStorage.getItem(LS_PREFIX + key); return s ? JSON.parse(s) : null; }
+  catch (e) { return null; }
+}
+function lsClear(key) {
+  try { localStorage.removeItem(LS_PREFIX + key); } catch (e) {}
+}
+
 function luSolve(A, b) {
   const n = b.length, M = A.map(r => [...r]), x = [...b];
   for (let i = 0; i < n; i++) {

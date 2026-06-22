@@ -63,6 +63,26 @@ if (_unitHint) _unitHint.textContent = currentUnits.hintText;
 setTimeout(initSciBadges, 0);
 setTimeout(drawSectionPanelEmpty, 0);
 
+// ── AUTOSAVE / RESTORE ────────────────────────────────────────
+// Restore each module's last session (if any), replacing the default example.
+// Runs after all module inits so it overrides the seeded defaults.
+function restoreAutosaved() {
+  const t = lsLoad('torsion'); if (t) { try { tApplyProjectData(t); } catch (e) {} }
+  const f = lsLoad('flexion'); if (f) { try { fApplyProjectData(f); } catch (e) {} }
+  const a = lsLoad('axial');   if (a) { try { aApplyProjectData(a); } catch (e) {} }
+}
+function saveAllAutosave() {
+  try { lsSave('torsion', tGetProjectData()); } catch (e) {}
+  try { lsSave('flexion', fGetProjectData()); } catch (e) {}
+  try { lsSave('axial',   aGetProjectData()); } catch (e) {}
+}
+restoreAutosaved();
+window.addEventListener('beforeunload', saveAllAutosave);
+// visibilitychange→hidden is more reliable than beforeunload on mobile.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') saveAllAutosave();
+});
+
 function openManual(){
   document.getElementById('manualOverlay').classList.add('open');
   document.getElementById('manualDrawer').classList.add('open');

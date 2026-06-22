@@ -2166,10 +2166,10 @@ function drawShaftDiagram() {
 }
 
 // ── SAVE / LOAD PROJECT ───────────────────────────────────────
-function tSaveProject() {
+function tGetProjectData() {
   const kAEl = document.getElementById('iKA');
   const kBEl = document.getElementById('iKB');
-  const data = {
+  return {
     version: '3.5',
     module: 'torsion',
     segs:  JSON.parse(JSON.stringify(segs)),
@@ -2181,7 +2181,40 @@ function tSaveProject() {
     kB: kBEl ? kBEl.value : '',
     units: { tUnitTorque, tUnitG, tUnitStress },
   };
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+}
+
+// Apply a parsed project object to state + UI. Assumes data already validated.
+function tApplyProjectData(data) {
+  segs.length = 0;  safeObjArray(data, 'segs').forEach(s => segs.push(s));
+  loads.length = 0; safeObjArray(data, 'loads').forEach(l => loads.push(l));
+  sid = data.sid  || segs.reduce((m,s) => Math.max(m, s.id||0), 0);
+  lid = data.lid  || loads.reduce((m,l) => Math.max(m, l.id||0), 0);
+  const nEl = document.getElementById('iN');
+  if (nEl && data.n) nEl.value = data.n;
+  const bcEl = document.getElementById('iBC');
+  if (bcEl && data.bc) bcEl.value = data.bc;
+  const u = data.units || {};
+  if (u.tUnitTorque) tUnitTorque = u.tUnitTorque;
+  if (u.tUnitG)      tUnitG      = u.tUnitG;
+  if (u.tUnitStress) tUnitStress = u.tUnitStress;
+  tBuildUnits();
+  tRenderUnitPanel();
+  renderBCFields();
+  // Restore spring K values after BC fields are rendered
+  setTimeout(() => {
+    if (data.kA) { const el = document.getElementById('iKA'); if (el) el.value = data.kA; }
+    if (data.kB) { const el = document.getElementById('iKB'); if (el) el.value = data.kB; }
+    initSciBadges();
+  }, 0);
+  renderSegs();
+  renderLoads();
+  updateChartUnitLabels();
+  updateLDisplay();
+  showErr('');
+}
+
+function tSaveProject() {
+  const blob = new Blob([JSON.stringify(tGetProjectData(), null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'proyecto_torsion.json';
@@ -2201,32 +2234,7 @@ function tLoadProject(file) {
       }
       const vErr = validateImport(data, ['segs', 'loads']);
       if (vErr) { showErr(vErr); return; }
-      segs.length = 0;  safeObjArray(data, 'segs').forEach(s => segs.push(s));
-      loads.length = 0; safeObjArray(data, 'loads').forEach(l => loads.push(l));
-      sid = data.sid  || segs.reduce((m,s) => Math.max(m, s.id||0), 0);
-      lid = data.lid  || loads.reduce((m,l) => Math.max(m, l.id||0), 0);
-      const nEl = document.getElementById('iN');
-      if (nEl && data.n) nEl.value = data.n;
-      const bcEl = document.getElementById('iBC');
-      if (bcEl && data.bc) bcEl.value = data.bc;
-      const u = data.units || {};
-      if (u.tUnitTorque) tUnitTorque = u.tUnitTorque;
-      if (u.tUnitG)      tUnitG      = u.tUnitG;
-      if (u.tUnitStress) tUnitStress = u.tUnitStress;
-      tBuildUnits();
-      tRenderUnitPanel();
-      renderBCFields();
-      // Restore spring K values after BC fields are rendered
-      setTimeout(() => {
-        if (data.kA) { const el = document.getElementById('iKA'); if (el) el.value = data.kA; }
-        if (data.kB) { const el = document.getElementById('iKB'); if (el) el.value = data.kB; }
-        initSciBadges();
-      }, 0);
-      renderSegs();
-      renderLoads();
-      updateChartUnitLabels();
-      updateLDisplay();
-      showErr('');
+      tApplyProjectData(data);
     } catch(err) {
       showErr('Error al cargar: ' + err.message);
     }

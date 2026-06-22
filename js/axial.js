@@ -1992,15 +1992,46 @@ function bExportCSV() {
 }
 
 // ── Save / Load ───────────────────────────────────────────────
-function aSaveProject() {
-  const data={
+function aGetProjectData() {
+  return {
     version:'3.5', module:'axial', sub:aCurSub,
     ejes:{ segs:JSON.parse(JSON.stringify(eSegs)), loads:JSON.parse(JSON.stringify(eLoads)), eSid, eLid, bc:eIBC() },
     barras:{ nodes:JSON.parse(JSON.stringify(bNodes)), bars:JSON.parse(JSON.stringify(bBars)), supports:JSON.parse(JSON.stringify(bSupports)), loads:JSON.parse(JSON.stringify(bLoads)), bNid, bBid, bSpid, bLid2 },
     units:{ aUnitForce, aUnitLen, aUnitDim, aUnitE, aUnitStress },
   };
+}
+
+// Apply a parsed axial project to state + UI. Assumes data is an object.
+function aApplyProjectData(data) {
+  const u=data.units||{};
+  if(u.aUnitForce)  aUnitForce =u.aUnitForce;
+  if(u.aUnitLen)    aUnitLen   =u.aUnitLen;
+  if(u.aUnitDim)    aUnitDim   =u.aUnitDim;
+  if(u.aUnitE)      aUnitE     =u.aUnitE;
+  if(u.aUnitStress) aUnitStress=u.aUnitStress;
+  const ej=(data.ejes&&typeof data.ejes==='object')?data.ejes:{};
+  eSegs.length=0; safeObjArray(ej,'segs').forEach(s=>eSegs.push(s));
+  eLoads.length=0;safeObjArray(ej,'loads').forEach(l=>eLoads.push(l));
+  eSid=ej.eSid||eSegs.reduce((m,s)=>Math.max(m,s.id||0),0);
+  eLid=ej.eLid||eLoads.reduce((m,l)=>Math.max(m,l.id||0),0);
+  const bcEl=document.getElementById('eBC');
+  if(bcEl&&ej.bc) bcEl.value=ej.bc;
+  const br=(data.barras&&typeof data.barras==='object')?data.barras:{};
+  bNodes.length=0;   safeObjArray(br,'nodes').forEach(n=>bNodes.push(n));
+  bBars.length=0;    safeObjArray(br,'bars').forEach(b=>bBars.push(b));
+  bSupports.length=0;safeObjArray(br,'supports').forEach(s=>bSupports.push(s));
+  bLoads.length=0;   safeObjArray(br,'loads').forEach(l=>bLoads.push(l));
+  bNid=br.bNid||0; bBid=br.bBid||0; bSpid=br.bSpid||0; bLid2=br.bLid2||0;
+  aRenderUnitPanel();
+  eRenderSegs(); eRenderLoads(); eRenderBCFields();
+  bRenderNodes(); bRenderBars(); bRenderSupports(); bRenderLoads();
+  if(data.sub) switchAxialSub(data.sub);
+  aShowErr('');
+}
+
+function aSaveProject() {
   const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(aGetProjectData(),null,2)],{type:'application/json'}));
   a.download='proyecto_axial.json'; a.click(); URL.revokeObjectURL(a.href);
 }
 
@@ -2014,30 +2045,7 @@ function aLoadProject(file) {
         aShowErr('El archivo no contiene un proyecto válido.'); return;
       }
       if(data.module&&data.module!=='axial'){aShowErr('Archivo de otro módulo ('+data.module+').'); return;}
-      const u=data.units||{};
-      if(u.aUnitForce)  aUnitForce =u.aUnitForce;
-      if(u.aUnitLen)    aUnitLen   =u.aUnitLen;
-      if(u.aUnitDim)    aUnitDim   =u.aUnitDim;
-      if(u.aUnitE)      aUnitE     =u.aUnitE;
-      if(u.aUnitStress) aUnitStress=u.aUnitStress;
-      const ej=(data.ejes&&typeof data.ejes==='object')?data.ejes:{};
-      eSegs.length=0; safeObjArray(ej,'segs').forEach(s=>eSegs.push(s));
-      eLoads.length=0;safeObjArray(ej,'loads').forEach(l=>eLoads.push(l));
-      eSid=ej.eSid||eSegs.reduce((m,s)=>Math.max(m,s.id||0),0);
-      eLid=ej.eLid||eLoads.reduce((m,l)=>Math.max(m,l.id||0),0);
-      const bcEl=document.getElementById('eBC');
-      if(bcEl&&ej.bc) bcEl.value=ej.bc;
-      const br=(data.barras&&typeof data.barras==='object')?data.barras:{};
-      bNodes.length=0;   safeObjArray(br,'nodes').forEach(n=>bNodes.push(n));
-      bBars.length=0;    safeObjArray(br,'bars').forEach(b=>bBars.push(b));
-      bSupports.length=0;safeObjArray(br,'supports').forEach(s=>bSupports.push(s));
-      bLoads.length=0;   safeObjArray(br,'loads').forEach(l=>bLoads.push(l));
-      bNid=br.bNid||0; bBid=br.bBid||0; bSpid=br.bSpid||0; bLid2=br.bLid2||0;
-      aRenderUnitPanel();
-      eRenderSegs(); eRenderLoads(); eRenderBCFields();
-      bRenderNodes(); bRenderBars(); bRenderSupports(); bRenderLoads();
-      if(data.sub) switchAxialSub(data.sub);
-      aShowErr('');
+      aApplyProjectData(data);
     } catch(err){ aShowErr('Error al cargar: '+err.message); }
   };
   reader.readAsText(file);
