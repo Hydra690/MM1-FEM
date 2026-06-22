@@ -2199,8 +2199,10 @@ function tLoadProject(file) {
         showErr('Este archivo es de otro módulo (' + data.module + ').');
         return;
       }
-      segs.length = 0;  (data.segs  || []).forEach(s => segs.push(s));
-      loads.length = 0; (data.loads || []).forEach(l => loads.push(l));
+      const vErr = validateImport(data, ['segs', 'loads']);
+      if (vErr) { showErr(vErr); return; }
+      segs.length = 0;  safeObjArray(data, 'segs').forEach(s => segs.push(s));
+      loads.length = 0; safeObjArray(data, 'loads').forEach(l => loads.push(l));
       sid = data.sid  || segs.reduce((m,s) => Math.max(m, s.id||0), 0);
       lid = data.lid  || loads.reduce((m,l) => Math.max(m, l.id||0), 0);
       const nEl = document.getElementById('iN');

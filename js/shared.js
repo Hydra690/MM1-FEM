@@ -315,6 +315,26 @@ function qAt(x, L) {
   return q;
 }
 
+// ── PROJECT IMPORT VALIDATION ─────────────────────────────────
+// Imported JSON arrives from untrusted files / shared links. These helpers
+// guard against malformed data corrupting module state (they do NOT deep-check
+// the physics — solvers validate that separately before computing).
+function validateImport(data, arrayKeys) {
+  if (data === null || typeof data !== 'object' || Array.isArray(data))
+    return 'El archivo no contiene un proyecto válido (se esperaba un objeto JSON).';
+  for (const k of (arrayKeys || [])) {
+    if (data[k] !== undefined && !Array.isArray(data[k]))
+      return `Campo "${k}" inválido: se esperaba una lista.`;
+  }
+  return '';
+}
+// Returns obj[key] as an array of plain objects, filtering out anything that
+// isn't an object so a malformed entry can't slip into state.
+function safeObjArray(obj, key) {
+  const arr = obj && obj[key];
+  return Array.isArray(arr) ? arr.filter(o => o && typeof o === 'object') : [];
+}
+
 function luSolve(A, b) {
   const n = b.length, M = A.map(r => [...r]), x = [...b];
   for (let i = 0; i < n; i++) {

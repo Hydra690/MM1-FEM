@@ -351,6 +351,27 @@ aside{
   display:none;
 }
 
+/* Floating banner for unexpected (global) runtime errors */
+.global-err-banner{
+  position:fixed;
+  left:50%;
+  bottom:18px;
+  transform:translateX(-50%);
+  max-width:min(620px,92vw);
+  z-index:9999;
+  background:rgba(240,96,96,.14);
+  border:1px solid rgba(240,96,96,.45);
+  border-radius:10px;
+  padding:11px 16px;
+  font-family:var(--mono);
+  font-size:12px;
+  line-height:1.45;
+  color:#ffd0d0;
+  box-shadow:0 8px 28px rgba(0,0,0,.45);
+  cursor:pointer;
+  display:none;
+}
+
 .hint{
   font-family:var(--mono);
   font-size:11px;

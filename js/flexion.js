@@ -4195,10 +4195,12 @@ function fGetProjectData() {
 }
 
 function fApplyProjectData(data) {
+  const err = validateImport(data, ['segs', 'loads', 'supports']);
+  if (err) { fShowErr(err); return false; }
   fPushUndo();
-  fSegs.length = 0;     (data.segs     || []).forEach(sg => fSegs.push(sg));
-  fLoads.length = 0;    (data.loads    || []).forEach(l  => fLoads.push(l));
-  fSupports.length = 0; (data.supports || []).forEach(sp => fSupports.push(sp));
+  fSegs.length = 0;     safeObjArray(data, 'segs').forEach(sg => fSegs.push(sg));
+  fLoads.length = 0;    safeObjArray(data, 'loads').forEach(l  => fLoads.push(l));
+  fSupports.length = 0; safeObjArray(data, 'supports').forEach(sp => fSupports.push(sp));
   fSid  = data.sid  || fSegs.reduce((m,s) => Math.max(m,s.id||0), 0);
   fLid  = data.lid  || fLoads.reduce((m,l) => Math.max(m,l.id||0), 0);
   fSpId = data.spid || fSupports.reduce((m,s) => Math.max(m,s.id||0), 0);
@@ -4218,6 +4220,7 @@ function fApplyProjectData(data) {
   fRenderUnitPanel(); fRenderSegs(); fRenderLoads(); fRenderSupports();
   fUpdateUndoUI();
   setTimeout(() => { fDrawSegBar(); drawBeamDiagram(); fSolveUI(); }, 150);
+  return true;
 }
 
 function fShareLink() {

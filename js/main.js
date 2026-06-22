@@ -1,10 +1,33 @@
 // ══════════════════════════════════════════════════════════════
 // main.js — Inicialización y control de módulos
 // Contenido:
-//   · switchModule: alterna entre Torsión y Flexión
-//   · Init: inicializa ambos módulos al cargar la página
+//   · Global error handler (banner para excepciones inesperadas)
+//   · switchModule: alterna entre Torsión, Flexión y Axial
+//   · Init: inicializa los módulos al cargar la página
 //   · Manual drawer: openManual, closeManual, mnav
 // ══════════════════════════════════════════════════════════════
+// ── GLOBAL ERROR HANDLER ──────────────────────────────────────
+// Surfaces unexpected runtime errors that would otherwise die silently in the
+// console, leaving the UI looking frozen with no feedback to the user.
+function showGlobalError(msg) {
+  let box = document.getElementById('globalErrBanner');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'globalErrBanner';
+    box.className = 'global-err-banner';
+    box.addEventListener('click', () => { box.style.display = 'none'; });
+    document.body.appendChild(box);
+  }
+  box.textContent = '⚠ Error inesperado: ' + msg + '   (clic para cerrar)';
+  box.style.display = 'block';
+}
+window.addEventListener('error', e => {
+  showGlobalError((e && e.message) || 'desconocido');
+});
+window.addEventListener('unhandledrejection', e => {
+  const r = e && e.reason;
+  showGlobalError((r && r.message) ? r.message : String(r || 'promesa rechazada'));
+});
 // ── MODULE SWITCHER ───────────────────────────────────────────
 let currentModule = 'torsion';
 

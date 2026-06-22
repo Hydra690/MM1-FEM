@@ -673,6 +673,10 @@ function eSolve() {
     const s = eSegs.find(s=>xm>=s.xa-1e-9&&xm<=s.xb+1e-9)||eSegs[eSegs.length-1];
     EAe.push(eGetEAAt(s, xm));
   }
+  if (EAe.some(ea => !(ea > 0) || !isFinite(ea))) {
+    aShowErr('Hay un segmento con rigidez EA inválida. Revisá el módulo E y las dimensiones de la sección.');
+    return;
+  }
 
   // ── Internal gap nodes ────────────────────────────────────────
   // Each active gap at a segment interface splits a mesh node into two DOFs (k_L, k_R).
@@ -1660,6 +1664,18 @@ function bSolve() {
   if(!bBars.length)    { aShowErr('Agrega al menos una barra.'); return; }
   if(!bSupports.length){ aShowErr('Agrega al menos un apoyo.'); return; }
 
+  // Validate bar geometry and section properties (avoid Inf/NaN in σ = N/A).
+  for(const bar of bBars){
+    const iA=bNodes.findIndex(n=>n.id===bar.nA), iB=bNodes.findIndex(n=>n.id===bar.nB);
+    if(iA<0||iB<0){ aShowErr('Hay una barra que referencia un nodo inexistente.'); return; }
+    if(bar.nA===bar.nB){ aShowErr('Hay una barra con el mismo nodo en ambos extremos.'); return; }
+    if(!(bar.E>0)){ aShowErr('Toda barra debe tener módulo E > 0.'); return; }
+    if(!(bar.A>0)){ aShowErr('Toda barra debe tener área A > 0.'); return; }
+    if(Math.hypot(bNodes[iB].x-bNodes[iA].x, bNodes[iB].y-bNodes[iA].y) < 1e-9){
+      aShowErr('Hay una barra de longitud nula (nodos coincidentes).'); return;
+    }
+  }
+
   const nn=bNodes.length, nDOF=2*nn;
   const K=Array.from({length:nDOF},()=>new Array(nDOF).fill(0));
   const F=new Array(nDOF).fill(0);
@@ -1966,6 +1982,9 @@ function aLoadProject(file) {
   reader.onload=e=>{
     try {
       const data=JSON.parse(e.target.result);
+      if(data===null||typeof data!=='object'||Array.isArray(data)){
+        aShowErr('El archivo no contiene un proyecto válido.'); return;
+      }
       if(data.module&&data.module!=='axial'){aShowErr('Archivo de otro módulo ('+data.module+').'); return;}
       const u=data.units||{};
       if(u.aUnitForce)  aUnitForce =u.aUnitForce;
@@ -1973,18 +1992,18 @@ function aLoadProject(file) {
       if(u.aUnitDim)    aUnitDim   =u.aUnitDim;
       if(u.aUnitE)      aUnitE     =u.aUnitE;
       if(u.aUnitStress) aUnitStress=u.aUnitStress;
-      const ej=data.ejes||{};
-      eSegs.length=0; (ej.segs||[]).forEach(s=>eSegs.push(s));
-      eLoads.length=0;(ej.loads||[]).forEach(l=>eLoads.push(l));
+      const ej=(data.ejes&&typeof data.ejes==='object')?data.ejes:{};
+      eSegs.length=0; safeObjArray(ej,'segs').forEach(s=>eSegs.push(s));
+      eLoads.length=0;safeObjArray(ej,'loads').forEach(l=>eLoads.push(l));
       eSid=ej.eSid||eSegs.reduce((m,s)=>Math.max(m,s.id||0),0);
       eLid=ej.eLid||eLoads.reduce((m,l)=>Math.max(m,l.id||0),0);
       const bcEl=document.getElementById('eBC');
       if(bcEl&&ej.bc) bcEl.value=ej.bc;
-      const br=data.barras||{};
-      bNodes.length=0;   (br.nodes||[]).forEach(n=>bNodes.push(n));
-      bBars.length=0;    (br.bars||[]).forEach(b=>bBars.push(b));
-      bSupports.length=0;(br.supports||[]).forEach(s=>bSupports.push(s));
-      bLoads.length=0;   (br.loads||[]).forEach(l=>bLoads.push(l));
+      const br=(data.barras&&typeof data.barras==='object')?data.barras:{};
+      bNodes.length=0;   safeObjArray(br,'nodes').forEach(n=>bNodes.push(n));
+      bBars.length=0;    safeObjArray(br,'bars').forEach(b=>bBars.push(b));
+      bSupports.length=0;safeObjArray(br,'supports').forEach(s=>bSupports.push(s));
+      bLoads.length=0;   safeObjArray(br,'loads').forEach(l=>bLoads.push(l));
       bNid=br.bNid||0; bBid=br.bBid||0; bSpid=br.bSpid||0; bLid2=br.bLid2||0;
       aRenderUnitPanel();
       eRenderSegs(); eRenderLoads(); eRenderBCFields();
