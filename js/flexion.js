@@ -4249,75 +4249,17 @@ function fExportCSV() {
 // ── EXPORTAR RESULTADOS (PNG) ─────────────────────────────────
 function fExportPNG() {
   if (!fLastSolveData) { fShowErr('Calcula primero para exportar resultados.'); setTimeout(() => fShowErr(''), 3500); return; }
-  const BG = '#0d0f10', BG2 = '#14171a', BG3 = '#1b1f23';
-  const W = 900, PAD = 24, HEADER = 90, BEAM_H = 160, CHART_H = 190, GAP = 8;
-
-  const chartOrder = ['fcQ','fcV2','fcV','fcTheta','fcM','fcTau','fcSig','fcN','fcRas'];
-  const visibleCharts = chartOrder.filter(id => {
-    const el = document.getElementById(id);
-    return el && el.offsetParent !== null && fCharts[id];
-  });
-
-  const totalH = HEADER + BEAM_H + GAP + visibleCharts.length * (CHART_H + GAP) + PAD;
-  const canvas = document.createElement('canvas');
-  canvas.width = W; canvas.height = totalH;
-  const ctx = canvas.getContext('2d');
-
-  // Background
-  ctx.fillStyle = BG; ctx.fillRect(0, 0, W, totalH);
-
-  // Header band
-  ctx.fillStyle = BG2; ctx.fillRect(0, 0, W, HEADER);
-  ctx.fillStyle = 'rgba(96,184,245,0.08)'; ctx.fillRect(0, 0, W, HEADER);
-
-  ctx.fillStyle = '#60b8f5';
-  ctx.font = 'bold 17px "DM Mono", monospace';
-  ctx.fillText('MM1 FEM Libre v3.5 — Flexión Simple FEM', PAD, 32);
-
-  ctx.font = '11px "DM Mono", monospace';
-  ctx.fillStyle = '#8a857c';
   const L = fLastSolveData.L || 0;
-  ctx.fillText(`L = ${fSpanFmt(L)} ${fUnitSpan}  ·  ${fSegs.length} segmento(s)  ·  ${fLoads.length} carga(s)  ·  ${fSupports.length} apoyo(s)`, PAD, 54);
-
-  // Metric row summary
-  const mRow = document.getElementById('fMrow');
-  if (mRow) {
-    const metrics = mRow.querySelectorAll('.mc');
-    let mx = PAD, my = 70;
-    ctx.font = '10px "DM Mono", monospace';
-    metrics.forEach(mc => {
-      const lbl = mc.querySelector('.mc-lbl')?.textContent || '';
-      const val = mc.querySelector('.mc-val')?.textContent || '';
-      ctx.fillStyle = '#8a857c'; ctx.fillText(lbl + ':', mx, my);
-      ctx.fillStyle = '#ffffff'; ctx.fillText(val, mx + ctx.measureText(lbl + ':  ').width, my);
-      mx += 145;
-      if (mx > W - 145) { mx = PAD; my += 16; }
-    });
-  }
-
-  let y = HEADER;
-
-  // Beam diagram
-  const beamCv = document.getElementById('cvBeam');
-  if (beamCv) {
-    ctx.fillStyle = BG3; ctx.fillRect(0, y, W, BEAM_H);
-    ctx.drawImage(beamCv, 0, y, W, BEAM_H);
-    y += BEAM_H + GAP;
-  }
-
-  // Charts
-  for (const id of visibleCharts) {
-    const cv = document.getElementById(id);
-    if (!cv) continue;
-    ctx.fillStyle = BG3; ctx.fillRect(0, y, W, CHART_H);
-    ctx.drawImage(cv, 0, y, W, CHART_H);
-    y += CHART_H + GAP;
-  }
-
-  const a = document.createElement('a');
-  a.download = 'resultados_fem.png';
-  a.href = canvas.toDataURL('image/png');
-  a.click();
+  exportResultsPNG({
+    title: 'MM1 FEM Libre v3.5 — Flexión Simple FEM',
+    subtitle: `L = ${fSpanFmt(L)} ${fUnitSpan}  ·  ${fSegs.length} segmento(s)  ·  ${fLoads.length} carga(s)  ·  ${fSupports.length} apoyo(s)`,
+    accent: '#60b8f5',
+    headerTint: 'rgba(96,184,245,0.08)',
+    diagramId: 'cvBeam', diagramH: 160,
+    chartIds: ['fcQ','fcV2','fcV','fcTheta','fcM','fcTau','fcSig','fcN','fcRas'], charts: fCharts,
+    metrics: { rowId: 'fMrow', itemSel: '.mc', lblSel: '.mc-lbl', valSel: '.mc-val', spacing: 145 },
+    filename: 'resultados_fem.png',
+  });
 }
 
 window.addEventListener('resize', () => {

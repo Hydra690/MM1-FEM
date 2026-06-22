@@ -389,6 +389,70 @@ function decodeShareHash(hashKey) {
   catch (e) { return null; }
 }
 
+// ── RESULTS PNG EXPORT ────────────────────────────────────────
+// Composites a header + optional diagram canvas + result chart canvases into a
+// single PNG and downloads it. Shared by all three modules' export buttons.
+//   opts: { title, subtitle, accent, headerTint, diagramId, diagramH,
+//           chartIds, charts, metrics:{rowId,itemSel,lblSel,valSel,spacing}, filename }
+function exportResultsPNG(opts) {
+  const { title, subtitle, accent = '#f5c842', headerTint,
+          diagramId, diagramH = 150, chartIds = [], charts = {}, metrics, filename } = opts;
+  const BG = '#0d0f10', BG2 = '#14171a', BG3 = '#1b1f23';
+  const W = 900, PAD = 24, CHART_H = 190, GAP = 8;
+  const HEADER = metrics ? 90 : 80;
+  const visibleCharts = chartIds.filter(id => {
+    const el = document.getElementById(id);
+    return el && el.offsetParent !== null && charts[id];
+  });
+  const totalH = HEADER + (diagramId ? diagramH + GAP : 0) + visibleCharts.length * (CHART_H + GAP) + PAD;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = totalH;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = BG;  ctx.fillRect(0, 0, W, totalH);
+  ctx.fillStyle = BG2; ctx.fillRect(0, 0, W, HEADER);
+  if (headerTint) { ctx.fillStyle = headerTint; ctx.fillRect(0, 0, W, HEADER); }
+  ctx.fillStyle = accent;
+  ctx.font = 'bold 17px "DM Mono", monospace';
+  ctx.fillText(title, PAD, 30);
+  if (subtitle) {
+    ctx.font = '11px "DM Mono", monospace';
+    ctx.fillStyle = '#8a857c';
+    ctx.fillText(subtitle, PAD, 52);
+  }
+  if (metrics) {
+    const mRow = document.getElementById(metrics.rowId);
+    if (mRow) {
+      const sp = metrics.spacing || 150;
+      let mx = PAD, my = 70;
+      ctx.font = '10px "DM Mono", monospace';
+      mRow.querySelectorAll(metrics.itemSel).forEach(m => {
+        const lbl = m.querySelector(metrics.lblSel)?.textContent || '';
+        const val = (m.querySelector(metrics.valSel)?.textContent || '').trim();
+        ctx.fillStyle = '#8a857c'; ctx.fillText(lbl + ':', mx, my);
+        ctx.fillStyle = '#ffffff'; ctx.fillText(val, mx + ctx.measureText(lbl + ':  ').width, my);
+        mx += sp;
+        if (mx > W - sp) { mx = PAD; my += 16; }
+      });
+    }
+  }
+  let y = HEADER;
+  if (diagramId) {
+    const cv = document.getElementById(diagramId);
+    if (cv) { ctx.fillStyle = BG3; ctx.fillRect(0, y, W, diagramH); ctx.drawImage(cv, 0, y, W, diagramH); y += diagramH + GAP; }
+  }
+  for (const id of visibleCharts) {
+    const cv = document.getElementById(id);
+    if (!cv) continue;
+    ctx.fillStyle = BG3; ctx.fillRect(0, y, W, CHART_H);
+    ctx.drawImage(cv, 0, y, W, CHART_H);
+    y += CHART_H + GAP;
+  }
+  const a = document.createElement('a');
+  a.download = filename;
+  a.href = canvas.toDataURL('image/png');
+  a.click();
+}
+
 // ── GENERIC UNDO/REDO MANAGER ─────────────────────────────────
 // Parameterised by a snapshot() → string and restore(string). Mirrors the
 // flexion undo behaviour: push() before destructive ops, trackEdit() (debounced)

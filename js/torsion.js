@@ -2291,70 +2291,16 @@ function tExportCSV() {
 
 function tExportPNG() {
   if (!lastSolveData) { showErr('Calcula primero para exportar resultados.'); setTimeout(() => showErr(''), 3500); return; }
-  const BG = '#0d0f10', BG2 = '#14171a', BG3 = '#1b1f23';
-  const W = 900, PAD = 24, HEADER = 80, SHAFT_H = 120, CHART_H = 190, GAP = 8;
-
-  const chartOrder = ['cQ','cT','cPhi','cTau','cGJ'];
-  const visibleCharts = chartOrder.filter(id => {
-    const el = document.getElementById(id);
-    return el && charts[id];
-  });
-
-  const totalH = HEADER + SHAFT_H + GAP + visibleCharts.length * (CHART_H + GAP) + PAD;
-  const canvas = document.createElement('canvas');
-  canvas.width = W; canvas.height = totalH;
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = BG; ctx.fillRect(0, 0, W, totalH);
-  ctx.fillStyle = BG2; ctx.fillRect(0, 0, W, HEADER);
-
-  ctx.fillStyle = '#f5c842';
-  ctx.font = 'bold 17px "DM Mono", monospace';
-  ctx.fillText('MM1 FEM Libre v3.5 — Torsión FEM', PAD, 30);
-
-  ctx.font = '11px "DM Mono", monospace';
-  ctx.fillStyle = '#8a857c';
   const L = lastSolveData.L || 0;
-  ctx.fillText(`L = ${L.toFixed(4)} m  ·  ${segs.length} segmento(s)  ·  ${loads.length} carga(s)  ·  BC: ${iBC()}`, PAD, 52);
-
-  // Metric summary row
-  const mRow = document.getElementById('mrow');
-  if (mRow) {
-    let mx = PAD, my = 68;
-    ctx.font = '10px "DM Mono", monospace';
-    mRow.querySelectorAll('.met').forEach(m => {
-      const lbl = m.querySelector('.ml')?.textContent || '';
-      const val = (m.querySelector('.mv')?.textContent || '').trim();
-      ctx.fillStyle = '#8a857c'; ctx.fillText(lbl + ':', mx, my);
-      ctx.fillStyle = '#ffffff'; ctx.fillText(val, mx + ctx.measureText(lbl + ':  ').width, my);
-      mx += 160;
-      if (mx > W - 160) { mx = PAD; my += 16; }
-    });
-  }
-
-  let y = HEADER;
-
-  // Shaft diagram
-  const shaftCv = document.getElementById('cvShaft');
-  if (shaftCv) {
-    ctx.fillStyle = BG3; ctx.fillRect(0, y, W, SHAFT_H);
-    ctx.drawImage(shaftCv, 0, y, W, SHAFT_H);
-    y += SHAFT_H + GAP;
-  }
-
-  // Charts
-  for (const id of visibleCharts) {
-    const cv = document.getElementById(id);
-    if (!cv) continue;
-    ctx.fillStyle = BG3; ctx.fillRect(0, y, W, CHART_H);
-    ctx.drawImage(cv, 0, y, W, CHART_H);
-    y += CHART_H + GAP;
-  }
-
-  const a = document.createElement('a');
-  a.download = 'resultados_torsion.png';
-  a.href = canvas.toDataURL('image/png');
-  a.click();
+  exportResultsPNG({
+    title: 'MM1 FEM Libre v3.5 — Torsión FEM',
+    subtitle: `L = ${L.toFixed(4)} m  ·  ${segs.length} segmento(s)  ·  ${loads.length} carga(s)  ·  BC: ${iBC()}`,
+    accent: '#f5c842',
+    diagramId: 'cvShaft', diagramH: 120,
+    chartIds: ['cQ','cT','cPhi','cTau','cGJ'], charts,
+    metrics: { rowId: 'mrow', itemSel: '.met', lblSel: '.ml', valSel: '.mv', spacing: 160 },
+    filename: 'resultados_torsion.png',
+  });
 }
 
 // ── RESIZE ────────────────────────────────────────────────────
