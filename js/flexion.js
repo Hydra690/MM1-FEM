@@ -2644,7 +2644,7 @@ function fSolve() {
   const NMax        = Math.max(...Array.from(N_elem_arr).map(Math.abs));
 
   // Store results
-  fLastSolveData = { v_nodes, th_nodes, M_nodes, V_nodes, M_elem, EIe, le, nEl, L, reactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left };
+  fLastSolveData = { v_nodes, th_nodes, M_nodes, V_nodes, M_elem, EIe, le, nEl, L, reactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, tau_max_elem };
 
   // Show results
   document.getElementById('fEmptyState').style.display = 'none';
@@ -4245,6 +4245,24 @@ function fLoadFromHash() {
   } catch(e) {
     console.warn('Error al cargar desde enlace:', e.message);
   }
+}
+
+// ── EXPORTAR RESULTADOS (CSV) ─────────────────────────────────
+function fExportCSV() {
+  if (!fLastSolveData) { fShowErr('Calcula primero para exportar resultados.'); setTimeout(() => fShowErr(''), 3500); return; }
+  const d = fLastSolveData, nN = d.nEl + 1;
+  const header = ['x [m]', `v [${fDeflLabel()}]`, 'theta [mrad]', `M [${fMomentLabel()}]`, `sigma [${fStressLabel()}]`];
+  const rows = [];
+  for (let i = 0; i < nN; i++) {
+    rows.push([
+      (i * d.le).toFixed(6),
+      fDeflFromSI(d.v_nodes[i]).toFixed(6),
+      (d.th_nodes[i] * 1000).toFixed(6),
+      fMomentFromSI(d.M_nodes[i]).toFixed(6),
+      d.sigma_crit_nodes ? fStressFromSI(d.sigma_crit_nodes[i]).toFixed(6) : '',
+    ]);
+  }
+  downloadText('resultados_flexion.csv', toCSV(header, rows), 'text/csv');
 }
 
 // ── EXPORTAR RESULTADOS (PNG) ─────────────────────────────────

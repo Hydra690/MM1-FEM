@@ -2235,6 +2235,18 @@ function tLoadProject(file) {
 }
 
 // ── EXPORT PNG ────────────────────────────────────────────────
+function tExportCSV() {
+  if (!lastSolveData) { showErr('Calcula primero para exportar resultados.'); setTimeout(() => showErr(''), 3500); return; }
+  const u = currentUnits;
+  const { T, tau, le, nEl } = lastSolveData;
+  const header = ['x [m]', `T [${u.unitMoment}]`, `tau_max [${u.unitStress}]`];
+  const rows = [];
+  for (let e = 0; e < nEl; e++) {
+    rows.push([((e + 0.5) * le).toFixed(6), si2u_moment(T[e]).toFixed(6), si2u_stress(tau[e]).toFixed(6)]);
+  }
+  downloadText('resultados_torsion.csv', toCSV(header, rows), 'text/csv');
+}
+
 function tExportPNG() {
   if (!lastSolveData) { showErr('Calcula primero para exportar resultados.'); setTimeout(() => showErr(''), 3500); return; }
   const BG = '#0d0f10', BG2 = '#14171a', BG3 = '#1b1f23';

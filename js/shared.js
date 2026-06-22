@@ -335,6 +335,26 @@ function safeObjArray(obj, key) {
   return Array.isArray(arr) ? arr.filter(o => o && typeof o === 'object') : [];
 }
 
+// ── DOWNLOAD / CSV HELPERS ────────────────────────────────────
+// Trigger a client-side file download from in-memory text.
+function downloadText(filename, text, mime) {
+  const blob = new Blob([text], { type: (mime || 'text/plain') + ';charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+// Build CSV text (CRLF rows) from a header array and rows of values, quoting
+// any field that contains a comma, quote or newline.
+function toCSV(header, rows) {
+  const esc = v => {
+    const s = (v === null || v === undefined) ? '' : String(v);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  return [header, ...rows].map(r => r.map(esc).join(',')).join('\r\n');
+}
+
 function luSolve(A, b) {
   const n = b.length, M = A.map(r => [...r]), x = [...b];
   for (let i = 0; i < n; i++) {

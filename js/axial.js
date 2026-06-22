@@ -1963,6 +1963,34 @@ function aSolve() {
   if(aCurSub==='ejes') eSolve(); else bSolve();
 }
 
+// ── Export CSV ────────────────────────────────────────────────
+function aExportCSV() {
+  if(aCurSub==='ejes') eExportCSV(); else bExportCSV();
+}
+function eExportCSV() {
+  if(!eLastSolveData){ aShowErr('Calcula primero para exportar.'); setTimeout(()=>aShowErr(''),3500); return; }
+  const d=eLastSolveData;
+  const header=['x [m]', `u [${aUnitLen}]`, `N [${aUnitForce}]`, `sigma [${aUnitStress}]`, 'eps'];
+  const rows=[];
+  for(let i=0;i<=d.nEl;i++){
+    const row=[(i*d.le).toFixed(6), aLfromSI(d.u[i]).toExponential(6)];
+    if(i<d.nEl) row.push(aFfromSI(d.N[i]).toFixed(6), aStressFromSI(d.sig[i]).toFixed(6), d.eps[i].toExponential(6));
+    else        row.push('','','');
+    rows.push(row);
+  }
+  downloadText('resultados_axial_ejes.csv', toCSV(header, rows), 'text/csv');
+}
+function bExportCSV() {
+  if(!bLastSolveData){ aShowErr('Calcula primero para exportar.'); setTimeout(()=>aShowErr(''),3500); return; }
+  const d=bLastSolveData;
+  const header=['barra','nodo A','nodo B', `N [${aUnitForce}]`, `sigma [${aUnitStress}]`, `elongacion [${aUnitLen}]`];
+  const rows=bBars.map((bar,i)=>{
+    const f=d.barForces[i]||{N:0,sigma:0,elong:0};
+    return [i+1, bar.nA, bar.nB, aFfromSI(f.N).toFixed(6), aStressFromSI(f.sigma).toFixed(6), aLfromSI(f.elong).toExponential(6)];
+  });
+  downloadText('resultados_axial_barras.csv', toCSV(header, rows), 'text/csv');
+}
+
 // ── Save / Load ───────────────────────────────────────────────
 function aSaveProject() {
   const data={
