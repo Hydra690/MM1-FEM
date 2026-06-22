@@ -2213,6 +2213,12 @@ function tApplyProjectData(data) {
   showErr('');
 }
 
+function tShareLink() {
+  try {
+    copyShareLink(buildShareLink('tstate', tGetProjectData()), 'tShareBtn');
+  } catch(e) { showErr('No se pudo copiar el enlace: ' + e.message); setTimeout(() => showErr(''), 4000); }
+}
+
 function tSaveProject() {
   const blob = new Blob([JSON.stringify(tGetProjectData(), null, 2)], { type: 'application/json' });
   const a = document.createElement('a');

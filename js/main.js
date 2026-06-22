@@ -77,6 +77,17 @@ function saveAllAutosave() {
   try { lsSave('axial',   aGetProjectData()); } catch (e) {}
 }
 restoreAutosaved();
+
+// ── SHARE-LINK LOADING ────────────────────────────────────────
+// A #?state= hash in the URL takes precedence over the autosaved session and
+// switches to the matching module.
+function loadFromHash() {
+  const f = decodeShareHash('fstate'); if (f) { fApplyProjectData(f); switchModule('flexion'); return; }
+  const t = decodeShareHash('tstate'); if (t) { tApplyProjectData(t); switchModule('torsion'); return; }
+  const a = decodeShareHash('astate'); if (a) { aApplyProjectData(a); switchModule('axial');  return; }
+}
+loadFromHash();
+
 window.addEventListener('beforeunload', saveAllAutosave);
 // visibilitychange→hidden is more reliable than beforeunload on mobile.
 document.addEventListener('visibilitychange', () => {

@@ -4142,8 +4142,7 @@ function fInit() {
   fUpdateUndoUI();
   setTimeout(() => {
     fDrawSegBar(); drawBeamDiagram();
-    // Load from share link if present in URL
-    fLoadFromHash();
+    // Share-link loading is handled centrally in main.js (loadFromHash).
   }, 80);
 }
 
@@ -4225,26 +4224,8 @@ function fApplyProjectData(data) {
 
 function fShareLink() {
   try {
-    const json = JSON.stringify(fGetProjectData());
-    const encoded = btoa(unescape(encodeURIComponent(json)));
-    const url = location.origin + location.pathname + '#fstate=' + encoded;
-    navigator.clipboard.writeText(url).then(() => {
-      const btn = document.getElementById('fShareBtn');
-      if (btn) { const orig = btn.textContent; btn.textContent = '✓ Copiado'; setTimeout(() => { btn.textContent = orig; }, 2000); }
-    });
+    copyShareLink(buildShareLink('fstate', fGetProjectData()), 'fShareBtn');
   } catch(e) { fShowErr('No se pudo copiar el enlace: ' + e.message); setTimeout(() => fShowErr(''), 4000); }
-}
-
-function fLoadFromHash() {
-  const hash = location.hash;
-  if (!hash.startsWith('#fstate=')) return;
-  try {
-    const json = decodeURIComponent(escape(atob(hash.slice(8))));
-    const data = JSON.parse(json);
-    fApplyProjectData(data);
-  } catch(e) {
-    console.warn('Error al cargar desde enlace:', e.message);
-  }
 }
 
 // ── EXPORTAR RESULTADOS (CSV) ─────────────────────────────────

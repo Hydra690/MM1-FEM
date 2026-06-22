@@ -2029,6 +2029,12 @@ function aApplyProjectData(data) {
   aShowErr('');
 }
 
+function aShareLink() {
+  try {
+    copyShareLink(buildShareLink('astate', aGetProjectData()), 'aShareBtn');
+  } catch(e) { aShowErr('No se pudo copiar el enlace: ' + e.message); setTimeout(() => aShowErr(''), 4000); }
+}
+
 function aSaveProject() {
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([JSON.stringify(aGetProjectData(),null,2)],{type:'application/json'}));

@@ -120,6 +120,7 @@
     <div style="display:flex;gap:4px;margin-bottom:7px">
       <button class="btn btn-g" style="padding:5px 9px;font-size:13px" onclick="tSaveProject()" title="Guardar proyecto como JSON">&#x1F4BE;</button>
       <button class="btn btn-g" style="padding:5px 9px;font-size:13px" onclick="document.getElementById('tLoadInput').click()" title="Cargar proyecto desde JSON">&#x1F4C2;</button>
+      <button id="tShareBtn" class="btn btn-g" style="padding:5px 9px;font-size:11px;letter-spacing:-.01em" onclick="tShareLink()" title="Copiar enlace compartible">🔗</button>
       <input id="tLoadInput" type="file" accept=".json" style="display:none" onchange="tLoadProject(this.files[0]);this.value=''">
     </div>
     <div id="errBox" class="err"></div>
@@ -589,6 +590,7 @@
     <div style="display:flex;gap:4px;margin-bottom:7px">
       <button class="btn btn-g" style="padding:5px 9px;font-size:13px" onclick="aSaveProject()" title="Guardar proyecto como JSON">&#x1F4BE;</button>
       <button class="btn btn-g" style="padding:5px 9px;font-size:13px" onclick="document.getElementById('aLoadInput').click()" title="Cargar proyecto desde JSON">&#x1F4C2;</button>
+      <button id="aShareBtn" class="btn btn-g" style="padding:5px 9px;font-size:11px;letter-spacing:-.01em" onclick="aShareLink()" title="Copiar enlace compartible">🔗</button>
       <input id="aLoadInput" type="file" accept=".json" style="display:none" onchange="aLoadProject(this.files[0]);this.value=''">
     </div>
     <div id="aErrBox" class="err"></div>

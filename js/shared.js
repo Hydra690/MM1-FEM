@@ -370,6 +370,25 @@ function lsClear(key) {
   try { localStorage.removeItem(LS_PREFIX + key); } catch (e) {}
 }
 
+// ── SHARE LINK (base64-encoded project in the URL hash) ───────
+function buildShareLink(hashKey, data) {
+  const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+  return location.origin + location.pathname + '#' + hashKey + '=' + encoded;
+}
+function copyShareLink(url, btnId) {
+  return navigator.clipboard.writeText(url).then(() => {
+    const btn = btnId && document.getElementById(btnId);
+    if (btn) { const orig = btn.textContent; btn.textContent = '✓'; setTimeout(() => { btn.textContent = orig; }, 1800); }
+  });
+}
+// Returns the decoded project object for hashKey, or null if absent/invalid.
+function decodeShareHash(hashKey) {
+  const prefix = '#' + hashKey + '=';
+  if (!location.hash.startsWith(prefix)) return null;
+  try { return JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(prefix.length))))); }
+  catch (e) { return null; }
+}
+
 function luSolve(A, b) {
   const n = b.length, M = A.map(r => [...r]), x = [...b];
   for (let i = 0; i < n; i++) {
