@@ -1934,7 +1934,7 @@ function fAddLoad(tipo) {
   else if(tipo==='tri')   fLoads.push({id,tipo,xa:0,xb:+L.toFixed(4),va:-2000,vb:0});
   else if(tipo==='temp')  fLoads.push({id,tipo,xa:0,xb:+L.toFixed(4),T_inf:20,T_sup:-20,alpha:12e-6});
   else if(tipo==='axial') fLoads.push({id,tipo,x:+(L/2).toFixed(4),val:0});
-  else fLoads.push({id,tipo,xa:0,xb:+L.toFixed(4),expr:'-5000*(1+(x/L)^2)'});
+  else fLoads.push({id,tipo,xa:0,xb:+L.toFixed(4),expr:`${+fForceFromSI(-5000).toPrecision(6)}*(1+(x/L)^2)`}); // q(x) expr is in user units (−5 kN/m base)
   fRenderLoads();
 }
 

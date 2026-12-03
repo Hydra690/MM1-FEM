@@ -1334,7 +1334,7 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
         x: {
           grid: { color: 'rgba(255,255,255,0.03)' },
           ticks: { color: '#505048', font: { family: 'DM Mono', size: 10 },
-            maxTicksLimit: 6, callback: v => parseFloat(v).toFixed(3) }
+            maxTicksLimit: 6, callback: function(v){ return parseFloat(this.getLabelForValue(v)).toFixed(3); } }
         },
         y: yConfig
       }
@@ -2132,12 +2132,18 @@ function aInit() {
   eRenderBCFields();
   eAddSeg();
   eAddLoad();
-  // Default barras example: simple 2-bar truss
+  // Seed the Ejes example with a real load (10 kN at mid-span) so the default
+  // results are not all zero. eLoads[].val is stored in user units.
+  if (eLoads.length) { eLoads[0].val = +aFfromSI(10e3).toPrecision(6); eRenderLoads(); }
+  // Default barras example: statically determinate 3-bar triangle
+  // (b + r = 3 + 3 = 6 = 2n). Without the bottom chord N1–N2 the pin+roller
+  // 2-bar version is a mechanism and the solver correctly reports it as singular.
   bNodes.push({id:++bNid,x:0,y:0});
   bNodes.push({id:++bNid,x:aLtoSI(2),y:0});
   bNodes.push({id:++bNid,x:aLtoSI(1),y:aLtoSI(1)});
   bBars.push({id:++bBid,nA:1,nB:3,E:200e9,A:1e-4,delta:0});
   bBars.push({id:++bBid,nA:2,nB:3,E:200e9,A:1e-4,delta:0});
+  bBars.push({id:++bBid,nA:1,nB:2,E:200e9,A:1e-4,delta:0});
   bSupports.push({id:++bSpid,nodeId:1,type:'pin'});
   bSupports.push({id:++bSpid,nodeId:2,type:'rollerH'});
   bLoads.push({id:++bLid2,nodeId:3,Fx:0,Fy:-10e3});

@@ -73,7 +73,7 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
         tooltip:{enabled:true,backgroundColor:'#1b1b1b',borderColor:'rgba(255,255,255,0.07)',borderWidth:1,titleColor:'#8c8880',bodyColor:'#ede9e3',
           titleFont:{family:'DM Mono',size:10},bodyFont:{family:'DM Mono',size:12},
           callbacks:{title:items=>`x = ${parseFloat(items[0].label).toFixed(4)} m`,label:c=>`y = ${fmtVal(c.parsed.y,dec)} ${yLbl}`}}},
-      scales:{x:{grid:{color:'rgba(255,255,255,0.03)'},ticks:{color:'#505048',font:{family:'DM Mono,monospace',size:10},maxTicksLimit:6,callback:v=>parseFloat(v).toFixed(3)}},y:yConfig}
+      scales:{x:{grid:{color:'rgba(255,255,255,0.03)'},ticks:{color:'#505048',font:{family:'DM Mono,monospace',size:10},maxTicksLimit:6,callback: function(v){ return parseFloat(this.getLabelForValue(v)).toFixed(3); }}},y:yConfig}
     }
   });
   fCharts[id] = chart;
@@ -449,7 +449,7 @@ function drawBeamDiagram() {
       ctx.lineTo(x+4, surf + dir*AH);
       ctx.closePath(); ctx.fill();
       ctx.font='9px DM Mono,monospace'; ctx.fillStyle='rgba(80,212,184,0.9)'; ctx.textAlign='center';
-      ctx.fillText(fmtSciPreview(l.val), x, surf + dir*40);
+      ctx.fillText(fmtSciPreview(+fForceFromSI(+l.val||0).toPrecision(4)) + ' ' + fForceLabel(), x, surf + dir*40);
 
     } else if (l.tipo==='mom') {
       const x    = toX(+l.x || 0);
@@ -489,7 +489,7 @@ function drawBeamDiagram() {
       ctx.font = '9px DM Mono,monospace';
       ctx.fillStyle = 'rgba(176,144,245,0.9)';
       ctx.textAlign = 'center';
-      ctx.fillText(fmtSciPreview(Math.abs(+l.val || 0)) + ' ' + fMomentLabel(), x, surf - R - 5);
+      ctx.fillText(fmtSciPreview(+fMomentFromSI(Math.abs(+l.val || 0)).toPrecision(4)) + ' ' + fMomentLabel(), x, surf - R - 5);
 
     } else if (l.tipo==='dis' || l.tipo==='pol') {
       const x1=toX(l.xa||0), x2=toX(l.xb||L);
@@ -518,7 +518,7 @@ function drawBeamDiagram() {
       }
 
       // Value label beyond the connecting line
-      const lbl = l.tipo==='pol' ? (l.expr||'q(x)') : fmtSciPreview(l.val);
+      const lbl = l.tipo==='pol' ? (l.expr||'q(x)') : fmtSciPreview(+fForceFromSI(+l.val||0).toPrecision(4)) + ' ' + fFpLLabel();
       ctx.font='9px DM Mono,monospace'; ctx.fillStyle='rgba(80,212,184,0.9)'; ctx.textAlign='center';
       ctx.fillText(lbl, (x1+x2)/2, tailY + dir*11);
 
@@ -637,7 +637,7 @@ function drawBeamDiagram() {
       ctx.font = '9px DM Mono,monospace';
       ctx.fillStyle = 'rgba(176,144,245,0.95)';
       ctx.textAlign = dir >= 0 ? 'right' : 'left';
-      ctx.fillText('N=' + fmtSciPreview(val), ax1 - dir * 2, bY - 5);
+      ctx.fillText('N=' + fmtSciPreview(+fForceFromSI(val).toPrecision(4)) + ' ' + fForceLabel(), ax1 - dir * 2, bY - 5);
       ctx.restore();
     }
   });

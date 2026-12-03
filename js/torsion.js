@@ -586,11 +586,14 @@ function addLoad(tipo) {
   tPushUndo();
   const L = +iL();
   const id = ++lid;
-  // Default values in user units (stored as user units, converted at solve time)
-  if (tipo === 'pun') loads.push({id,tipo,x:+(L/2).toFixed(4),val:500});
-  else if (tipo === 'dis') loads.push({id,tipo,xa:0,xb:+L.toFixed(4),val:1000});
-  else if (tipo === 'tri') loads.push({id,tipo,xa:0,xb:+L.toFixed(4),va:1000,vb:0});
-  else loads.push({id,tipo,xa:0,xb:+L.toFixed(4),expr:'2899.93*(1+(x/L)^2)'});
+  // Default values are defined in SI (N·m, N·m/m) and converted to the current
+  // user units, so the seeded example stays physically sensible in any unit system
+  // (stored as user units, converted back to SI at solve time).
+  const u = v => +(v * currentUnits.fromSI_moment).toPrecision(6);
+  if (tipo === 'pun') loads.push({id,tipo,x:+(L/2).toFixed(4),val:u(500)});
+  else if (tipo === 'dis') loads.push({id,tipo,xa:0,xb:+L.toFixed(4),val:u(1000)});
+  else if (tipo === 'tri') loads.push({id,tipo,xa:0,xb:+L.toFixed(4),va:u(1000),vb:0});
+  else loads.push({id,tipo,xa:0,xb:+L.toFixed(4),expr:`${u(2899.93)}*(1+(x/L)^2)`});
   renderLoads();
 }
 
@@ -955,7 +958,7 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
             color: '#505048',
             font: { family: 'DM Mono', size: 10 },
             maxTicksLimit: 6,
-            callback: v => parseFloat(v).toFixed(3)
+            callback: function(v){ return parseFloat(this.getLabelForValue(v)).toFixed(3); }
           }
         },
         y: (() => {
