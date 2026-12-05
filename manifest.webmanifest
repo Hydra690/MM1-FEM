@@ -1,0 +1,15 @@
+{
+  "name": "MM1 Libre",
+  "short_name": "MM1 Libre",
+  "description": "Mecánica de Materiales I — análisis FEM 1D de torsión, flexión y axial. Libre y gratuito.",
+  "lang": "es",
+  "start_url": ".",
+  "display": "browser",
+  "background_color": "#0d0f10",
+  "theme_color": "#0d0f10",
+  "icons": [
+    { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

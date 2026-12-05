@@ -60,6 +60,13 @@ header{
   line-height:1;
 }
 
+.logo-mark{
+  height:34px;
+  width:auto;
+  display:block;
+  flex:none;
+}
+
 .logo-accent{
   color:var(--acc);
 }
@@ -1077,6 +1084,10 @@ aside{
 @media (max-width: 640px){
   .mrow{
     grid-template-columns:1fr;
+  }
+
+  .logo-mark{
+    height:30px;
   }
 
   .logo{

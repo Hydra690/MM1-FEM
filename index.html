@@ -3,7 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>MM1 FEM Libre v3.5</title>
+<title>MM1 Libre v3.6</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d0f10">
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
@@ -14,8 +19,8 @@
 <header>
   <div class="logo-wrap">
     <div class="logo">
-      <span class="logo-accent">MM1</span> FEM Libre
-      <span class="ver">v3.5</span>
+      <svg class="logo-mark" viewBox="20 14 420 112" role="img" aria-label="MM1 Libre"><title>MM1 Libre</title><path fill="var(--txt)" d="M88.36282745609671 22.5625Q89.26479008081395 21.337890625 90.76806112200937 21.337890625Q93.62427610028064 21.337890625 93.62427610028064 23.916015625V66.8095703125Q93.62427610028064 70.0 90.84322467406913 70.0Q88.06217324785763 70.0 88.06217324785763 66.8095703125V32.23046875L76.33665912653345 48.6015625Q74.9085516373978 50.6318359375 73.48044414826217 50.6318359375Q72.05233665912654 50.6318359375 70.69939272205067 48.666015625L59.19936925690579 32.294921875V66.970703125Q59.19936925690579 70.0 56.30557250260463 70.0Q53.63726640448278 70.0 53.63726640448278 67.03515625V23.8837890625Q53.63726640448278 21.337890625 56.493481382754055 21.337890625Q57.95917064791958 21.337890625 58.82355149660694 22.4658203125L73.33011704414264 43.4453125Z M141.95671775810877 22.5625Q142.858680382826 21.337890625 144.3619514240214 21.337890625Q147.2181664022927 21.337890625 147.2181664022927 23.916015625V66.8095703125Q147.2181664022927 70.0 144.4371149760812 70.0Q141.65606354986969 70.0 141.65606354986969 66.8095703125V32.23046875L129.9305494285455 48.6015625Q128.50244193940986 50.6318359375 127.07433445027422 50.6318359375Q125.6462269611386 50.6318359375 124.29328302406273 48.666015625L112.79325955891785 32.294921875V66.970703125Q112.79325955891785 70.0 109.89946280461669 70.0Q107.23115670649484 70.0 107.23115670649484 67.03515625V23.8837890625Q107.23115670649484 21.337890625 110.08737168476611 21.337890625Q111.55306094993163 21.337890625 112.417441798619 22.4658203125L126.9240073461547 43.4453125Z M168.4917293186035 22.369140625Q169.76950970361958 21.337890625 171.16003541672532 21.337890625Q173.9786686189667 21.337890625 173.9786686189667 24.0126953125V67.099609375Q173.9786686189667 69.8388671875 171.27278074481498 69.8388671875Q168.4917293186035 69.8388671875 168.4917293186035 67.0673828125Q168.4917293186035 67.0673828125 168.4917293186035 29.072265625L161.95250028940345 34.6796875Q160.93779233659654 35.5498046875 159.92308438378964 35.5498046875Q157.06686940551836 35.5498046875 157.06686940551836 33.390625Q157.06686940551836 32.294921875 158.15674091038505 31.3603515625Z"/><path fill="var(--txt3)" d="M230.694124014855 23.8193359375V65.3271484375H250.2742293264252Q253.69417094514475 65.3271484375 253.69417094514475 67.66357421875Q253.69417094514475 70.0 250.16148399833554 70.0H227.9130725886435Q225.24476649052164 70.0 225.24476649052164 67.1318359375V23.8193359375Q225.24476649052164 21.337890625 227.96944525268833 21.337890625Q230.694124014855 21.337890625 230.694124014855 23.8193359375Z M265.4219627498647 66.970703125V24.23828125Q265.4219627498647 21.337890625 268.278177728136 21.337890625Q271.13439270640725 21.337890625 271.13439270640725 24.3349609375V66.90625Q271.13439270640725 70.0 268.278177728136 70.0Q265.4219627498647 70.0 265.4219627498647 66.970703125Z M319.0158530518768 55.17578125Q319.0158530518768 62.265625 313.77319529570775 66.1328125Q308.5305375395388 70.0 303.870397311833 70.0H287.3719976347134Q284.74127331262144 70.0 284.74127331262144 67.0673828125V24.3671875Q284.74127331262144 21.337890625 288.23637848340076 21.337890625H299.96189260472494Q307.10243005040314 21.337890625 310.3720445650032 23.787109375Q316.0844745215457 28.0732421875 316.0844745215457 33.51953125Q316.0844745215457 39.44921875 310.8230258773618 42.994140625Q314.31813104814114 44.734375 316.66699205000896 47.9892578125Q319.0158530518768 51.244140625 319.0158530518768 55.17578125ZM290.5288668212238 45.89453125V65.5205078125H302.254380942548Q307.3655024826123 65.5205078125 310.4472081170629 62.4912109375Q313.5289137515135 59.4619140625 313.5289137515135 55.7880859375Q313.5289137515135 52.1142578125 310.6351169972124 48.98828125Q307.7789020189411 45.89453125 302.36712627063764 45.89453125ZM290.5288668212238 26.1396484375V40.8671875H301.99130851033874Q306.3132127537756 40.8671875 308.474164875494 38.85302734375Q310.6351169972124 36.8388671875 310.6351169972124 33.841796875Q310.6351169972124 30.8125 308.34262865938933 28.47607421875Q306.05014032156635 26.1396484375 301.8409814062192 26.1396484375Z M337.39561921388633 45.7978515625Q337.39561921388633 45.7978515625 349.6848599756588 45.7978515625Q353.5933646827669 45.7978515625 357.50186938987497 42.607421875Q360.54599324829564 40.1259765625 360.54599324829564 35.6142578125Q360.54599324829564 32.1982421875 357.2387969576657 29.265625Q353.7436917868864 26.1396484375 349.64727819962894 26.1396484375H337.39561921388633ZM334.8024766678243 21.53125H349.64727819962894Q356.5247432130979 21.53125 362.1620096175807 26.81640625Q365.88260544453937 30.296875 365.88260544453937 34.7763671875Q365.88260544453937 39.0947265625 364.0035166430451 42.8974609375Q361.9365189614014 47.0546875 355.47245348426117 49.375L365.2812970280612 65.9072265625Q365.84502366850944 66.90625 365.84502366850944 67.55078125Q365.84502366850944 70.0 363.06397224229795 70.0Q361.59828297713244 70.0 360.54599324829564 68.1630859375L350.0230959599278 50.53515625H337.2828738857967V67.4541015625Q337.2828738857967 70.0 334.53940423561505 70.0Q331.8710981374932 70.0 331.8710981374932 67.421875V24.0126953125Q331.8710981374932 21.53125 334.8024766678243 21.53125Z M383.02217299756273 65.1982421875H403.0532596214916Q405.83431104770307 65.1982421875 405.83431104770307 67.5185546875Q405.83431104770307 69.8388671875 403.16600494958124 69.8388671875H380.0907944672317Q377.6103972492593 69.8388671875 377.6103972492593 67.421875V23.6904296875Q377.6103972492593 21.1767578125 380.95517531591906 21.1767578125H402.8653507413421Q405.90947459976286 21.1767578125 405.90947459976286 23.529296875Q405.90947459976286 25.849609375 402.8653507413421 25.849609375H383.02217299756273V40.8671875H397.52873854509846Q400.2722081952801 40.8671875 400.2722081952801 43.1875Q400.2722081952801 45.37890625 397.6039020971582 45.37890625H383.02217299756273Z"/><rect x="26" y="78" width="408" height="9" rx="1.5" fill="#F5C842" stroke="#121517" stroke-width="1.8"/><path d="M52,87 L35.75,112.0 L68.25,112.0 Z" fill="none" stroke="var(--txt)" stroke-width="3.00" stroke-linejoin="round"/><line x1="28.25" y1="112.0" x2="75.75" y2="112.0" stroke="var(--txt)" stroke-width="2.025"/><line x1="31.2" y1="112.0" x2="23.8" y2="119.5" stroke="var(--txt3)" stroke-width="1.625"/><line x1="40.0" y1="112.0" x2="32.5" y2="119.5" stroke="var(--txt3)" stroke-width="1.625"/><line x1="48.8" y1="112.0" x2="41.2" y2="119.5" stroke="var(--txt3)" stroke-width="1.625"/><line x1="57.5" y1="112.0" x2="50.0" y2="119.5" stroke="var(--txt3)" stroke-width="1.625"/><line x1="66.2" y1="112.0" x2="58.8" y2="119.5" stroke="var(--txt3)" stroke-width="1.625"/><line x1="75.0" y1="112.0" x2="67.5" y2="119.5" stroke="var(--txt3)" stroke-width="1.625"/><path d="M408,87 L391.75,107.0 L424.25,107.0 Z" fill="none" stroke="var(--txt)" stroke-width="3.00" stroke-linejoin="round"/><circle cx="399.9" cy="111.0" r="4.0" fill="none" stroke="var(--txt)" stroke-width="2.25"/><circle cx="416.1" cy="111.0" r="4.0" fill="none" stroke="var(--txt)" stroke-width="2.25"/><line x1="384.25" y1="115.0" x2="431.75" y2="115.0" stroke="var(--txt)" stroke-width="2.025"/><line x1="387.2" y1="115.0" x2="379.8" y2="122.5" stroke="var(--txt3)" stroke-width="1.625"/><line x1="396.0" y1="115.0" x2="388.5" y2="122.5" stroke="var(--txt3)" stroke-width="1.625"/><line x1="404.8" y1="115.0" x2="397.2" y2="122.5" stroke="var(--txt3)" stroke-width="1.625"/><line x1="413.5" y1="115.0" x2="406.0" y2="122.5" stroke="var(--txt3)" stroke-width="1.625"/><line x1="422.2" y1="115.0" x2="414.8" y2="122.5" stroke="var(--txt3)" stroke-width="1.625"/><line x1="431.0" y1="115.0" x2="423.5" y2="122.5" stroke="var(--txt3)" stroke-width="1.625"/></svg>
+      <span class="ver">v3.6</span>
     </div>
     <div class="logo-sub">Mecánica de Materiales I — Análisis FEM 1D · FIUNA, Paraguay</div>
   </div>
@@ -156,7 +161,7 @@
       <line x1="50" y1="10" x2="50" y2="46" stroke="white" stroke-width="2"/>
     </svg>
     <p>
-      Bienvenido a <strong>Torsión FEM Libre</strong><br>
+      Bienvenido a <strong>MM1 Libre · Torsión</strong><br>
       Define la geometría, las cargas y las condiciones de borde<br>
       para obtener el análisis torsional por FEM 1D
     </p>
@@ -265,7 +270,7 @@
 
   <div class="footer-note">
     <span>
-      Torsión FEM Libre — análisis FEM 1D de barras circulares a torsión — uso libre y gratuito<br>
+      MM1 Libre · Torsión — análisis FEM 1D de barras circulares a torsión — uso libre y gratuito<br>
       <span style="color:var(--txt2)">Desarrollado por <strong style="color:var(--txt)">Celso Gómez</strong> — FIUNA, Paraguay</span>
     </span>
     <a href="https://linktr.ee/cgomez_fiuna" target="_blank" rel="noopener" style="text-align:right">
@@ -395,7 +400,7 @@
       <line x1="52" y1="20" x2="52" y2="36" stroke="white" stroke-width="2"/>
     </svg>
     <p>
-      Bienvenido a <strong>Flexión FEM Libre</strong><br>
+      Bienvenido a <strong>MM1 Libre · Flexión</strong><br>
       Define la sección, las cargas y los apoyos<br>
       para obtener V(x), M(x), θ(x) y v(x)
     </p>
@@ -501,7 +506,7 @@
 
   <div class="footer-note">
     <span>
-      Flexión FEM Libre — análisis FEM 1D de vigas Euler-Bernoulli — uso libre y gratuito<br>
+      MM1 Libre · Flexión — análisis FEM 1D de vigas Euler-Bernoulli — uso libre y gratuito<br>
       <span style="color:var(--txt2)">Desarrollado por <strong style="color:var(--txt)">Celso Gómez</strong> — FIUNA, Paraguay</span>
     </span>
     <a href="https://linktr.ee/cgomez_fiuna" target="_blank" rel="noopener" style="text-align:right">
@@ -747,7 +752,7 @@
   <div class="manual-drawer-head">
     <div class="manual-drawer-title">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-      <span>Torsión FEM</span> Libre &nbsp;—&nbsp; Manual del Usuario
+      <span>MM1</span> Libre &nbsp;—&nbsp; Manual del Usuario
     </div>
     <button class="manual-drawer-close" onclick="closeManual()" title="Cerrar (Esc)">×</button>
   </div>
@@ -778,7 +783,7 @@
 
       <!-- 0 -->
       <h2 id="ms0"><span class="sn">0</span>Descripción general</h2>
-      <p><strong>Torsión FEM Libre</strong> es una herramienta web para el análisis torsional de barras circulares mediante el Método de Elementos Finitos 1D. Permite modelar ejes con múltiples segmentos, distintas secciones y materiales, aplicar cargas de cualquier tipo y visualizar resultados de forma interactiva — todo en el navegador, sin instalación.</p>
+      <p><strong>MM1 Libre</strong> (módulo Torsión) es una herramienta web para el análisis torsional de barras circulares mediante el Método de Elementos Finitos 1D. Permite modelar ejes con múltiples segmentos, distintas secciones y materiales, aplicar cargas de cualquier tipo y visualizar resultados de forma interactiva — todo en el navegador, sin instalación.</p>
       <div class="callout info"><div class="ico">ℹ️</div><div class="ctxt"><strong>Funciona 100% offline.</strong> Una vez cargada la página, no necesita conexión. Todos los cálculos se ejecutan localmente.</div></div>
       <table>
         <tr><th>Variable</th><th>Descripción</th></tr>
@@ -935,7 +940,7 @@
         <strong>Sección compuesta:</strong> requiere dᵢ &gt; 0 y G₂ ≠ G para tener efecto real.
       </div></div>
       <hr>
-      <p style="font-family:var(--mono);font-size:10px;color:var(--txt3);text-align:center">Torsión FEM Libre v2.7 · Desarrollado por <strong style="color:var(--txt2)">Celso Gómez</strong> — Facultad de Ingeniería, UNA · Paraguay</p>
+      <p style="font-family:var(--mono);font-size:10px;color:var(--txt3);text-align:center">MM1 Libre v3.6 · Desarrollado por <strong style="color:var(--txt2)">Celso Gómez</strong> — Facultad de Ingeniería, UNA · Paraguay</p>
 
     </div><!-- /manual-content -->
   </div><!-- /manual-drawer-body -->

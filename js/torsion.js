@@ -2861,7 +2861,7 @@ function tGetProjectData() {
   const kAEl = document.getElementById('iKA');
   const kBEl = document.getElementById('iKB');
   return {
-    version: '3.5',
+    version: '3.6',
     module: 'torsion',
     segs:  JSON.parse(JSON.stringify(segs)),
     loads: JSON.parse(JSON.stringify(loads)),
@@ -2960,7 +2960,7 @@ function tExportPNG() {
   if (!lastSolveData) { showErr('Calcula primero para exportar resultados.'); setTimeout(() => showErr(''), 3500); return; }
   const L = lastSolveData.L || 0;
   exportResultsPNG({
-    title: 'MM1 FEM Libre v3.5 — Torsión FEM',
+    title: 'MM1 Libre v3.6 — Torsión FEM',
     subtitle: `L = ${L.toFixed(4)} m  ·  ${segs.length} segmento(s)  ·  ${loads.length} carga(s)  ·  BC: ${iBC()}`,
     accent: '#f5c842',
     diagramId: 'cvShaft', diagramH: 120,

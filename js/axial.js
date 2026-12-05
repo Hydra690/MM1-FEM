@@ -2348,7 +2348,7 @@ function aExportPNG() {
     ? `${eSegs.length} segmento(s) · ${eLoads.length} carga(s)`
     : `${bNodes.length} nodo(s) · ${bBars.length} barra(s) · ${bSupports.length} apoyo(s)`;
   exportResultsPNG({
-    title: 'MM1 FEM Libre v3.5 — Axial FEM ('+(aCurSub==='ejes'?'Ejes':'Barras')+')',
+    title: 'MM1 Libre v3.6 — Axial FEM ('+(aCurSub==='ejes'?'Ejes':'Barras')+')',
     subtitle: sub,
     accent: '#50d4b8',
     headerTint: 'rgba(80,212,184,0.08)',
@@ -2361,7 +2361,7 @@ function aExportPNG() {
 // ── Save / Load ───────────────────────────────────────────────
 function aGetProjectData() {
   return {
-    version:'3.5', module:'axial', sub:aCurSub,
+    version:'3.6', module:'axial', sub:aCurSub,
     ejes:{ segs:JSON.parse(JSON.stringify(eSegs)), loads:JSON.parse(JSON.stringify(eLoads)), eSid, eLid, bc:eIBC(),
            gaps:[...eGaps], gapA:eGapA, gapB:eGapB, springs:[...eSprings], ifType:[...eIfType], kA:eKAsi, kB:eKBsi,
            n: document.getElementById('eN')?.value || '20' },

@@ -1407,7 +1407,7 @@ function fLoadProject(file) {
 function fGetProjectData() {
   const nEl = document.getElementById('fN');
   return {
-    version: '3.5',
+    version: '3.6',
     module: 'flexion',
     segs: JSON.parse(JSON.stringify(fSegs)),
     loads: JSON.parse(JSON.stringify(fLoads)),
@@ -1479,7 +1479,7 @@ function fExportPNG() {
   if (!fLastSolveData) { fShowErr('Calcula primero para exportar resultados.'); setTimeout(() => fShowErr(''), 3500); return; }
   const L = fLastSolveData.L || 0;
   exportResultsPNG({
-    title: 'MM1 FEM Libre v3.5 — Flexión Simple FEM',
+    title: 'MM1 Libre v3.6 — Flexión Simple FEM',
     subtitle: `L = ${fSpanFmt(L)} ${fUnitSpan}  ·  ${fSegs.length} segmento(s)  ·  ${fLoads.length} carga(s)  ·  ${fSupports.length} apoyo(s)`,
     accent: '#60b8f5',
     headerTint: 'rgba(96,184,245,0.08)',

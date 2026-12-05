@@ -1,4 +1,4 @@
-# MM1-FEM Libre
+# MM1 Libre
 
 Aplicación web educativa para el cálculo de elementos sólidos continuos por el método de
 elementos finitos (FEM), para la cátedra de Mecánica de Materiales 1 (MM1).
