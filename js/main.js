@@ -236,3 +236,26 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
+
+// ── ACCIONES DEL ENCABEZADO (abrir / guardar / compartir / exportar) ──
+// Van al módulo que está a la vista: t… (Torsión), f… (Flexión), a… (Axial).
+const MOD_PREFIX = { torsion: 't', flexion: 'f', axial: 'a' };
+function hdrAction(act) {
+  const p = MOD_PREFIX[currentModule] || 't';
+  hdrToggleExport(false);
+  if (act === 'open') { const inp = document.getElementById(p + 'LoadInput'); if (inp) inp.click(); }
+  else if (act === 'save')  window[p + 'SaveProject']();
+  else if (act === 'share') window[p + 'ShareLink']();
+  else if (act === 'png')   window[p + 'ExportPNG']();
+  else if (act === 'csv')   window[p + 'ExportCSV']();
+  else if (act === 'print') window.print();
+}
+function hdrToggleExport(force) {
+  const m = document.getElementById('hdrExpMenu'), b = document.getElementById('hdrExpBtn');
+  if (!m || !b) return;
+  const open = force === undefined ? m.hidden : !!force;
+  m.hidden = !open; b.setAttribute('aria-expanded', String(open));
+  if (open) { const f = m.querySelector('button'); if (f) f.focus(); }
+}
+document.addEventListener('click', e => { if (!e.target.closest('.hdr-exp')) hdrToggleExport(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = document.getElementById('hdrExpMenu'); if (m && !m.hidden) { hdrToggleExport(false); document.getElementById('hdrExpBtn').focus(); } } });

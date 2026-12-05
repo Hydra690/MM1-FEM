@@ -320,120 +320,142 @@ function fSupLabel(s) {
   const kv = s.kV != null, kt = s.kTheta != null;
   if (!sv && !su && !st) return { icon:'○', name:'Libre', genus:'—', react:'—' };
   // Fully rigid cases (no springs)
-  if (sv && su && st && !kv && !kt) return { icon:'▰', name:'Empotrado',      genus:'3° gén.', react:'Rx + Ry + Mr' };
-  if (sv && su && !st && !kv)       return { icon:'△', name:'Articulación',   genus:'2° gén.', react:'Rx + Ry'      };
-  if (sv && !su && !st && !kv)      return { icon:'△', name:'Apoyo simple',   genus:'1° gén.', react:'Ry'           };
+  if (sv && su && st && !kv && !kt) return { icon:'▰', name:'Empotramiento',  genus:'3° gén.', react:'Rx + Ry + Mr' };
+  if (sv && su && !st && !kv)       return { icon:'△', name:'Articulado fijo', genus:'2° gén.', react:'Rx + Ry'      };
+  if (sv && !su && !st && !kv)      return { icon:'△', name:'Apoyo móvil',    genus:'1° gén.', react:'Ry'           };
   if (!sv && !su && st && !kt)      return { icon:'↔', name:'Deslizadera',    genus:'1° gén.', react:'Mr'           };
   if (!sv && su && !st)             return { icon:'→', name:'Pasador horiz.', genus:'axial',   react:'Rx'           };
   // Cases with springs / mixed
   const rParts = [];
   if (su) rParts.push('Rx');
-  if (sv) rParts.push(kv ? 'Ry~' : 'Ry');
-  if (st) rParts.push(kt ? 'Mr~' : 'Mr');
+  if (sv) rParts.push(kv ? 'Ry (resorte)' : 'Ry');
+  if (st) rParts.push(kt ? 'Mr (resorte)' : 'Mr');
   const hasAnySpring = kv || kt;
   const allSpring    = (sv ? kv : true) && (st ? kt : true);
   return {
     icon: hasAnySpring ? '⌇' : '▰',
-    name: allSpring ? 'Con resorte' : hasAnySpring ? 'Emp.+resorte' : 'Mixto',
+    name: allSpring ? 'Apoyo elástico' : hasAnySpring ? 'Rígido + resorte' : 'Mixto',
     genus: hasAnySpring ? 'elástico' : 'mixto',
     react: rParts.join(' + ')
   };
 }
 
+// Fila de dato: símbolo · campo · unidad (panel de datos en una columna)
+function fRiF(sym, input, unit, title) {
+  return `<label class="ri-f"${title ? ` title="${title}"` : ''}><span class="ri-sym">${sym}</span>${input}<span class="ri-u">${unit || ''}</span></label>`;
+}
+function fRiNum(value, onchange, extra) {
+  return `<input type="number" inputmode="decimal" value="${value}" step="any" onchange="${onchange}"${extra ? ' ' + extra : ''}>`;
+}
+
+const fShowDelta = new Set();   // apoyos con los campos δ abiertos (solo interfaz, no se guarda)
 function fRenderSupports() {
   const el = document.getElementById('fSupList');
   if (!el) return;
   if (!fSupports.length) {
-    el.innerHTML = '<p class="hint" style="margin:4px 0 8px">Sin apoyos — agrega al menos uno.</p>';
+    el.innerHTML = '<p class="hint">Sin apoyos: agregá al menos uno.</p>';
+    fUpdateEstado();
     return;
   }
-  const kvUnit = fSpringKVLabel();
-  const ktUnit = fSpringKTLabel();
-  el.innerHTML = fSupports.map(s => {
-    const lb = fSupLabel(s);
-    // Spring rows shown when the DOF is active
-    let springRows = '';
-    if (s.restrictV) {
-      springRows += `<div style="display:flex;align-items:center;gap:6px;margin-top:5px;flex-wrap:wrap">
-        <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:10px;color:var(--txt2);white-space:nowrap">
-          <input type="checkbox" ${s.kV!=null?'checked':''} onchange="fToggleSpring(${s.id},'v',this.checked)"
-                 style="accent-color:var(--orange);cursor:pointer;width:12px;height:12px">
-          <span>⌇ resorte ↕</span>
-        </label>
-        ${s.kV!=null ? `<input type="number" value="${fSpringKVFromSI(s.kV).toFixed(3)}" min="0.001" step="any"
-            style="width:80px;font-size:10px;height:24px"
-            onchange="fSetSpringK(${s.id},'v',this.value)">
-          <span style="font-size:9px;color:var(--txt3)">${kvUnit}</span>` : ''}
+  const names = fSupportNames();
+  const sorted = [...fSupports].sort((a, b) => (+a.x) - (+b.x));
+  el.innerHTML = sorted.map(s => {
+    const lb = fSupLabel(s), n = names.get(s.id);
+    const chip = (on, txt, js, title) =>
+      `<button type="button" class="chip${on ? ' on' : ''}" aria-pressed="${on}" onclick="${js}"${title ? ` title="${title}"` : ''}>${txt}</button>`;
+    let body = fRiF('x', `<input type="number" inputmode="decimal" value="${fSpanFmt(s.x)}" step="${fSpanStep()}" min="0" onchange="fSetSupportX(${s.id},fSpanToSI(this.value))" aria-label="Posición del apoyo ${n}">`, fUnitSpan);
+    body += `<div class="ri-chips">
+        ${chip(s.restrictV, 'v = 0', `fToggleSupDof(${s.id},'v')`, 'Restringe el desplazamiento vertical')}
+        ${chip(s.restrictU, 'u = 0', `fToggleSupDof(${s.id},'u')`, 'Restringe el desplazamiento horizontal (axial)')}
+        ${chip(s.restrictTheta, 'θ = 0', `fToggleSupDof(${s.id},'t')`, 'Restringe el giro')}
       </div>`;
+    const showD = fShowDelta.has(s.id) || (s.restrictV && (+s.deltaV || 0) !== 0) || (s.restrictTheta && (+s.deltaTheta || 0) !== 0);
+    if (s.restrictV || s.restrictTheta) {
+      body += `<div class="ri-chips">
+        ${s.restrictV ? chip(s.kV != null, 'v: resorte', `fToggleSpring(${s.id},'v',${s.kV == null})`, 'Apoyo elástico vertical: la reacción es k·(δ − v)').replace('class="chip', 'class="chip spring') : ''}
+        ${s.restrictTheta ? chip(s.kTheta != null, 'θ: resorte', `fToggleSpring(${s.id},'t',${s.kTheta == null})`, 'Resorte de giro: el momento es k·(δ − θ)').replace('class="chip', 'class="chip spring') : ''}
+        ${showD ? '' : `<button type="button" class="sec-add" onclick="fShowDelta.add(${s.id});fRenderSupports()" title="Asentamiento o giro impuesto al apoyo (o a la base del resorte)">+ δ impuesto</button>`}
+      </div>`;
+    }
+    if (s.restrictV) {
+      if (s.kV != null) body += fRiF('k<sub>v</sub>', fRiNum(fSpringKVFromSI(s.kV).toFixed(3), `fSetSpringK(${s.id},'v',this.value)`, 'min="0.001" class="spring"'), fSpringKVLabel());
       // Asentamiento (apoyo rígido) o desplazamiento de la base del resorte (tensor acortado,
       // holgura que se cierra, error de montaje): la fuerza del resorte es k·(δ − v).
-      {
-        springRows += `<div style="display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap" title="${s.kV!=null?'Desplazamiento de la base del resorte (+ hacia arriba). Holgura que se cierra: negativo.':'Asentamiento del apoyo (+ hacia arriba)'}">
-          <span style="font-size:10px;color:var(--txt2);white-space:nowrap">&#x21A7; ${s.kV!=null?'Base':'Asent.'} &delta;<sub>v</sub></span>
-          <input type="number" value="${fDeltaVFmt(s.deltaV||0)}" step="any"
-              style="width:72px;font-size:10px;height:24px"
-              onchange="fSetSettlement(${s.id},'v',this.value)">
-          <span style="font-size:9px;color:var(--txt3)">${fDeltaVLabel()}</span>
-        </div>`;
-      }
+      if (showD) body += fRiF('δ<sub>v</sub>', fRiNum(fDeltaVFmt(s.deltaV || 0), `fSetSettlement(${s.id},'v',this.value)`), fDeltaVLabel(),
+                   s.kV != null ? 'Desplazamiento de la base del resorte (+ hacia arriba). Holgura que se cierra: negativo.' : 'Asentamiento del apoyo (+ hacia arriba)');
     }
     if (s.restrictTheta) {
-      springRows += `<div style="display:flex;align-items:center;gap:6px;margin-top:5px;flex-wrap:wrap">
-        <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:10px;color:var(--txt2);white-space:nowrap">
-          <input type="checkbox" ${s.kTheta!=null?'checked':''} onchange="fToggleSpring(${s.id},'t',this.checked)"
-                 style="accent-color:var(--orange);cursor:pointer;width:12px;height:12px">
-          <span>⌇ resorte ↻</span>
-        </label>
-        ${s.kTheta!=null ? `<input type="number" value="${fSpringKTFromSI(s.kTheta).toFixed(3)}" min="0.001" step="any"
-            style="width:80px;font-size:10px;height:24px"
-            onchange="fSetSpringK(${s.id},'t',this.value)">
-          <span style="font-size:9px;color:var(--txt3)">${ktUnit}</span>` : ''}
-      </div>`;
-      // Giro impuesto (apoyo rígido) o giro de la base del resorte rotacional
-      {
-        springRows += `<div style="display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap">
-          <span style="font-size:10px;color:var(--txt2);white-space:nowrap">&#x21BB; ${s.kTheta!=null?'Base':'Asent.'} &delta;<sub>&theta;</sub></span>
-          <input type="number" value="${fDeltaRFmt(s.deltaTheta||0)}" step="any"
-              style="width:72px;font-size:10px;height:24px"
-              onchange="fSetSettlement(${s.id},'t',this.value)">
-          <span style="font-size:9px;color:var(--txt3)">${fDeltaRLabel()}</span>
-        </div>`;
-      }
+      if (s.kTheta != null) body += fRiF('k<sub>θ</sub>', fRiNum(fSpringKTFromSI(s.kTheta).toFixed(3), `fSetSpringK(${s.id},'t',this.value)`, 'min="0.001" class="spring"'), fSpringKTLabel());
+      if (showD) body += fRiF('δ<sub>θ</sub>', fRiNum(fDeltaRFmt(s.deltaTheta || 0), `fSetSettlement(${s.id},'t',this.value)`), fDeltaRLabel(),
+                   s.kTheta != null ? 'Giro de la base del resorte (+ antihorario)' : 'Giro impuesto al apoyo (+ antihorario)');
     }
-    return `<div class="card" style="margin-bottom:8px">
-      <div class="card-head">
-        <span class="badge b-acc">${lb.icon} ${lb.name}</span>
-        <span style="font-family:var(--mono);font-size:9px;color:var(--txt3);margin-left:4px;flex:1">${lb.genus}</span>
-        <button class="del" onclick="fDelSupport(${s.id})">&#x2715;</button>
-      </div>
-      <div class="r2" style="margin-top:8px">
-        <div class="f">
-          <label>Posición x (${fUnitSpan})</label>
-          <input type="number" value="${fSpanFmt(s.x)}" step="${fSpanStep()}" min="0"
-            onchange="fSetSupportX(${s.id},fSpanToSI(this.value))">
-        </div>
-        <div class="f">
-          <label>Restricciones</label>
-          <div style="display:flex;gap:5px;margin-top:4px;flex-wrap:wrap">
-            <button class="dof-btn${s.restrictV     ? ' on':''}" onclick="fToggleSupDof(${s.id},'v')">↕ v=0</button>
-            <button class="dof-btn${s.restrictU     ? ' on':''}" onclick="fToggleSupDof(${s.id},'u')" title="Restringir desplazamiento horizontal (axial)">↔ u=0</button>
-            <button class="dof-btn${s.restrictTheta ? ' on':''}" onclick="fToggleSupDof(${s.id},'t')">↻ θ=0</button>
-          </div>
-          ${springRows}
-        </div>
-      </div>
-      <div style="font-family:var(--mono);font-size:9px;color:var(--txt3);margin-top:6px;padding-top:5px;border-top:1px solid var(--brd)">
-        Reacciones: <span style="color:var(--blue)">${lb.react}</span>
-      </div>
+    return `<div class="ri">
+      <div class="ri-h"><span class="ri-tag">${n}</span><span class="ri-name">${lb.name}<span class="ri-sub">${lb.react === '—' ? 'sin reacciones' : lb.react}</span></span>
+        <button class="del" type="button" onclick="fDelSupport(${s.id})" aria-label="Quitar apoyo ${n}">&#x2715;</button></div>
+      ${body}
     </div>`;
   }).join('');
+  fUpdateEstado();
 }
 
-function fSwitchTab(name, el) {
-  document.querySelectorAll('#moduleFlexion .tab').forEach(t => t.classList.remove('on'));
-  el.classList.add('on');
-  document.getElementById('ft-geo').style.display   = name === 'geo'   ? '' : 'none';
-  document.getElementById('ft-loads').style.display = name === 'loads' ? '' : 'none';
+// ── ESTADO DEL MODELO (cartel arriba del panel de datos) ────────
+// Grado de hiperestaticidad de la viga recta sin rótulas internas:
+//   flexión: incógnitas v y θ (rígidas o elásticas) − 2 ecuaciones (ΣFy, ΣM);
+//   axial:   incógnitas u − 1 ecuación (ΣFx), solo si hay alguna u restringida.
+// Mecanismo si las restricciones de flexión no impiden los dos movimientos de
+// cuerpo rígido (traslación vertical y giro), o si hay carga axial sin u = 0.
+function fEstado() {
+  if (!fSupports.length) return { cls: 'bad', txt: 'Sin apoyos: la viga es un mecanismo' };
+  const L = fGetL();
+  const rows = [];
+  let nb = 0, nu = 0, nSpring = 0, settle = false;
+  fSupports.forEach(s => {
+    if (s.restrictV)     { rows.push([1, (+s.x) - L / 2]); nb++; }
+    if (s.restrictTheta) { rows.push([0, 1]); nb++; }
+    if (s.restrictU) nu++;
+    if (s.kV != null || s.kTheta != null) nSpring++;
+    if ((s.restrictV && Math.abs(+s.deltaV || 0) > 0) || (s.restrictTheta && Math.abs(+s.deltaTheta || 0) > 0)) settle = true;
+  });
+  let rank = 0;
+  if (rows.length) {
+    rank = 1;
+    const [a, b] = rows[0];
+    for (let i = 1; i < rows.length; i++) {
+      if (Math.abs(a * rows[i][1] - b * rows[i][0]) > 1e-9 * Math.max(1, L)) { rank = 2; break; }
+    }
+  }
+  if (rank < 2) {
+    const falta = nb === 0 ? 'ningún apoyo restringe v ni θ' : 'las restricciones no impiden que la viga se traslade o gire';
+    return { cls: 'bad', txt: `Mecanismo: ${falta}` };
+  }
+  const hasAxial = fLoads.some(l => l.tipo === 'axial' && Math.abs(+l.val || 0) > 0);
+  if (hasAxial && nu === 0) return { cls: 'bad', txt: 'Mecanismo axial: hay carga N y ningún apoyo con u = 0' };
+  const deg = (nb - 2) + (nu > 0 ? nu - 1 : 0);
+  const parts = [deg === 0 ? 'Isostática' : `Hiperestática (grado ${deg})`];
+  if (nSpring) parts.push(nSpring === 1 ? '1 apoyo elástico' : `${nSpring} apoyos elásticos`);
+  if (settle) parts.push('con desplazamientos impuestos');
+  if (fLoads.some(l => l.tipo === 'temp')) parts.push('con temperatura');
+  if (!fLoads.length) return { cls: 'warn', txt: parts.join(' · ') + ' · sin cargas' };
+  return { cls: 'ok', txt: parts.join(' · ') };
+}
+
+function fUpdateEstado() {
+  const el = document.getElementById('fEstado');
+  if (!el) return;
+  const e = fEstado();
+  const ico = e.cls === 'ok'
+    ? '<path d="M20 6 9 17l-5-5"/>'
+    : '<path d="M12 8v5"/><path d="M12 16.5v.5"/><circle cx="12" cy="12" r="9.5"/>';
+  el.className = 'estado ' + e.cls;
+  el.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">${ico}</svg><span>${e.txt}</span>`;
+}
+
+// Las pestañas Geometría / Cargas se quitaron (panel en una columna); se deja
+// la función por si algún enlace viejo o el manual la llama.
+function fSwitchTab(name) {
+  const id = name === 'loads' ? 'fCLoad' : 'fCSeg';
+  const el = document.getElementById(id);
+  if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
 }
 
 function fShowErr(m) {
@@ -1977,69 +1999,87 @@ function fSetLoad(id, field, val) {
   fTrackEdit();
   const l = fLoads.find(l => l.id===id);
   if (!l) return;
-  if (field==='expr') { l.expr = val; return; }
+  if (field==='expr') { l.expr = val; fUpdateLoadSummary(l); return; }
   const n = typeof val==='number'?val:parseSci(String(val));
   l[field] = isNaN(n)?+val:n;
+  fUpdateLoadSummary(l);
+  if (field === 'val' && l.tipo === 'axial') fUpdateEstado();
+}
+
+// Símbolo, nombre y resumen de una carga (fila del panel de datos)
+const F_LOAD_INFO = {
+  pun:  { tag: 'P',    name: 'Puntual' },
+  mom:  { tag: 'C',    name: 'Momento' },
+  dis:  { tag: 'q',    name: 'Distribuida' },
+  tri:  { tag: 'q',    name: 'Triangular' },
+  pol:  { tag: 'q(x)', name: 'Polinomio' },
+  temp: { tag: 'ΔT',   name: 'Térmica' },
+  axial:{ tag: 'N',    name: 'Axial' },
+};
+function fLoadSummary(l) {
+  const sp = v => fmtX(fSpanFromSI(+v || 0));
+  const at = l.x != null ? `x = ${sp(l.x)} ${fUnitSpan}` : `${sp(l.xa)} → ${sp(l.xb)} ${fUnitSpan}`;
+  const F = v => fmtSI(fForceFromSI(Math.abs(+v || 0)));
+  let det = '';
+  if (l.tipo === 'pun') det = `${F(l.val)} ${fForceLabel()} ${(+l.val || 0) >= 0 ? '↑' : '↓'}`;
+  else if (l.tipo === 'mom') det = `${F(l.val)} ${fMomentLabel()} ${(+l.val || 0) >= 0 ? '↺' : '↻'}`;
+  else if (l.tipo === 'dis') det = `${F(l.val)} ${fFpLLabel()} ${(+l.val || 0) >= 0 ? '↑' : '↓'}`;
+  else if (l.tipo === 'tri') det = `${fmtSI(fForceFromSI(+l.va || 0))} → ${fmtSI(fForceFromSI(+l.vb || 0))} ${fFpLLabel()}`;
+  else if (l.tipo === 'temp') det = `sup ${fmtSI(+l.T_sup || 0)} °C / inf ${fmtSI(+l.T_inf || 0)} °C`;
+  else if (l.tipo === 'axial') det = `${F(l.val)} ${fForceLabel()} ${(+l.val || 0) >= 0 ? '→' : '←'}`;
+  else det = `${fFpLLabel()}`;
+  return { det, at };
+}
+function fUpdateLoadSummary(l) {
+  const el = document.getElementById('fLsum' + l.id);
+  if (!el) return;
+  const { det, at } = fLoadSummary(l);
+  el.innerHTML = `${escHtml(det)}<span class="ri-at">${escHtml(at)}</span>`;
 }
 
 function fRenderLoads() {
   document.getElementById('fHLoad').style.display = fLoads.length?'none':'block';
   document.getElementById('fCLoad').innerHTML = fLoads.map(l => {
-    const bcls = l.tipo==='pun'?'b-pun':l.tipo==='mom'?'b-dis':l.tipo==='pol'?'b-pol':l.tipo==='temp'?'b-acc':l.tipo==='axial'?'b-seg':'b-dis';
-    const blbl = l.tipo==='pun'?'Puntual':l.tipo==='mom'?'Momento':l.tipo==='dis'?'Distribuida':l.tipo==='tri'?'Triangular':l.tipo==='temp'?'Grad. térmico':l.tipo==='axial'?'Axial N':'Polinomio';
-    // Helpers locales
-    const xInp  = (field,val) => `<div class="f"><label>posici\u00f3n x (${fUnitSpan})</label>
-      <input type="number" value="${fSpanFmt(val)}" step="${fSpanStep()}"
-        onchange="fSetLoad(${l.id},'${field}',fSpanToSI(this.value))"></div>`;
-    const xaInp = (val) => `<div class="f"><label>x inicio (${fUnitSpan})</label>
-      <input type="number" value="${fSpanFmt(val)}" step="${fSpanStep()}"
-        onchange="fSetLoad(${l.id},'xa',fSpanToSI(this.value))"></div>`;
-    const xbInp = (val) => `<div class="f"><label>x fin (${fUnitSpan})</label>
-      <input type="number" value="${fSpanFmt(val)}" step="${fSpanStep()}"
-        onchange="fSetLoad(${l.id},'xb',fSpanToSI(this.value))"></div>`;
-    const fInp  = (field,val,lbl) => `<div class="f"><label>${lbl}</label>
-      <input type="number" value="${fForceFmt(val)}" step="any"
-        onchange="fSetLoad(${l.id},'${field}',fForceToSI(this.value))"></div>`;
-    const mInp  = (field,val,lbl) => `<div class="f"><label>${lbl}</label>
-      <input type="number" value="${fMomentFmt(val)}" step="any"
-        onchange="fSetLoad(${l.id},'${field}',fForceToSI(this.value))"></div>`;
+    const info = F_LOAD_INFO[l.tipo] || F_LOAD_INFO.pol;
+    const set = (field, conv) => `fSetLoad(${l.id},'${field}',${conv ? conv + '(this.value)' : 'this.value'})`;
+    const xF  = (field, sym, val) => fRiF(sym, `<input type="number" inputmode="decimal" value="${fSpanFmt(val || 0)}" step="${fSpanStep()}" onchange="${set(field, 'fSpanToSI')}">`, fUnitSpan);
+    const frc = (field, sym, val, unit) => fRiF(sym, fRiNum(fForceFmt(val || 0), set(field, 'fForceToSI')), unit);
     let body = '';
     if (l.tipo==='pun') {
-      body=`<div class="r2">${xInp('x',l.x||0)}${fInp('val',l.val||0,'P ('+fForceLabel()+') \u2191+')}</div>`;
+      body = xF('x', 'x', l.x) + frc('val', 'P', l.val, fForceLabel() + ' ↑+');
     } else if (l.tipo==='mom') {
-      body=`<div class="r2">${xInp('x',l.x||0)}${mInp('val',l.val||0,'M ('+fMomentLabel()+') ↺+')}</div>`;
+      body = xF('x', 'x', l.x) + frc('val', 'C', l.val, fMomentLabel() + ' ↺+');
     } else if (l.tipo==='dis') {
-      body=`<div class="r3">${xaInp(l.xa||0)}${xbInp(l.xb||0)}${fInp('val',l.val||0,'q\u2080 ('+fFpLLabel()+') \u2191+')}</div>`;
+      body = xF('xa', 'x<sub>i</sub>', l.xa) + xF('xb', 'x<sub>f</sub>', l.xb) + frc('val', 'q', l.val, fFpLLabel() + ' ↑+');
     } else if (l.tipo==='tri') {
-      body=`<div class="r2">${xaInp(l.xa||0)}${xbInp(l.xb||0)}</div>
-      <div class="r2">${fInp('va',l.va||0,'q(x inicio) ('+fFpLLabel()+') \u2191+')}${fInp('vb',l.vb||0,'q(x fin) ('+fFpLLabel()+') \u2191+')}</div>`;
+      body = xF('xa', 'x<sub>i</sub>', l.xa) + xF('xb', 'x<sub>f</sub>', l.xb)
+           + frc('va', 'q<sub>i</sub>', l.va, fFpLLabel() + ' ↑+') + frc('vb', 'q<sub>f</sub>', l.vb, fFpLLabel() + ' ↑+');
     } else if (l.tipo==='temp') {
       const dT = (+l.T_sup||0) - (+l.T_inf||0);
-      const dTlbl = dT > 0 ? '\u2192 \u2193 sagging (sup. caliente)' : dT < 0 ? '\u2192 \u2191 hogging (inf. caliente)' : '\u2192 sin gradiente';
-      body=`<div class="r2">${xaInp(l.xa||0)}${xbInp(l.xb||0)}</div>
-      <div class="r2">
-        <div class="f"><label>T inferior (\u00b0C)</label><input type="number" value="${l.T_inf}" step="1" onchange="fSetLoad(${l.id},'T_inf',this.value);fRenderLoads()"></div>
-        <div class="f"><label>T superior (\u00b0C)</label><input type="number" value="${l.T_sup}" step="1" onchange="fSetLoad(${l.id},'T_sup',this.value);fRenderLoads()"></div>
-      </div>
-      <div class="r1">${sciField({label:'Coef. dilat. \u03b1 (1/\u00b0C)', value: l.alpha, onChangeFn:`fSetLoad(${l.id},'alpha',__v__)`})}</div>
-      <div style="font-family:var(--mono);font-size:9px;color:var(--txt3);margin-top:4px">
-        \u0394T = T_sup \u2212 T_inf = ${dT.toFixed(1)} \u00b0C &nbsp; ${dTlbl}
-      </div>`;
+      const dTlbl = dT > 0 ? 'cara superior más caliente: la viga se curva hacia abajo en los extremos libres' : dT < 0 ? 'cara inferior más caliente: la viga se curva hacia arriba' : 'sin gradiente';
+      body = xF('xa', 'x<sub>i</sub>', l.xa) + xF('xb', 'x<sub>f</sub>', l.xb)
+           + fRiF('T<sub>sup</sub>', fRiNum(l.T_sup, `fSetLoad(${l.id},'T_sup',this.value);fRenderLoads()`, 'class="hot"'), '°C')
+           + fRiF('T<sub>inf</sub>', fRiNum(l.T_inf, `fSetLoad(${l.id},'T_inf',this.value);fRenderLoads()`, 'class="cold"'), '°C')
+           + `<div class="r1">${sciField({label:'Coef. dilatación α (1/°C)', value: l.alpha, onChangeFn:`fSetLoad(${l.id},'alpha',__v__)`})}</div>
+              <p class="ri-note">ΔT = T<sub>sup</sub> − T<sub>inf</sub> = ${fmtSI(dT)} °C · ${dTlbl}</p>`;
     } else if (l.tipo==='axial') {
-      body=`<div class="r2">${xInp('x',l.x||0)}<div class="f"><label>N (${fForceLabel()}) · + tracci\u00f3n \u2192, \u2212 comp. \u2190</label>
-        <input type="number" value="${fForceFmt(l.val||0)}" step="any"
-          onchange="fSetLoad(${l.id},'val',fForceToSI(this.value))"></div></div>
-      <div style="font-family:var(--mono);font-size:9px;color:var(--txt3);margin-top:3px">Requiere al menos un apoyo con \u2194 u=0 activado</div>`;
+      body = xF('x', 'x', l.x) + frc('val', 'N', l.val, fForceLabel() + ' →+')
+           + `<p class="ri-note">+ tracción (→), − compresión (←). Requiere al menos un apoyo con u = 0.</p>`;
     } else {
-      body=`<div class="r2">${xaInp(l.xa||0)}${xbInp(l.xb||0)}</div>
-      <div class="r1"><div class="f"><label>expresi\u00f3n q(x) \u2014 en ${fFpLLabel()}, usa: x, L, PI</label>
-        <textarea onchange="fSetLoad(${l.id},'expr',this.value)">${escHtml(l.expr||'')}</textarea>
-      </div></div>
-      <div style="font-family:var(--mono);font-size:9px;color:var(--txt3)">ej: -2000*(1-(x/L)) &nbsp; \u2193 positivo</div>`;
+      body = xF('xa', 'x<sub>i</sub>', l.xa) + xF('xb', 'x<sub>f</sub>', l.xb)
+           + `<div class="r1"><div class="f"><label>q(x) en ${fFpLLabel()} · variables: x, L, PI</label>
+                <textarea onchange="fSetLoad(${l.id},'expr',this.value)">${escHtml(l.expr||'')}</textarea></div></div>
+              <p class="ri-note">ej.: -2*(1-(x/L)) · positivo hacia arriba</p>`;
     }
-    return `<div class="card"><div class="card-head"><span class="badge ${bcls}">${blbl}</span><button class="del" onclick="fDelLoad(${l.id})">&#x2715;</button></div>${body}</div>`;
+    const { det, at } = fLoadSummary(l);
+    return `<div class="ri ri-load ri-${l.tipo}">
+      <div class="ri-h"><span class="ri-tag">${info.tag}</span><span class="ri-name">${info.name}<span class="ri-sub" id="fLsum${l.id}">${escHtml(det)}<span class="ri-at">${escHtml(at)}</span></span></span>
+        <button class="del" type="button" onclick="fDelLoad(${l.id})" aria-label="Quitar carga ${info.name}">&#x2715;</button></div>
+      ${body}
+    </div>`;
   }).join('');
   setTimeout(initSciBadges, 0);
+  fUpdateEstado();
 }
 
 // ── FLEXION DISTRIBUTED LOAD AT x ────────────────────────────

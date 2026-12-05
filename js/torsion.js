@@ -2912,7 +2912,7 @@ function tApplyProjectData(data) {
 
 function tShareLink() {
   const err = e => { showErr('No se pudo copiar el enlace: ' + e.message); setTimeout(() => showErr(''), 4000); };
-  try { shareProject('torsion', tGetProjectData(), 'tShareBtn', err); } catch(e) { err(e); }
+  try { shareProject('torsion', tGetProjectData(), 'hdrShareBtn', err); } catch(e) { err(e); }
 }
 
 function tSaveProject() {

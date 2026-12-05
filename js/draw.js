@@ -139,7 +139,8 @@ const DGChart = (() => {
       }
       const ytk = niceTicks(y0, y1, (sy.ticks && sy.ticks.maxTicksLimit) || 5);
       const ytxt = ytk.map(v => (sy.ticks && sy.ticks.callback) ? sy.ticks.callback(v) : tickTxt(v, ytk.length > 1 ? ytk[1] - ytk[0] : 1));
-      const left = 12 + Math.max(2, ...ytxt.map(s => String(s).length)) * 10 * CW;
+      const lay = this.options.layout || {};
+      const left = lay.padLeft || (12 + Math.max(2, ...ytxt.map(s => String(s).length)) * 10 * CW);   // padLeft: alinea con el esquema
       const P = { l: left, r: W - 14, t: 10, b: H - 24 };
       const rev = !!sy.reverse;
       const X = x => P.l + (P.r - P.l) * (x - x0) / (x1 - x0);
@@ -254,15 +255,16 @@ const DGChart = (() => {
         for (const q of placed) if (!(bx[2] < q[0] || bx[0] > q[2] || bx[3] < q[1] || bx[1] > q[3])) n += 500;
         return n;
       };
-      const pointAnns = anns.filter(([, a]) => a.type === 'point');
+      const pointAnns = anns.filter(([, a]) => a.type === 'point').sort((p, q) => ((q[1].label && q[1].label.hl) ? 1 : 0) - ((p[1].label && p[1].label.hl) ? 1 : 0));
       const d0 = (ds[0] && ds[0].data) || [];
       const allZero = d0.length > 0 && d0.every(p => num(p.y) === 0);   // diagrama nulo: sin rótulos "0,00"
       const seen = new Set();                                            // el mismo valor no se rotula dos veces
       pointAnns.forEach(([, a]) => {
         const px = X(num(a.xValue)), py = Y(num(a.yValue));
         if (!isFinite(px) || !isFinite(py)) return;
-        o.push(`<circle cx="${r1(px)}" cy="${r1(py)}" r="${a.radius || 3.5}" fill="${a.backgroundColor || ink}" stroke="${a.borderColor || bg}" stroke-width="${a.borderWidth != null ? a.borderWidth : 1.5}"/>`);
+        const dot = `<circle cx="${r1(px)}" cy="${r1(py)}" r="${a.radius || 3.5}" fill="${a.backgroundColor || ink}" stroke="${a.borderColor || bg}" stroke-width="${a.borderWidth != null ? a.borderWidth : 1.5}"/>`;
         const lb = a.label;
+        if (!(lb && lb.optional)) o.push(dot);            // el punto de un rótulo optativo va solo si el rótulo entra
         if (!lb || lb.display === false || !lb.content) return;
         const txt = Array.isArray(lb.content) ? lb.content.join(' · ') : String(lb.content);
         if (allZero || seen.has(txt)) return;
@@ -280,9 +282,15 @@ const DGChart = (() => {
           if (hsc === 0) break;
         }
         if (best.h >= 1e6) return;                           // no entra en ningún lado: se omite el rótulo
+        if (lb.optional && best.h >= 500) return;           // rótulo secundario que pisaría otro: se omite
+        if (lb.optional) o.push(dot);
         placed.push(best.bx);
         const anchor = best.an === 'm' ? 'middle' : best.an === 's' ? 'start' : 'end';
-        o.push(`<text x="${r1(px + best.dx)}" y="${r1(py + best.dy)}" text-anchor="${anchor}" font-size="${fs}" font-weight="500" fill="${ink}" stroke="${bg}" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${esc(txt)}</text>`);
+        if (lb.hl) {                                        // resaltado opaco: la curva no se ve a través del rótulo
+          const rr = `x="${r1(best.bx[0])}" y="${r1(best.bx[1])}" width="${r1(best.bx[2] - best.bx[0])}" height="${r1(best.bx[3] - best.bx[1])}" rx="2"`;
+          o.push(`<rect ${rr} fill="${bg}"/><rect ${rr} fill="${TH.rgba('acc', 0.24)}"/>`);
+        }
+        o.push(`<text x="${r1(px + best.dx)}" y="${r1(py + best.dy)}" text-anchor="${anchor}" font-size="${fs}" font-weight="500" fill="${ink}" stroke="${bg}" stroke-width="${lb.hl ? 0 : 4}" stroke-linejoin="round" paint-order="stroke">${esc(txt)}</text>`);
       });
       // rótulo del punto elegido (recuadro)
       anns.filter(([, a]) => a.type === 'label').forEach(([, a]) => {
@@ -368,6 +376,15 @@ const DGChart = (() => {
     }
   }
 
+  // Imagen de un <svg> cualquiera (p. ej. el esquema) con Geist Mono incrustada
+  Chart.svgToImage = async (svgEl, w, h) => {
+    const css = await fontCSS();
+    const c = svgEl.cloneNode(true);
+    c.setAttribute('xmlns', NS); c.setAttribute('width', w); c.setAttribute('height', h);
+    if (css) { const st = document.createElementNS(NS, 'style'); st.textContent = css; c.insertBefore(st, c.firstChild); }
+    const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(c));
+    return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+  };
   Chart.getChart = (idOrEl) => {
     const id = typeof idOrEl === 'string' ? idOrEl : (idOrEl && idOrEl.id);
     return registry[id] || null;
@@ -375,4 +392,133 @@ const DGChart = (() => {
   Chart._registry = registry;
   Chart.niceTicks = niceTicks;
   return Chart;
+})();
+
+// ══════════════════════════════════════════════════════════════
+// DGSym — símbolos de los esquemas (SVG en texto) y ubicador de rótulos
+// Portados de los generadores del lienzo de diseño (gen_casos.py,
+// gen_resortes.py). Todo se dibuja en px; y crece hacia abajo.
+// ══════════════════════════════════════════════════════════════
+const DGSym = (() => {
+  const r1 = v => (Math.round(v * 10) / 10);
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const CW = 0.61, FONT = "'Geist Mono',ui-monospace,monospace";
+  const line = (x1, y1, x2, y2, c, w = 1, extra = '') => `<line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(x2)}" y2="${r1(y2)}" stroke="${c}" stroke-width="${w}" ${extra}/>`;
+  const pt = (X, Y, ang, rad) => [X + rad * Math.cos(ang * Math.PI / 180), Y - rad * Math.sin(ang * Math.PI / 180)];
+
+  // Flecha recta con punta triangular (la punta queda en x2, y2)
+  function arrow(x1, y1, x2, y2, c, w = 1.6, head = 7) {
+    const a = Math.atan2(y2 - y1, x2 - x1), hx = head * Math.cos(a), hy = head * Math.sin(a), px = -hy * 0.5, py = hx * 0.5;
+    return line(x1, y1, x2 - hx * 0.6, y2 - hy * 0.6, c, w, 'stroke-linecap="round"') +
+      `<path d="M${r1(x2)},${r1(y2)} L${r1(x2 - hx + px)},${r1(y2 - hy + py)} L${r1(x2 - hx - px)},${r1(y2 - hy - py)} Z" fill="${c}"/>`;
+  }
+  // Par concentrado: arco + punta en "triángulo curvo" que sigue la circunferencia
+  // (a0 → a1 en grados matemáticos; a1 > a0 = antihorario)
+  function par(X, Y, R, a0, a1, c, sw = 2, Lh = 13, Wh = 9) {
+    const sgn = a1 > a0 ? 1 : -1, dA = Lh / R * 180 / Math.PI, ab = a1 - sgn * dA;
+    const arc = []; for (let i = 0; i <= 48; i++) { const a = a0 + (ab + sgn * 2 - a0) * i / 48; arc.push(pt(X, Y, a, R)); }
+    const outer = [], inner = [];
+    for (let i = 0; i <= 9; i++) { const t = i / 9; outer.push(pt(X, Y, ab + sgn * dA * t, R + Wh / 2 * (1 - t))); inner.unshift(pt(X, Y, ab + sgn * dA * t, R - Wh / 2 * (1 - t))); }
+    return `<polyline points="${arc.map(p => r1(p[0]) + ',' + r1(p[1])).join(' ')}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round"/>` +
+      `<polygon points="${outer.concat(inner.slice(1)).map(p => r1(p[0]) + ',' + r1(p[1])).join(' ')}" fill="${c}" stroke="${c}" stroke-width=".8" stroke-linejoin="round"/>`;
+  }
+  // Suelo rayado (línea + rayitas a 45°)
+  function ground(x0, x1, y, c, step = 7) {
+    let o = line(x0, y, x1, y, c, 1.5);
+    for (let x = x0 + 4; x <= x1; x += step) o += line(x, y, x - 5, y + 6, c, 1);
+    return o;
+  }
+  // Empotramiento: muro vertical rayado del lado de afuera (side = -1 izquierda, +1 derecha)
+  function emp(X, yb, side, c) {
+    let o = line(X, yb - 26, X, yb + 26, c, 2.4);
+    for (let k = -24; k < 26; k += 7) o += line(X, yb + k, X + side * 9, yb + k + 7, c, 1.1);
+    return { svg: o, box: side < 0 ? [X - 12, yb - 28, X + 3, yb + 30] : [X - 3, yb - 28, X + 12, yb + 30] };
+  }
+  // Apoyo articulado (fijo): triángulo + suelo; yTop = cara inferior de la viga
+  function art(X, yTop, c) {
+    return { svg: `<path d="M${r1(X)},${r1(yTop)} l-11,17 h22 Z" fill="none" stroke="${c}" stroke-width="1.5" stroke-linejoin="round"/>` + ground(X - 16, X + 16, yTop + 21, c),
+      box: [X - 17, yTop, X + 17, yTop + 28] };
+  }
+  // Apoyo móvil: triángulo + dos rodillos + suelo
+  function mov(X, yTop, c) {
+    return { svg: `<path d="M${r1(X)},${r1(yTop)} l-11,15 h22 Z" fill="none" stroke="${c}" stroke-width="1.5" stroke-linejoin="round"/>` +
+      `<circle cx="${r1(X - 6)}" cy="${r1(yTop + 19)}" r="3.2" fill="none" stroke="${c}" stroke-width="1.3"/><circle cx="${r1(X + 6)}" cy="${r1(yTop + 19)}" r="3.2" fill="none" stroke="${c}" stroke-width="1.3"/>` +
+      ground(X - 16, X + 16, yTop + 24, c), box: [X - 17, yTop, X + 17, yTop + 31] };
+  }
+  // Resorte de traslación vertical: zigzag (color del resorte) + suelo
+  function springV(X, yTop, c, cg) {
+    const zz = [[X, yTop], [X, yTop + 6]];
+    for (let i = 1; i <= 6; i++) zz.push([X + (i % 2 ? 8 : -8), yTop + 6 + i * 4]);
+    zz.push([X, yTop + 34], [X, yTop + 40]);
+    return { svg: `<polyline points="${zz.map(p => r1(p[0]) + ',' + r1(p[1])).join(' ')}" fill="none" stroke="${c}" stroke-width="1.8" stroke-linejoin="round"/>` + ground(X - 16, X + 16, yTop + 40, cg),
+      box: [X - 17, yTop, X + 17, yTop + 47] };
+  }
+  // Resorte de giro (k_θ): espiral de frente centrada en el nudo (2,5 vueltas, r 3 → 17),
+  // con halo y punto central; termina abajo, en (X, yb + 17). Si ground = true baja al
+  // suelo propio; si no, el que llama pone el apoyo (articulado, móvil o zigzag) debajo
+  // del extremo (tablero "Resortes" del lienzo).
+  function springR(X, yb, c, cg, halo, ground_ = true) {
+    const p = [], r0 = 3, R = 17, turns = 2.5;
+    for (let i = 0; i <= 160; i++) { const t = i / 160, a = 90 + 360 * turns * t; p.push(pt(X, yb, a, r0 + (R - r0) * t)); }
+    const pts = p.map(q => r1(q[0]) + ',' + r1(q[1])).join(' ');
+    const end = [X, yb + R];
+    let o = (halo ? `<polyline points="${pts}" fill="none" stroke="${halo}" stroke-width="5" stroke-linecap="round"/>` : '') +
+      `<polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/><circle cx="${r1(X)}" cy="${r1(yb)}" r="2.6" fill="${c}"/>`;
+    let yEnd = end[1] + 4;
+    if (ground_) { o += line(X, end[1], X, end[1] + 14, c, 1.8) + ground(X - 12, X + 12, end[1] + 14, cg); yEnd = end[1] + 21; }
+    else o += line(X, end[1], X, yEnd, c, 1.8);
+    return { svg: o, box: [X - R - 3, yb - R - 3, X + R + 3, yEnd + 1], yEnd };
+  }
+  // Guía (empotramiento deslizante: θ = 0 y v libre en vertical / u libre): muro con rodillos
+  function guide(X, yb, side, c) {
+    let o = line(X + side * 8, yb - 22, X + side * 8, yb + 22, c, 2.2);
+    for (let k = -20; k < 22; k += 7) o += line(X + side * 8, yb + k, X + side * 15, yb + k + 6, c, 1);
+    o += `<circle cx="${r1(X + side * 4)}" cy="${r1(yb - 9)}" r="3" fill="none" stroke="${c}" stroke-width="1.2"/><circle cx="${r1(X + side * 4)}" cy="${r1(yb + 9)}" r="3" fill="none" stroke="${c}" stroke-width="1.2"/>`;
+    return { svg: o, box: side < 0 ? [X - 17, yb - 24, X + 2, yb + 24] : [X - 2, yb - 24, X + 17, yb + 24] };
+  }
+  // Cota horizontal con trazos a 45° en los extremos y el texto encima
+  function cota(x1, x2, y, txt, c, cTxt, fs = 12) {
+    return line(x1, y, x2, y, c, 1) + line(x1 - 4, y + 4, x1 + 4, y - 4, c, 1.2) + line(x2 - 4, y + 4, x2 + 4, y - 4, c, 1.2) +
+      `<text x="${r1((x1 + x2) / 2)}" y="${r1(y - 6)}" text-anchor="middle" font-size="${fs}" fill="${cTxt}">${esc(txt)}</text>`;
+  }
+
+  // ── Ubicador de rótulos: cajas ocupadas + posiciones candidatas ──
+  // place(texto, color, [[x, y, anchor], …]) prueba en orden y usa la primera sin solape
+  // (o la de menor solape). Texto con subíndice: 'R_A = 69 kN' → R con A chico.
+  function Labeler(W, top, bottom, halo, fs = 12) {
+    const obst = [], out = []; let total = 0;
+    const vis = t => String(t).replace(/_([\p{L}\p{N}])/gu, '$1');
+    const box = (t, x, y, an) => {
+      const lines = Array.isArray(t) ? t : [t];
+      const w = Math.max(...lines.map(l => vis(l).length)) * fs * CW;
+      const x0 = an === 'middle' ? x - w / 2 : an === 'start' ? x : x - w;
+      return [x0 - 3, y - fs + 1, x0 + w + 3, y + 4 + 15 * (lines.length - 1)];
+    };
+    const hit = (a, b) => !(a[2] <= b[0] || a[0] >= b[2] || a[3] <= b[1] || a[1] >= b[3]);
+    const pena = bx => obst.filter(o => hit(bx, o)).length + (bx[0] < 2 || bx[2] > W - 2 || bx[1] < top || bx[3] > bottom ? 5 : 0);
+    const sub = s => esc(s).replace(/_([\p{L}\p{N}]+)/u, '<tspan font-size="' + (fs - 2) + '" dy="3">$1</tspan><tspan dy="-3">') + (/_[\p{L}\p{N}]/u.test(s) ? '</tspan>' : '');
+    return {
+      obst, add(b) { obst.push(b); },
+      place(t, col, cands, weight = 500) {
+        let best = null;
+        for (const [x, y, an] of cands) {
+          const bx = box(t, x, y, an), p = pena(bx);
+          if (!best || p < best.p) best = { p, x, y, an, bx };
+          if (p === 0) break;
+        }
+        if (!best) return;
+        total += best.p; if (best.p) Labeler.log.push(t + ' (' + best.p + ')');
+        obst.push(best.bx);
+        const lines = Array.isArray(t) ? t : [t];
+        const body = lines.map((l, i) => `<tspan x="${r1(best.x)}" dy="${i ? 15 : 0}">${sub(l)}</tspan>`).join('');
+        out.push(`<text x="${r1(best.x)}" y="${r1(best.y)}" font-size="${fs}" fill="${col}" text-anchor="${best.an}" font-weight="${weight}" stroke="${halo}" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${body}</text>`);
+        return best.p;
+      },
+      test(t, cands) { let m = Infinity; for (const [x, y, an] of cands) m = Math.min(m, pena(box(t, x, y, an))); return m; },
+      svg() { return out.join(''); },
+      overlaps() { return total; },                      // suma de solapes (0 = ningún rótulo pisado)
+    };
+  }
+  Labeler.log = [];
+  return { arrow, par, ground, emp, art, mov, springV, springR, guide, cota, Labeler, line, FONT, esc };
 })();

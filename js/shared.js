@@ -556,7 +556,9 @@ function shareProject(module, data, btnId, onErr) {
   }
   return copyP.then(() => {
     const btn = btnId && document.getElementById(btnId);
-    if (btn) { const orig = btn.textContent; btn.textContent = '✓'; setTimeout(() => { btn.textContent = orig; }, 1800); }
+    const lbl = btn && (btn.querySelector('.lbl') || btn);
+    if (lbl) { const orig = lbl.dataset.orig || lbl.textContent; lbl.dataset.orig = orig; lbl.textContent = 'Enlace copiado ✓'; btn.classList.add('done');
+               setTimeout(() => { lbl.textContent = orig; btn.classList.remove('done'); }, 1800); }
   }).catch(e => { if (onErr) onErr(e); });
 }
 
@@ -609,7 +611,19 @@ async function exportResultsPNG(opts) {
   let y = HEADER;
   if (diagramId) {
     const cv = document.getElementById(diagramId);
-    if (cv) { ctx.fillStyle = BG3; ctx.fillRect(0, y, W, diagramH); ctx.drawImage(cv, 0, y, W, diagramH); y += diagramH + GAP; }
+    if (cv) {
+      ctx.fillStyle = BG3; ctx.fillRect(0, y, W, diagramH);
+      const sv = cv.tagName === 'CANVAS' ? null : cv.querySelector('svg');
+      try {
+        if (sv) {                                        // esquema SVG: se escala al ancho sin deformarlo
+          const vb = (sv.getAttribute('viewBox') || '').split(/\s+/).map(Number);
+          const h = vb.length === 4 && vb[2] ? Math.min(diagramH, W * vb[3] / vb[2]) : diagramH;
+          const w = vb.length === 4 && vb[3] ? h * vb[2] / vb[3] : W;
+          ctx.drawImage(await DGChart.svgToImage(sv, w, h), (W - w) / 2, y + (diagramH - h) / 2, w, h);
+        } else ctx.drawImage(cv, 0, y, W, diagramH);
+      } catch (e) { console.warn('No se pudo exportar el esquema', e); }
+      y += diagramH + GAP;
+    }
   }
   for (const id of visibleCharts) {
     const ch = charts[id];
@@ -756,3 +770,28 @@ function fmtVal(v, dec) {
   return v.toFixed(dec);
 }
 
+// Número en formato SI para mostrar: 4 cifras significativas, coma decimal,
+// miles separados con espacio fino y signo menos tipográfico (−).
+// dec fija la cantidad de decimales (p. ej. cotas en m con 2). Ver CLAUDE.md.
+function fmtSI(v, sig = 4, dec = null) {
+  v = +v;
+  if (!isFinite(v)) return '—';
+  const av = Math.abs(v);
+  if (dec === null && av !== 0 && (av < 1e-4 || av >= 1e7)) {     // muy chico o muy grande: m·10ⁿ
+    const e = Math.floor(Math.log10(av)), sup = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+    const ex = String(Math.abs(e)).split('').map(c => sup[+c]).join('');
+    return fmtSI(v / Math.pow(10, e), sig) + '·10' + (e < 0 ? '⁻' : '') + ex;
+  }
+  if (dec === null) dec = v === 0 ? 0 : Math.min(8, Math.max(0, sig - 1 - Math.floor(Math.log10(Math.abs(v)))));
+  const a = Math.abs(v).toFixed(dec);
+  let [i, f] = a.split('.');
+  if (i.length > 4) i = i.replace(/\B(?=(\d{3})+(?!\d))/g, '\u2009');
+  const neg = v < 0 && +a !== 0;
+  return (neg ? '\u2212' : '') + i + (f ? ',' + f : '');
+}
+
+// Posiciones: 4 cifras sin ceros finales (1,25 · 0,3125 · 0)
+function fmtX(v) {
+  const t = fmtSI(v, 4);
+  return /,/.test(t) && !/·10/.test(t) ? t.replace(/0+$/, '').replace(/,$/, '') : t;
+}

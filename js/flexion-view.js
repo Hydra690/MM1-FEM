@@ -4,29 +4,46 @@
 // compartir y export. Depende de flexion-model.js y flexion-solve.js.
 // ══════════════════════════════════════════════════════════════
 // ── FLEXION CHARTS ─────────────────────────────────────────────
+const F_CHART_SYM = { fcV2: '|V|', fcM: '|M|', fcTheta: '|θ|', fcV: '|v|', fcQ: '|q|', fcN: '|N|', fcTau: 'τ', fcSig: '|σ|', fcRas: '|q|' };
 function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false, tension = 0.35, includeZero = false) {
   if (fCharts[id]) fCharts[id].destroy();
   dec = dec !== undefined ? dec : 3;
   const n = data.length;
   if (!n) return;
 
-  let maxIdx=0, minIdx=0;
-  for(let i=1;i<n;i++){if(data[i]>data[maxIdx])maxIdx=i;if(data[i]<data[minIdx])minIdx=i;}
-
-  const threshold = Math.max(...data.map(Math.abs))*0.001;
+  // Rótulos: |máx| con su x (resaltado), el extremo de signo contrario y los
+  // extremos de la viga si no son nulos. Sin candidatos intermedios.
+  let iMax = 0;
+  for (let i = 1; i < n; i++) if (Math.abs(data[i]) > Math.abs(data[iMax])) iMax = i;
+  const threshold = Math.abs(data[iMax]) * 1e-3;
   const annotations = {};
-  const added = new Set();
-  [[maxIdx,'center',true],[minIdx,'center',false],[0,'center',data[0]>=0],[n-1,'center',data[n-1]>=0]].forEach(([idx,pos,up],ci)=>{
-    if(added.has(idx))return;
-    let tooClose=false;
-    for(const ai of added){if(Math.abs(ai-idx)<Math.floor(n/8)){tooClose=true;break;}}
-    if(tooClose&&ci!==0)return;
-    added.add(idx);
-    const val=data[idx];
-    if(Math.abs(val)<threshold&&threshold>0)return;
-    annotations['pt'+idx]={type:'point',xValue:labels[idx],yValue:val,radius:4,backgroundColor:color,borderColor:TH.c('bg'),borderWidth:2,
-      label:{display:true,content:fmtVal(val,dec)+' '+yLbl,position:pos,backgroundColor:TH.c('bg3'),borderColor:color+'60',borderWidth:1,borderRadius:3,color,font:{family:'Geist Mono,monospace',size:10},padding:{x:5,y:3},xAdjust:0,yAdjust:up?-18:18}};
-  });
+  const sym = F_CHART_SYM[id] || '|y|';
+  const pt = (idx, content, hl, up) => {
+    annotations['pt' + idx] = { type: 'point', xValue: labels[idx], yValue: data[idx], radius: hl ? 4.5 : 3.5, backgroundColor: color, borderColor: TH.c('bg'), borderWidth: 2,
+      label: { display: true, content, hl, yAdjust: up ? -18 : 18 } };
+  };
+  if (Math.abs(data[iMax]) > 0)
+    pt(iMax, `${sym} máx = ${fmtSI(Math.abs(data[iMax]))} ${yLbl} · x = ${fmtX(+labels[iMax])} m`, true, data[iMax] >= 0);
+  let iOpp = -1;
+  for (let i = 0; i < n; i++) if (data[i] * data[iMax] < 0 && (iOpp < 0 || Math.abs(data[i]) > Math.abs(data[iOpp]))) iOpp = i;
+  if (iOpp >= 0 && Math.abs(data[iOpp]) > threshold) pt(iOpp, `${fmtSI(data[iOpp])} ${yLbl}`, false, data[iOpp] >= 0);
+  [0, n - 1].forEach(i => { if (!annotations['pt' + i] && Math.abs(data[i]) > threshold) pt(i, `${fmtSI(data[i])} ${yLbl}`, false, data[i] >= 0); });
+  // quiebres: saltos (dos valores en la misma x: apoyos, cargas puntuales, pares) y, en M(x),
+  // los apoyos interiores y las cargas puntuales. Son optativos: si no entran sin pisar, no van.
+  const opt = (i, up) => {
+    if (annotations['pt' + i] || !(Math.abs(data[i]) > threshold)) return;
+    pt(i, `${fmtSI(data[i])} ${yLbl}`, false, up);
+    annotations['pt' + i].label.optional = true;
+  };
+  for (let i = 0; i + 1 < n; i++) if (labels[i] === labels[i + 1] && Math.abs(data[i] - data[i + 1]) > threshold) { opt(i, data[i] >= data[i + 1]); opt(i + 1, data[i + 1] > data[i]); }
+  if (id === 'fcM') {
+    const L = fGetL();
+    const xs = [...fSupports.map(s => +s.x), ...fLoads.filter(l => l.tipo === 'pun').map(l => +l.x)].filter(x => x > L * 1e-6 && x < L * (1 - 1e-6));
+    xs.forEach(x => {
+      let k = 0; for (let i = 1; i < n; i++) if (Math.abs(+labels[i] - x) < Math.abs(+labels[k] - x)) k = i;
+      if (Math.abs(+labels[k] - x) <= L * 1e-3) opt(k, data[k] >= 0);
+    });
+  }
 
   const hasNeg=data.some(v=>v<-threshold), hasPos=data.some(v=>v>threshold);
   if(hasNeg&&hasPos) annotations['zero']={type:'line',yMin:0,yMax:0,borderColor:TH.rgba('txt',0.08),borderWidth:1,borderDash:[4,3]};
@@ -36,7 +53,7 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
     annotations['selLine']={type:'line',xMin:labels[selIdx],xMax:labels[selIdx],borderColor:color,borderWidth:1,borderDash:[3,3]};
     annotations['selPt']={type:'point',xValue:labels[selIdx],yValue:data[selIdx],radius:5,backgroundColor:TH.c('txt'),borderColor:color,borderWidth:2};
     annotations['selLbl']={type:'label',xValue:labels[selIdx],yValue:data[selIdx],backgroundColor:TH.c('bg'),borderColor:color,borderWidth:1,color:TH.c('txt'),borderRadius:6,padding:6,
-      content:[`x = ${parseFloat(labels[selIdx]).toFixed(4)} m`,`y = ${fmtVal(data[selIdx],dec)} ${yLbl}`],font:{family:'Geist Mono,monospace',size:10},position:{x:'start',y:'top'},xAdjust:10,yAdjust:-10};
+      content:[`x = ${fmtSI(+labels[selIdx],4,4)} m`,`y = ${fmtSI(data[selIdx])} ${yLbl}`],font:{family:'Geist Mono,monospace',size:10},position:{x:'start',y:'top'},xAdjust:10,yAdjust:-10};
   }
 
   const yMin=Math.min(...data),yMax=Math.max(...data),yMid=(yMin+yMax)/2;
@@ -54,7 +71,7 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
   const chart = new DGChart(document.getElementById(id), {
     type:'line',
     data:{datasets:[{data:labels.map((x,i)=>({x:+x,y:data[i]})),borderColor:color,backgroundColor:color+'14',fill:true,tension:stepped?0:tension,pointRadius:0,pointHoverRadius:4,pointHitRadius:12,borderWidth:1.5,stepped:stepped||false}]},
-    options:{responsive:true,maintainAspectRatio:false,animation:{duration:280},interaction:{mode:'nearest',intersect:false},
+    options:{responsive:true,maintainAspectRatio:false,animation:{duration:280},interaction:{mode:'nearest',intersect:false},layout:{padLeft:F_PAD_L},
       onClick:(evt,elements,ci)=>{
         // Wrapped so a redraw error can't bubble through the Chart.js CDN bundle
         // (where the browser would mask it as an opaque "Script error.").
@@ -74,611 +91,285 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
       plugins:{legend:{display:false},annotation:{annotations},
         tooltip:{enabled:true,backgroundColor:TH.c('bg3'),borderColor:TH.rgba('txt',0.07),borderWidth:1,titleColor:TH.c('txt3'),bodyColor:TH.c('txt'),
           titleFont:{family:'Geist Mono',size:10},bodyFont:{family:'Geist Mono',size:12},
-          callbacks:{title:items=>`x = ${items[0].parsed.x.toFixed(4)} m`,label:c=>`y = ${fmtVal(c.parsed.y,dec)} ${yLbl}`}}},
-      scales:{x:{type:'linear',min:+labels[0],max:+labels[labels.length-1],grid:{color:TH.rgba('txt',0.03)},ticks:{color:TH.c('txt4'),font:{family:'Geist Mono,monospace',size:10},maxTicksLimit:6,callback:v=>(+v).toFixed(3)}},y:yConfig}
+          callbacks:{title:items=>`x = ${fmtSI(items[0].parsed.x,4,4)} m`,label:c=>`y = ${fmtSI(c.parsed.y)} ${yLbl}`}}},
+      scales:{x:{type:'linear',min:+labels[0],max:+labels[labels.length-1],grid:{color:TH.rgba('txt',0.03)},ticks:{color:TH.c('txt4'),font:{family:'Geist Mono,monospace',size:10},maxTicksLimit:6,callback:v=>fmtSI(+v,4,2)}},y:yConfig}
     }
   });
   fCharts[id] = chart;
 }
 
-// ── BEAM DIAGRAM CANVAS ────────────────────────────────────────
-function drawBeamDiagram() {
-  const cvs = document.getElementById('cvBeam');
-  if (!cvs) return;
-  const W = (cvs.parentElement ? cvs.parentElement.clientWidth : 600) || 600;
-  const H = 160;
-  cvs.width = W; cvs.height = H;
-  const ctx = cvs.getContext('2d');
-  ctx.clearRect(0,0,W,H);
+// ── ESQUEMA DE LA VIGA (SVG) ───────────────────────────────────
+// Misma escala x que los diagramas (márgenes F_PAD_L / F_PAD_R iguales a los
+// de DGChart con options.layout.padLeft), para que esquema y diagramas queden
+// alineados. Símbolos y ubicador de rótulos: DGSym (draw.js). Diseño: tableros
+// "Flexión completa", "Apoyo elástico", "Gradiente térmico" y "Resortes" del lienzo.
+const F_PAD_L = 60, F_PAD_R = 14;
+let fSchemeOverlaps = 0;   // rótulos pisados en el último esquema (para las pruebas)
 
+// Clasifica un apoyo según sus restricciones y resortes
+function fSupportKind(s) {
+  const rigidV = s.restrictV && s.kV == null, rigidT = s.restrictTheta && s.kTheta == null;
+  const springV = s.restrictV && s.kV != null, springT = s.restrictTheta && s.kTheta != null;
+  let base = 'libre';
+  if (rigidV && rigidT) base = 'emp';
+  else if (rigidT && !s.restrictV) base = 'guia';
+  else if (rigidV) base = s.restrictU ? 'art' : 'mov';
+  else if (springV) base = 'resV';
+  return { base, rigidV, rigidT, springV, springT };
+}
+
+// Letras de los apoyos ordenados por x (A, B, C…)
+function fSupportNames() {
+  const sorted = [...fSupports].sort((a, b) => (+a.x) - (+b.x));
+  const m = new Map(); sorted.forEach((s, i) => m.set(s.id, String.fromCharCode(65 + (i % 26))));
+  return m;
+}
+
+function fSchemeSVG(W, selX, span) {
   const L = fGetL() || 1;
-  const PAD = 40;
-  const bY = H/2 + 8;   // shifted down slightly for room above
-  const bH = 20;
-  const bX1 = PAD, bX2 = W - PAD;
-  const bW = bX2 - bX1;
-  const toX = x => bX1 + (x/L)*bW;
+  const X0 = span ? span[0] : F_PAD_L, X1 = span ? span[1] : W - F_PAD_R;
+  const sx = x => X0 + (X1 - X0) * (+x) / L;
+  const C = { ink: TH.c('txt'), ink2: TH.c('txt2'), ink3: TH.c('txt3'), beam: TH.c('beam'), beamfill: TH.c('beamfill'),
+              load: TH.c('teal'), spring: TH.c('acc'), hot: TH.c('orange'), cold: TH.c('cold'), halo: TH.c('bg2'), acc: TH.c('acc') };
+  const S = DGSym, o = [], late = [];
+  const res = fLastSolveData;
+  const solved = !!(res && res.reactions && Math.abs((res.L || L) - L) < 1e-9);
+  const top = 6, BH = 7;
+  const distLoads = fLoads.filter(l => l.tipo === 'dis' || l.tipo === 'tri' || l.tipo === 'pol');
+  const temps = fLoads.filter(l => l.tipo === 'temp');
+  const yb = top + (distLoads.length || fLoads.some(l => l.tipo === 'pun' && (+l.val) < 0) ? 72 : 46);
+  // apoyo con resorte de giro: el articulado / móvil / zigzag baja ~21 px (espiral en el nudo)
+  const deep = fSupports.some(s => { const k = fSupportKind(s); return k.springT && (k.base === 'art' || k.base === 'mov' || k.base === 'resV'); }) ? 22 : 0;
+  const yReac1 = yb + 60 + deep, yReac2 = yb + 94 + deep;
+  const compact = W < 600;                              // celular: valores en dos líneas y más aire
+  const yCota = yb + (solved ? (compact ? 172 : 128) : 78) + deep;
+  const H = yCota + 12;
+  const lab = S.Labeler(W, 0, H, C.halo, 12);
+  const names = fSupportNames();
+  const FU = fForceLabel(), MU = fMomentLabel(), QU = fFpLLabel();
+  const v4 = v => fmtSI(v);
 
-  // Draw beam body
-  if (!fSegs.length) {
-    ctx.fillStyle = TH.rgba('txt',0.08);
-    ctx.fillRect(bX1, bY - bH/2, bW, bH);
-  } else {
-    const pal = [TH.c('blue'),TH.c('acc'),TH.c('teal'),TH.c('orange'),TH.c('purple'),TH.c('red')];
-    fSegs.forEach((s,i) => {
-      const x1 = toX(s.xa), x2 = toX(s.xb);
-      const col = pal[i%pal.length];
-      ctx.fillStyle = col+'28';
-      ctx.fillRect(x1, bY-bH/2, x2-x1, bH);
-      ctx.strokeStyle = col+'80';
-      ctx.lineWidth=1;
-      ctx.strokeRect(x1, bY-bH/2, x2-x1, bH);
-    });
-  }
-
-  // Supports (BC)
-  // Pin support: upward-pointing triangle △ sitting on the beam
-  function drawPinSupport(x) {
-    const tip = bY + bH/2;       // triangle tip touches bottom of beam
-    const base = tip + 16;       // base of triangle below beam
-    const hw = 10;               // half-width of base
-
-    // Filled triangle
-    ctx.beginPath();
-    ctx.moveTo(x, tip);
-    ctx.lineTo(x - hw, base);
-    ctx.lineTo(x + hw, base);
-    ctx.closePath();
-    ctx.fillStyle = TH.rgba('blue',0.18);
-    ctx.fill();
-    ctx.strokeStyle = TH.rgba('blue',0.85);
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-
-    // Base line under triangle
-    ctx.beginPath();
-    ctx.moveTo(x - hw - 3, base + 2);
-    ctx.lineTo(x + hw + 3, base + 2);
-    ctx.strokeStyle = TH.rgba('blue',0.50);
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
-
-  function drawFixedSupport(x, side) {
-    const w = 9, hh = bH + 14;
-    const rx = side === 'left' ? x - w : x;
-    ctx.fillStyle = TH.rgba('blue',0.18);
-    ctx.fillRect(rx, bY - hh/2, w, hh);
-    ctx.strokeStyle = TH.rgba('blue',0.85);
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(rx, bY - hh/2, w, hh);
-    // hatching lines
-    ctx.strokeStyle = TH.rgba('blue',0.35);
-    ctx.lineWidth = 1;
-    const step = 5;
-    for (let yy = bY - hh/2 + step; yy < bY + hh/2; yy += step) {
-      const dx = side === 'left' ? -5 : 5;
-      ctx.beginPath();
-      ctx.moveTo(side === 'left' ? rx : rx + w, yy);
-      ctx.lineTo(side === 'left' ? rx - dx : rx + w + dx, yy + 4);
-      ctx.stroke();
-    }
-  }
-
-
-// Empotrado en posición intermedia: placa horizontal con rayas debajo
-  function drawFixedSupportBelow(x) {
-    const tip  = bY + bH / 2;
-    const base = tip + 14;
-    const hw   = 14;
-    ctx.strokeStyle = TH.rgba('blue',0.85);
-    ctx.lineWidth   = 1.8;
-    ctx.beginPath(); ctx.moveTo(x, tip); ctx.lineTo(x, base); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x - hw, base); ctx.lineTo(x + hw, base); ctx.stroke();
-    ctx.strokeStyle = TH.rgba('blue',0.35);
-    ctx.lineWidth = 1;
-    for (let xx = x - hw; xx <= x + hw + 1; xx += 5) {
-      ctx.beginPath(); ctx.moveTo(xx, base); ctx.lineTo(xx - 4, base + 5); ctx.stroke();
-    }
-  }
-
-  // Deslizadera: guías horizontales a los lados + pared con rayas
-  function drawGuideSupport(x) {
-    const rail = 5;
-    const hw   = 11;
-    const yTop = bY - bH / 2 - rail;
-    const yBot = bY + bH / 2 + rail;
-    ctx.strokeStyle = TH.rgba('blue',0.55);
-    ctx.lineWidth   = 1.5;
-    ctx.beginPath(); ctx.moveTo(x - hw, yTop); ctx.lineTo(x + hw, yTop); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x - hw, yBot); ctx.lineTo(x + hw, yBot); ctx.stroke();
-    const wx = x + hw + 3;
-    ctx.strokeStyle = TH.rgba('blue',0.85);
-    ctx.lineWidth   = 2;
-    ctx.beginPath(); ctx.moveTo(wx, yTop - 4); ctx.lineTo(wx, yBot + 4); ctx.stroke();
-    ctx.strokeStyle = TH.rgba('blue',0.35);
-    ctx.lineWidth = 1;
-    for (let yy = yTop - 2; yy <= yBot + 5; yy += 5) {
-      ctx.beginPath(); ctx.moveTo(wx, yy); ctx.lineTo(wx + 5, yy - 4); ctx.stroke();
-    }
-  }
-
-  // Resorte vertical: zigzag naranja bajando desde el nodo
-  function drawSpringV(x) {
-    const tip  = bY + bH / 2;
-    const nCoil = 4, coilH = 4, coilW = 6;
-    ctx.strokeStyle = TH.rgba('orange',0.90);
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(x, tip);
-    ctx.lineTo(x, tip + 3); // short stem
-    let yy = tip + 3;
-    for (let i = 0; i < nCoil * 2; i++) {
-      yy += coilH;
-      ctx.lineTo(x + (i % 2 === 0 ? coilW : -coilW), yy);
-    }
-    ctx.lineTo(x, yy + 3); // bottom stem
-    ctx.stroke();
-    // ground line
-    const gY = yy + 3, hw = 8;
-    ctx.beginPath(); ctx.moveTo(x - hw, gY); ctx.lineTo(x + hw, gY); ctx.stroke();
-    ctx.strokeStyle = TH.rgba('orange',0.35);
-    ctx.lineWidth = 1;
-    for (let xx = x - hw; xx <= x + hw; xx += 4) {
-      ctx.beginPath(); ctx.moveTo(xx, gY); ctx.lineTo(xx - 3, gY + 5); ctx.stroke();
-    }
-  }
-
-  // Dibuja el símbolo clásico de resorte rotacional (círculo + espiral interior)
-  // yConnect = coordenada Y donde la viga/apoyo conecta con el resorte (arriba del círculo)
-  // Retorna la Y inferior del círculo
-  function drawRotCoil(x, yConnect) {
-    const r = 6;
-    const cy = yConnect + r; // centro del círculo
-    ctx.strokeStyle = TH.rgba('orange',0.90);
-    ctx.lineWidth = 1.5;
-    // Círculo exterior
-    ctx.beginPath();
-    ctx.arc(x, cy, r, 0, Math.PI * 2);
-    ctx.stroke();
-    // Espiral interior (sentido antihorario, radio decreciente)
-    ctx.beginPath();
-    const steps = 90, nTurns = 1.8;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const angle = -Math.PI / 2 + t * nTurns * Math.PI * 2;
-      const rr = (r - 1.5) * (1 - t * 0.5);
-      const px2 = x + rr * Math.cos(angle);
-      const py2 = cy + rr * Math.sin(angle);
-      if (i === 0) ctx.moveTo(px2, py2); else ctx.lineTo(px2, py2);
-    }
-    ctx.stroke();
-    return cy + r; // Y inferior del círculo
-  }
-
-  // Rodillo: triángulo + círculos en la base (solo restringe V)
-  function drawRollerSupport(x) {
-    const tip  = bY + bH / 2;
-    const base = tip + 16;
-    const hw   = 10;
-    ctx.beginPath();
-    ctx.moveTo(x, tip);
-    ctx.lineTo(x - hw, base);
-    ctx.lineTo(x + hw, base);
-    ctx.closePath();
-    ctx.fillStyle = TH.rgba('blue',0.18);
-    ctx.fill();
-    ctx.strokeStyle = TH.rgba('blue',0.85);
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    // Círculos pequeños (rodillos)
-    const r  = 3;
-    const cy = base + r + 2;
-    [-6, 0, 6].forEach(dx => {
-      ctx.beginPath();
-      ctx.arc(x + dx, cy, r, 0, Math.PI * 2);
-      ctx.strokeStyle = TH.rgba('blue',0.85);
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-    });
-    // Línea de suelo bajo los rodillos
-    ctx.beginPath();
-    ctx.moveTo(x - hw - 3, cy + r + 2);
-    ctx.lineTo(x + hw + 3, cy + r + 2);
-    ctx.strokeStyle = TH.rgba('blue',0.50);
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
-
-  // Triángulo de apoyo simple con punta en yTip (permite colocarlo debajo del resorte)
-  function drawPinFromY(x, yTip) {
-    const base = yTip + 14, hw = 10;
-    ctx.fillStyle = TH.rgba('blue',0.18);
-    ctx.beginPath(); ctx.moveTo(x, yTip); ctx.lineTo(x - hw, base); ctx.lineTo(x + hw, base); ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = TH.rgba('blue',0.85); ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x - hw - 3, base + 2); ctx.lineTo(x + hw + 3, base + 2); ctx.stroke();
-    ctx.strokeStyle = TH.rgba('blue',0.35); ctx.lineWidth = 1;
-    for (let xx = x - hw - 2; xx <= x + hw + 2; xx += 4) {
-      ctx.beginPath(); ctx.moveTo(xx, base + 2); ctx.lineTo(xx + 3, base + 7); ctx.stroke();
-    }
-  }
-
-  // Resorte rotacional standalone (slider + coil): guías horizontales + círculo espiral debajo
-  function drawSpringT(x) {
-    const rail = 4, hw = 10;
-    const yTop = bY - bH / 2 - rail;
-    const yBot = bY + bH / 2 + rail;
-    // Guías horizontales (libertad de deslizamiento horizontal)
-    ctx.strokeStyle = TH.rgba('orange',0.50);
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(x - hw, yTop); ctx.lineTo(x + hw, yTop); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x - hw, yBot); ctx.lineTo(x + hw, yBot); ctx.stroke();
-    // Vástago corto de la viga al resorte
-    ctx.strokeStyle = TH.rgba('orange',0.90); ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(x, yBot); ctx.lineTo(x, yBot + 1); ctx.stroke();
-    // Símbolo de resorte rotacional
-    const yCircBot = drawRotCoil(x, yBot + 1);
-    // Placa de suelo
-    const gY = yCircBot + 3, ghw = 8;
-    ctx.strokeStyle = TH.rgba('orange',0.90); ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(x, yCircBot); ctx.lineTo(x, gY); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x - ghw, gY); ctx.lineTo(x + ghw, gY); ctx.stroke();
-    ctx.strokeStyle = TH.rgba('orange',0.35); ctx.lineWidth = 1;
-    for (let xx = x - ghw; xx <= x + ghw; xx += 4) {
-      ctx.beginPath(); ctx.moveTo(xx, gY); ctx.lineTo(xx - 3, gY + 5); ctx.stroke();
-    }
-  }
-
-  // Dibujar cada apoyo en su posición x real
-  fSupports.forEach(sup => {
-    const px = toX(sup.x);
-    const hasSpringV = sup.restrictV     && sup.kV     != null;
-    const hasSpringT = sup.restrictTheta && sup.kTheta != null;
-    const rigidV     = sup.restrictV     && sup.kV     == null;
-    const rigidT     = sup.restrictTheta && sup.kTheta == null;
-
-    if (rigidV && rigidT) {
-      // Empotrado puro — sin resortes
-      if      (sup.x < 1e-9)       drawFixedSupport(px, 'left');
-      else if (sup.x >= L - 1e-9)  drawFixedSupport(px, 'right');
-      else                          drawFixedSupportBelow(px);
-
-    } else if (rigidV && hasSpringT) {
-      // Traslación rígida + resorte rotacional: coil entre viga y triángulo
-      const beamBot = bY + bH / 2;
-      ctx.strokeStyle = TH.rgba('orange',0.90); ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(px, beamBot); ctx.lineTo(px, beamBot + 1); ctx.stroke();
-      const yCircBot = drawRotCoil(px, beamBot + 1);
-      // vástago corto al triángulo
-      ctx.strokeStyle = TH.rgba('orange',0.90); ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(px, yCircBot); ctx.lineTo(px, yCircBot + 2); ctx.stroke();
-      drawPinFromY(px, yCircBot + 2);
-
-    } else if (hasSpringV && rigidT) {
-      drawSpringV(px);
-      drawGuideSupport(px);
-
-    } else if (hasSpringV && hasSpringT) {
-      // Resorte vertical + resorte rotacional
-      drawSpringV(px);
-      // Coil encima del zigzag vertical (en la zona de la viga)
-      ctx.strokeStyle = TH.rgba('orange',0.90); ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(px, bY - bH/2 - 14); ctx.lineTo(px, bY - bH/2 - 13); ctx.stroke();
-      drawRotCoil(px, bY - bH/2 - 13);
-
-    } else if (rigidV) {
-      if (sup.restrictU) drawPinFromY(px, bY + bH / 2);  // pin: triángulo + rayas
-      else               drawRollerSupport(px);            // rodillo: triángulo + círculos
-    } else if (hasSpringV) {
-      drawSpringV(px);
-    } else if (rigidT) {
-      drawGuideSupport(px);
-    } else if (hasSpringT) {
-      drawSpringT(px);
-    }
-
-    // ── Símbolo de asentamiento ────────────────────────────────
-    // Flecha discontinua + etiqueta δ bajo el apoyo si hay asentamiento prescrito
-    const dv = sup.deltaV || 0;
-    const dt = sup.deltaTheta || 0;
-    if (rigidV && Math.abs(dv) > 1e-12) {
-      const dvLbl = fDeltaVFmt(Math.abs(dv)) + ' ' + fDeltaVLabel();
-      const yBase = bY + bH / 2 + 34;   // debajo del símbolo de apoyo
-      const yTip  = yBase + 14;
-      const arDir = dv > 0 ? 1 : -1;    // positivo = hacia abajo (hundimiento)
-      ctx.save();
-      ctx.strokeStyle = TH.rgba('acc',0.90);
-      ctx.fillStyle   = TH.rgba('acc',0.90);
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([3, 2]);
-      ctx.beginPath(); ctx.moveTo(px, yBase); ctx.lineTo(px, yTip - arDir * 6); ctx.stroke();
-      ctx.setLineDash([]);
-      // punta de flecha
-      ctx.beginPath();
-      ctx.moveTo(px, yTip);
-      ctx.lineTo(px - 4, yTip - arDir * 7);
-      ctx.lineTo(px + 4, yTip - arDir * 7);
-      ctx.closePath(); ctx.fill();
-      // etiqueta
-      ctx.font = '9px Geist Mono,monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('\u03b4\u1d65=' + (dv > 0 ? '' : '-') + dvLbl, px, yTip + arDir * 10);
-      ctx.restore();
-    }
-    if (rigidT && Math.abs(dt) > 1e-12) {
-      const dtLbl = fDeltaRFmt(Math.abs(dt)) + ' ' + fDeltaRLabel();
-      const yAnn = bY + bH / 2 + 50;
-      ctx.save();
-      ctx.font = '9px Geist Mono,monospace';
-      ctx.fillStyle = TH.rgba('acc',0.90);
-      ctx.textAlign = 'center';
-      ctx.fillText('\u03b4\u03b8=' + (dt > 0 ? '+' : '') + (dt > 0 ? dtLbl : '-' + dtLbl), px, yAnn);
-      ctx.restore();
-    }
-    // ↔ u=0 indicator on beam midline
-    if (sup.restrictU) {
-      ctx.save();
-      ctx.strokeStyle = TH.rgba('purple',0.80);
-      ctx.fillStyle   = TH.rgba('purple',0.80);
-      ctx.lineWidth = 1.5;
-      // Short doubled horizontal bar at beam midline to signify u=0 wall
-      ctx.beginPath(); ctx.moveTo(px - 8, bY - 8); ctx.lineTo(px - 8, bY + 8); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(px - 9, bY - 8); ctx.lineTo(px - 9, bY + 8); ctx.stroke();
-      // Small horizontal double-headed arrow
-      ctx.beginPath(); ctx.moveTo(px - 8, bY); ctx.lineTo(px + 5, bY); ctx.stroke();
-      ctx.font = '8px Geist Mono,monospace'; ctx.textAlign = 'center';
-      ctx.fillText('u=0', px, bY + bH/2 + 13);
-      ctx.restore();
-    }
+  lab.add([X0 - 2, yb - BH - 1, X1 + 2, yb + BH + 1]);              // la viga
+  // ── temperatura: una línea por cara, fuera de la viga ──
+  const gT = 6, yq = yb - BH - 2 - (temps.length ? 2 * gT : 0);    // las cargas apoyan sobre la línea térmica
+  temps.forEach(t => {
+    const xa = sx(Math.max(0, +t.xa || 0)), xb = sx(Math.min(L, +t.xb || L));
+    const Ts = +t.T_sup || 0, Ti = +t.T_inf || 0;
+    const cs = Ts >= Ti ? C.hot : C.cold, ci = Ts >= Ti ? C.cold : C.hot;
+    const yh = yb - BH - gT, yc = yb + BH + gT;
+    o.push(S.line(xa + 2, yh, xb - 2, yh, cs, 2.2, 'stroke-dasharray="8 4"'));
+    // la línea de abajo se corta donde hay apoyos debajo de la viga
+    const cuts = fSupports.filter(s => fSupportKind(s).base !== 'emp' && +s.x >= (+t.xa || 0) && +s.x <= (+t.xb || L)).map(s => [sx(s.x) - 15, sx(s.x) + 15]).sort((a, b) => a[0] - b[0]);
+    let a = xa + 2;
+    for (const [u, v] of cuts) { if (v <= a || u >= xb - 2) continue; if (u > a) o.push(S.line(a, yc, u, yc, ci, 2.2, 'stroke-dasharray="8 4"')); a = Math.max(a, v); }
+    if (a < xb - 2) o.push(S.line(a, yc, xb - 2, yc, ci, 2.2, 'stroke-dasharray="8 4"'));
+    lab.add([xa, yh - 4, xb, yh + 4]); lab.add([xa, yc - 4, xb, yc + 4]);
   });
-
-  // Draw loads
+  // ── cargas repartidas: franja con la forma de q(x) y flechitas ──
+  const qOf = l => x => l.tipo === 'dis' ? (+l.val || 0)
+    : l.tipo === 'tri' ? (+l.va || 0) + ((+l.vb || 0) - (+l.va || 0)) * (x - (+l.xa || 0)) / (((+l.xb || L) - (+l.xa || 0)) || 1)
+    : fForceToSI(evalExpr(l.expr, x, L) || 0);                     // q(x) de la expresión está en unidades del usuario
+  let qmax = 0;
+  const qLabels = [];   // los rótulos de q van después de los pares: un par en el extremo usa el lugar arriba de la franja
+  distLoads.forEach(l => { const f = qOf(l), a = +l.xa || 0, b = +l.xb || L; for (let i = 0; i <= 24; i++) qmax = Math.max(qmax, Math.abs(f(a + (b - a) * i / 24))); });
+  distLoads.forEach(l => {
+    const f = qOf(l), a = Math.max(0, +l.xa || 0), b = Math.min(L, +l.xb || L), hq = 40;
+    if (!(b > a) || !qmax) return;
+    const yt = x => yq - hq * Math.abs(f(x)) / qmax;
+    const pts = []; for (let i = 0; i <= 40; i++) { const x = a + (b - a) * i / 40; pts.push([sx(x), yt(x)]); }
+    o.push(`<polygon points="${sx(a).toFixed(1)},${yq} ${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')} ${sx(b).toFixed(1)},${yq}" fill="${C.load}" opacity=".08"/>`);
+    o.push(`<polyline points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" fill="none" stroke="${C.load}" stroke-width="1.4"/>`);
+    const nar = Math.max(3, Math.round((b - a) / L * 24));
+    for (let i = 0; i <= nar; i++) {
+      const x = a + (b - a) * i / nar, q = f(x), y0 = yt(x);
+      if (Math.abs(q) < qmax * 0.06) continue;
+      o.push(q < 0 ? S.arrow(sx(x), y0, sx(x), yq, C.load, 1, 6) : S.arrow(sx(x), yq, sx(x), y0, C.load, 1, 6));
+    }
+    const ytop = Math.min(...pts.map(p => p[1])), xm = (sx(a) + sx(b)) / 2;
+    lab.add([sx(a) - 3, ytop - 2, sx(b) + 3, yq]);
+    let txt;
+    if (l.tipo === 'dis') txt = 'q = ' + v4(fForceFromSI(+l.val || 0)) + ' ' + QU;
+    else if (l.tipo === 'tri') {
+      const va = fForceFromSI(+l.va || 0), vb = fForceFromSI(+l.vb || 0);
+      if (va) qLabels.push(() => lab.place(v4(va) + ' ' + QU, C.load, [[sx(a) + 2, yt(a) - 6, 'start'], [sx(a) + 2, ytop - 22, 'start']]));
+      if (vb) qLabels.push(() => lab.place(v4(vb) + ' ' + QU, C.load, [[sx(b) - 2, yt(b) - 6, 'end'], [sx(b) - 2, ytop - 22, 'end']]));
+    } else txt = 'q(x) = ' + (l.expr || '');
+    if (txt) qLabels.push(() => lab.place(txt, C.load, [[xm, ytop - 7, 'middle'], [sx(a) + 4, ytop - 7, 'start'], [sx(b) - 4, ytop - 7, 'end'], [xm, ytop - 22, 'middle']]));
+  });
+  // ── viga y cambios de segmento ──
+  o.push(`<rect x="${X0}" y="${yb - BH}" width="${(X1 - X0).toFixed(1)}" height="${2 * BH}" fill="${C.beamfill}" stroke="${C.beam}" stroke-width="2"/>`);
+  fSegs.forEach(s => { const xb = +s.xb; if (xb > 1e-9 && xb < L - 1e-9) o.push(S.line(sx(xb), yb - BH, sx(xb), yb + BH, C.beam, 1.2)); });
+  // ── apoyos ──
+  const supInfo = [], yBottom = new Map();   // (no se guarda nada en los objetos de apoyo: irían al archivo)
+  [...fSupports].sort((a, b) => (+a.x) - (+b.x)).forEach(s => {
+    const X = sx(s.x), k = fSupportKind(s), n = names.get(s.id), side = (+s.x) < L / 2 ? -1 : 1;
+    let g = null;
+    // con resorte de giro, la espiral va en el nudo y el apoyo (articulado, móvil o zigzag) baja a su extremo
+    const sub = k.springT && (k.base === 'art' || k.base === 'mov' || k.base === 'resV');
+    let yTop = yb + BH;
+    if (k.springT) {
+      const gr = S.springR(X, yb, C.spring, C.beam, C.halo, !sub);
+      late.push(gr.svg); lab.add(gr.box);
+      if (sub) yTop = gr.yEnd;
+    }
+    if (k.base === 'emp') g = S.emp(X, yb, side, C.beam);
+    else if (k.base === 'guia') g = S.guide(X, yb, side, C.beam);
+    else if (k.base === 'art') g = S.art(X, yTop, C.beam);
+    else if (k.base === 'mov') g = S.mov(X, yTop, C.beam);
+    else if (k.base === 'resV') {
+      g = S.springV(X, yTop, C.spring, C.beam);
+      lab.place('k_v = ' + v4(fSpringKVFromSI(s.kV)) + ' ' + fSpringKVLabel(), C.spring, [[X - 20, yTop + 30, 'end'], [X + 20, yTop + 30, 'start'], [X - 20, yTop + 44, 'end'], [X + 20, yTop + 44, 'start']], 400);
+    }
+    if (g) { o.push(g.svg); lab.add(g.box); }
+    yBottom.set(s.id, g ? g.box[3] : yTop + 20);
+    if (k.springT) {
+      lab.place('k_θ = ' + v4(fSpringKTFromSI(s.kTheta)) + ' ' + fSpringKTLabel(), C.spring, [[X + 20, yb - 20, 'start'], [X - 20, yb - 20, 'end'], [X + 24, yb + BH + 14, 'start'], [X - 24, yb + BH + 14, 'end'], [X + 24, yb + BH + 32, 'start'], [X + 20, yb + 40, 'start']], 400);
+    }
+    // letra del apoyo, arriba de la viga, solo si no la tapa una carga
+    supInfo.push({ s, X, k, n, side });
+  });
+  // ── cargas puntuales, pares y axiales ──
   fLoads.forEach(l => {
-    ctx.strokeStyle=TH.rgba('teal',0.85); ctx.fillStyle=TH.rgba('teal',0.85);
-    if (l.tipo==='pun') {
-      const x=toX(+l.x||0);
-      // ↑+ convention: positive=upward → arrow from below (dir=+1); negative=downward → from above (dir=-1)
-      const dir = l.val > 0 ? 1 : -1;
-      const surf = bY + dir * bH/2;   // beam surface on the load side
-      ctx.lineWidth=2;
-      ctx.beginPath(); ctx.moveTo(x, surf + dir*28); ctx.lineTo(x, surf); ctx.stroke();
-      // Arrowhead: point at surf, base away from beam (dir*AH from surf = same side as tail)
-      const AH=8;
-      ctx.beginPath();
-      ctx.moveTo(x, surf);
-      ctx.lineTo(x-4, surf + dir*AH);
-      ctx.lineTo(x+4, surf + dir*AH);
-      ctx.closePath(); ctx.fill();
-      ctx.font='9px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('teal',0.9); ctx.textAlign='center';
-      ctx.fillText(fmtSciPreview(+fForceFromSI(+l.val||0).toPrecision(4)) + ' ' + fForceLabel(), x, surf + dir*40);
-
-    } else if (l.tipo==='mom') {
-      const x    = toX(+l.x || 0);
-      const R    = 18;
-      const surf = bY - bH/2;         // beam top surface
-      const pos  = (+l.val || 0) >= 0; // ↺+ convention
-
-      ctx.strokeStyle = TH.rgba('purple',0.90);
-      ctx.fillStyle   = TH.rgba('purple',0.90);
-      ctx.lineWidth   = 1.8;
-
-      if (pos) {
-        // ↺ CCW: arc from right (0) to left (π), over the top
-        ctx.beginPath();
-        ctx.arc(x, surf, R, 0, Math.PI, true);
-        ctx.stroke();
-        // Arrowhead at left end (x-R, surf): tip at surf, base 9px above
-        ctx.beginPath();
-        ctx.moveTo(x - R, surf);
-        ctx.lineTo(x - R - 5, surf - 9);
-        ctx.lineTo(x - R + 5, surf - 9);
-        ctx.closePath(); ctx.fill();
-      } else {
-        // ↻ CW: arc from left (π) to right (0), over the top
-        ctx.beginPath();
-        ctx.arc(x, surf, R, Math.PI, 0, false);
-        ctx.stroke();
-        // Arrowhead at right end (x+R, surf)
-        ctx.beginPath();
-        ctx.moveTo(x + R, surf);
-        ctx.lineTo(x + R - 5, surf - 9);
-        ctx.lineTo(x + R + 5, surf - 9);
-        ctx.closePath(); ctx.fill();
+    if (l.tipo === 'pun') {
+      const X = sx(l.x), val = +l.val || 0, txt = 'P = ' + v4(fForceFromSI(val)) + ' ' + FU;
+      if (val < 0) {
+        o.push(S.arrow(X, top + 6, X, yq, C.load, 2.2, 9)); lab.add([X - 5, top + 4, X + 5, yq]);
+        lab.place(txt, C.load, [[X - 8, top + 16, 'end'], [X + 8, top + 16, 'start'], [X - 8, top + 34, 'end'], [X + 8, top + 34, 'start']]);
+      } else if (val > 0) {
+        o.push(S.arrow(X, yb + BH + 52, X, yb + BH + 2, C.load, 2.2, 9)); lab.add([X - 5, yb + BH, X + 5, yb + BH + 54]);
+        lab.place(txt, C.load, [[X + 12, yb + BH + 50, 'start'], [X - 12, yb + BH + 50, 'end'], [X + 12, yb + BH + 30, 'start'], [X - 12, yb + BH + 30, 'end']]);
       }
-
-      // Value label above arc
-      ctx.font = '9px Geist Mono,monospace';
-      ctx.fillStyle = TH.rgba('purple',0.9);
-      ctx.textAlign = 'center';
-      ctx.fillText(fmtSciPreview(+fMomentFromSI(Math.abs(+l.val || 0)).toPrecision(4)) + ' ' + fMomentLabel(), x, surf - R - 5);
-
-    } else if (l.tipo==='dis' || l.tipo==='pol') {
-      const x1=toX(l.xa||0), x2=toX(l.xb||L);
-      const rawVal = l.tipo==='pol' ? (evalExpr(l.expr,(+l.xa+(+l.xb||L))/2,L)||0) : (+l.val||0);
-      // ↑+ convention: positive=upward → from below (dir=+1); negative=downward → from above (dir=-1)
-      const dir = rawVal > 0 ? 1 : -1;
-      const H_ARR = 30;
-      const AH    = 5;
-      const surf  = bY + dir * bH/2;
-      const tailY = surf + dir * H_ARR;
-
-      // Connecting line along tails
-      ctx.strokeStyle=TH.rgba('teal',0.75); ctx.lineWidth=1.5;
-      ctx.beginPath(); ctx.moveTo(x1, tailY); ctx.lineTo(x2, tailY); ctx.stroke();
-
-      // Arrows with arrowheads every 10px
-      ctx.strokeStyle=TH.rgba('teal',0.55); ctx.fillStyle=TH.rgba('teal',0.80);
-      ctx.lineWidth=1;
-      for (let px=x1; px<=x2+0.5; px+=10) {
-        ctx.beginPath(); ctx.moveTo(px, tailY); ctx.lineTo(px, surf); ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(px, surf);
-        ctx.lineTo(px - AH/2, surf + dir*AH);
-        ctx.lineTo(px + AH/2, surf + dir*AH);
-        ctx.closePath(); ctx.fill();
-      }
-
-      // Value label beyond the connecting line
-      const lbl = l.tipo==='pol' ? (l.expr||'q(x)') : fmtSciPreview(+fForceFromSI(+l.val||0).toPrecision(4)) + ' ' + fFpLLabel();
-      ctx.font='9px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('teal',0.9); ctx.textAlign='center';
-      ctx.fillText(lbl, (x1+x2)/2, tailY + dir*11);
-
-    } else if (l.tipo==='tri') {
-      const x1=toX(l.xa||0), x2=toX(l.xb||L);
-      const va=+l.va||0, vb=+l.vb||0;
-      const H_MAX = 32;
-      const AH    = 5;
-      const maxAbs = Math.max(Math.abs(va), Math.abs(vb)) || 1;
-      // ↑+ convention: dominant positive → from below (domDir=+1)
-      const domVal = Math.abs(va) >= Math.abs(vb) ? (va||vb) : (vb||va);
-      const domDir = domVal > 0 ? 1 : -1;
-      const surf   = bY + domDir * bH/2;
-      const haA = H_MAX * Math.abs(va) / maxAbs;
-      const haB = H_MAX * Math.abs(vb) / maxAbs;
-      const tipA = surf + domDir * haA;
-      const tipB = surf + domDir * haB;
-
-      // Filled silhouette polygon
-      ctx.beginPath();
-      ctx.moveTo(x1, surf); ctx.lineTo(x1, tipA);
-      ctx.lineTo(x2, tipB); ctx.lineTo(x2, surf);
-      ctx.closePath();
-      ctx.fillStyle=TH.rgba('teal',0.12); ctx.fill();
-      ctx.strokeStyle=TH.rgba('teal',0.60); ctx.lineWidth=1; ctx.stroke();
-
-      // Arrows with arrowheads at proportional heights
-      const nArr = Math.max(3, Math.round((x2-x1)/10));
-      ctx.strokeStyle=TH.rgba('teal',0.50); ctx.fillStyle=TH.rgba('teal',0.70);
-      ctx.lineWidth=1;
-      for (let i=0; i<=nArr; i++) {
-        const frac = i / nArr;
-        const px   = x1 + (x2-x1)*frac;
-        const qv   = va*(1-frac) + vb*frac;
-        if (Math.abs(qv) < 1e-12*maxAbs) continue;
-        const h    = H_MAX * Math.abs(qv) / maxAbs;
-        const tailY = surf + domDir * h;
-        ctx.beginPath(); ctx.moveTo(px, tailY); ctx.lineTo(px, surf); ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(px, surf);
-        ctx.lineTo(px - AH/2, surf + domDir*AH);
-        ctx.lineTo(px + AH/2, surf + domDir*AH);
-        ctx.closePath(); ctx.fill();
-      }
-
-    } else if (l.tipo==='temp') {
-      const x1=toX(l.xa||0), x2=toX(l.xb||L);
-      const T_s = +l.T_sup || 0, T_i = +l.T_inf || 0;
-      const dT  = T_s - T_i;
-      // Colors: hot=orange-red, cold=blue
-      const hotC  = TH.rgba('red',0.80);
-      const coldC = TH.rgba('blue',0.80);
-      const topC  = dT > 0 ? hotC : (dT < 0 ? coldC : TH.rgba('txt3',0.5));
-      const botC  = dT > 0 ? coldC : (dT < 0 ? hotC : TH.rgba('txt3',0.5));
-      const topCSolid = dT > 0 ? TH.rgba('red',1) : TH.rgba('blue',1);
-      const botCSolid = dT > 0 ? TH.rgba('blue',1) : TH.rgba('red',1);
-      // Gradient fill on beam
-      const grd = ctx.createLinearGradient(0, bY - bH/2, 0, bY + bH/2);
-      grd.addColorStop(0, topC);
-      grd.addColorStop(1, botC);
-      ctx.fillStyle = grd;
-      ctx.fillRect(x1, bY - bH/2, x2 - x1, bH);
-      // Border
-      ctx.strokeStyle = TH.rgba('acc',0.45); ctx.lineWidth = 1;
-      ctx.strokeRect(x1, bY - bH/2, x2 - x1, bH);
-
-      // ── Labels outside the beam ───────────────────────────────
-      const cx2 = (x1 + x2) / 2;
-      const yTop = bY - bH/2;
-      const yBot = bY + bH/2;
-      // Label positions
-      const ySupLabel = yTop - 18;   // above beam
-      const yInfLabel = yBot + 26;   // below beam (below supports)
-
-      // Tick lines: beam fiber → label
-      ctx.setLineDash([2, 3]);
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = TH.rgba('txt',0.25);
-      ctx.beginPath(); ctx.moveTo(cx2, yTop); ctx.lineTo(cx2, ySupLabel + 3); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(cx2, yBot); ctx.lineTo(cx2, yInfLabel - 10); ctx.stroke();
-      ctx.setLineDash([]);
-
-      // T_sup label (above)
-      ctx.font = 'bold 11px Geist Mono,monospace'; ctx.textAlign = 'center';
-      ctx.fillStyle = topCSolid;
-      ctx.fillText('T_sup = ' + T_s.toFixed(0) + '\u00B0C', cx2, ySupLabel);
-
-      // T_inf label (below)
-      ctx.fillStyle = botCSolid;
-      ctx.fillText('T_inf = ' + T_i.toFixed(0) + '\u00B0C', cx2, yInfLabel);
-
-      // Small vertical gradient bar on left edge to reinforce direction
-      const barX = x1 - 6, barW = 3, barH2 = bH;
-      const grd2 = ctx.createLinearGradient(0, yTop, 0, yBot);
-      grd2.addColorStop(0, topC);
-      grd2.addColorStop(1, botC);
-      ctx.fillStyle = grd2;
-      ctx.fillRect(barX, yTop, barW, barH2);
-    } else if (l.tipo==='axial') {
-      // Horizontal arrow at y = beam midline
-      const x = toX(+l.x || 0);
-      const val = +l.val || 0;
-      const dir = val >= 0 ? 1 : -1;   // +1 = rightward (tracción), -1 = leftward (compresión)
-      const AHlen = 28, AHtip = 7;
-      const ax1 = x - dir * AHlen, ax2 = x;
-      ctx.save();
-      ctx.strokeStyle = TH.rgba('purple',0.90);
-      ctx.fillStyle   = TH.rgba('purple',0.90);
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(ax1, bY); ctx.lineTo(ax2, bY); ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(ax2, bY);
-      ctx.lineTo(ax2 - dir * AHtip, bY - AHtip * 0.5);
-      ctx.lineTo(ax2 - dir * AHtip, bY + AHtip * 0.5);
-      ctx.closePath(); ctx.fill();
-      ctx.font = '9px Geist Mono,monospace';
-      ctx.fillStyle = TH.rgba('purple',0.95);
-      ctx.textAlign = dir >= 0 ? 'right' : 'left';
-      ctx.fillText('N=' + fmtSciPreview(+fForceFromSI(val).toPrecision(4)) + ' ' + fForceLabel(), ax1 - dir * 2, bY - 5);
-      ctx.restore();
+    } else if (l.tipo === 'mom') {
+      const X = sx(l.x), val = +l.val || 0, R = 18;
+      if (!val) return;
+      late.push(val < 0 ? S.par(X, yb, R, 225, -45, C.load, 2.2) : S.par(X, yb, R, -45, 225, C.load, 2.2));
+      lab.add([X - R - 4, yb - R - 4, X + R + 4, yb + R + 4]);
+      // si hay carga repartida encima, el rótulo sube por arriba de la franja (antes quedaba sobre las flechitas)
+      lab.place('C = ' + v4(fMomentFromSI(Math.abs(val))) + ' ' + MU, C.load, [[X + R + 6, yb - R - 2, 'start'], [X - R - 8, yb - R - 4, 'end'], [X, yb - R - 10, 'middle'],
+        [X - 6, yq - 47, 'end'], [X + 6, yq - 47, 'start'], [X, yq - 47, 'middle'],
+        [X + R + 6, yb + R + 12, 'start'], [X - R - 6, yb + R + 12, 'end'], [X, yb + R + 18, 'middle'], [X + R + 8, yb + 26, 'start'], [X - R - 8, yb + 26, 'end'],
+        [X - R - 30, yb + R + 14, 'end'], [X - R - 30, yb - R - 4, 'end']]);
+    } else if (l.tipo === 'axial') {
+      const X = sx(l.x), val = +l.val || 0, dir = val >= 0 ? 1 : -1;
+      if (!val) return;
+      late.push(S.arrow(X - dir * 30, yb, X, yb, C.load, 2.2, 8)); lab.add([Math.min(X, X - dir * 30) - 2, yb - 5, Math.max(X, X - dir * 30) + 2, yb + 5]);
+      lab.place('N = ' + v4(fForceFromSI(val)) + ' ' + FU, C.load, [[X - dir * 34, yb - 10, dir > 0 ? 'end' : 'start'], [X, yb - 12, 'middle'], [X - dir * 34, yb + 22, dir > 0 ? 'end' : 'start']]);
     }
   });
+  qLabels.forEach(f => f());
+  // rótulos de temperatura en pareja (misma x, arriba y abajo)
+  temps.forEach(t => {
+    const Ts = +t.T_sup || 0, Ti = +t.T_inf || 0, a = +t.xa || 0, b = +t.xb || L;
+    const cs = Ts >= Ti ? C.hot : C.cold, ci = Ts >= Ti ? C.cold : C.hot;
+    const ts = 'T_sup = ' + fmtSI(Ts, 3) + ' °C', ti = 'T_inf = ' + fmtSI(Ti, 3) + ' °C';
+    const y1 = yb - BH - gT - 8, y2 = yb + BH + gT + 18;
+    let best = null;
+    for (const f of [0.88, 0.12, 0.5, 0.7, 0.3]) {      // la pareja va en la misma x: la primera donde entran las dos
+      const X = sx(a + (b - a) * f), p = lab.test(ts, [[X, y1, 'middle']]) + lab.test(ti, [[X, y2, 'middle']]);
+      if (!best || p < best.p) best = { p, X };
+      if (p === 0) break;
+    }
+    lab.place(ts, cs, [[best.X, y1, 'middle']], 400);
+    lab.place(ti, ci, [[best.X, y2, 'middle']], 400);
+  });
+  o.push(...late);
+  // ── cotas entre puntos notables (textos ya registrados como obstáculos) ──
+  const keys = [0, L];
+  fSupports.forEach(s => keys.push(+s.x));
+  fLoads.forEach(l => { if (l.x !== undefined && l.tipo !== 'axial') keys.push(+l.x); if (l.xa !== undefined) keys.push(+l.xa, +l.xb); });
+  const ks = [...new Set(keys.filter(x => isFinite(x) && x >= -1e-9 && x <= L + 1e-9).map(x => Math.round(x * 1e6) / 1e6))].sort((a, b) => a - b)
+    .filter((x, i, arr) => i === 0 || x - arr[i - 1] > L * 0.004);
+  for (let i = 0; i + 1 < ks.length; i++) {
+    const txt = fmtSI(ks[i + 1] - ks[i], 4, 2) + ' m', w = txt.length * 12 * 0.61, xm = (sx(ks[i]) + sx(ks[i + 1])) / 2;
+    if (sx(ks[i + 1]) - sx(ks[i]) > w + 8) lab.add([xm - w / 2 - 2, yCota - 17, xm + w / 2 + 2, yCota + 5]);
+  }
+  // ── reacciones (después de calcular) ──
+  if (solved) {
+    supInfo.forEach(({ s, X, k, n, side }) => {
+      const ni = fNodeNear(+s.x), Rv = res.reactions[2 * ni] || 0, Rm = res.reactions[2 * ni + 1] || 0;
+      const scale = Math.max(...Object.values(res.reactions).map(Math.abs)) || 1;
+      const right = (+s.x) > L / 2;
+      if ((k.rigidV || k.springV) && Math.abs(Rv) > scale * 1e-9) {
+        o.push(Rv > 0 ? S.arrow(X, yReac2, X, yReac1, C.ink2, 1.5, 7) : S.arrow(X, yReac1, X, yReac2, C.ink2, 1.5, 7));
+        lab.add([X - 5, yReac1 - 2, X + 5, yReac2 + 2]);
+        const rt = compact ? ['R_' + n + ' =', v4(fForceFromSI(Math.abs(Rv))) + ' ' + FU] : 'R_' + n + ' = ' + v4(fForceFromSI(Math.abs(Rv))) + ' ' + FU;
+        lab.place(rt, C.ink2,
+          [[X + (right ? -10 : 10), yReac2 - 4, right ? 'end' : 'start'], [X + (right ? 10 : -10), yReac2 - 4, right ? 'start' : 'end'], [X, yReac2 + 16, 'middle']], 400);
+      }
+      if ((k.rigidT || k.springT) && Math.abs(Rm) > scale * 1e-9) {
+        const izq = side < 0, Rr = k.base === 'emp' ? 40 : 28;
+        const base = izq ? [110, 250] : [-70, 70];
+        const ang = Rm > 0 ? base : [base[1], base[0]];
+        o.push(S.par(X, yb, Rr, ang[0], ang[1], C.ink2, 1.5, 11, 8));
+        lab.add(izq ? [X - Rr - 5, yb - Rr - 5, X + 3, yb + Rr + 5] : [X - 3, yb - Rr - 5, X + Rr + 5, yb + Rr + 5]);
+        const one = compact ? ['M_' + n + ' =', v4(fMomentFromSI(Math.abs(Rm))) + ' ' + MU] : 'M_' + n + ' = ' + v4(fMomentFromSI(Math.abs(Rm))) + ' ' + MU;
+        const c = izq ? [[X - Rr * 0.5, yb - Rr - 9, 'middle'], [X + 12, yb - Rr - 9, 'start'], [X - Rr * 0.5, yb + Rr + 19, 'middle'], [X + 12, yReac2 + (compact ? 32 : 16), 'start']]
+                      : [[X + Rr * 0.5, yb - Rr - 9, 'middle'], [X - 12, yb - Rr - 9, 'end'], [X + Rr * 0.5, yb + Rr + 19, 'middle'], [X - 12, yReac2 + (compact ? 32 : 16), 'end']];
+        lab.place(one, C.ink2, c, 400);                  // si no entra en ninguna, queda donde menos pisa
+      }
+    });
+  }
+  for (let i = 0; i + 1 < ks.length; i++) {
+    const a = ks[i], b = ks[i + 1], txt = fmtSI(b - a, 4, 2) + ' m', w = txt.length * 12 * 0.61;
+    const fits = sx(b) - sx(a) > w + 8;
+    o.push(S.line(sx(a), yCota, sx(b), yCota, C.ink3, 1) + S.line(sx(a) - 4, yCota + 4, sx(a) + 4, yCota - 4, C.ink3, 1.2) + S.line(sx(b) - 4, yCota + 4, sx(b) + 4, yCota - 4, C.ink3, 1.2));
+    if (fits) o.push(`<text x="${((sx(a) + sx(b)) / 2).toFixed(1)}" y="${yCota - 6}" text-anchor="middle" font-size="11.5" fill="${C.ink2}">${txt}</text>`);
+  }
+  // ── x elegida (clic en un diagrama) ──
+  if (selX !== null && selX !== undefined) o.push(S.line(sx(selX), 2, sx(selX), H - 2, C.acc, 1.2, 'stroke-dasharray="4 3"'));
+  // letras de los apoyos (debajo de los símbolos, si hay lugar)
+  supInfo.forEach(({ s, X, n, k }) => {
+    const y = k.base === 'emp' || k.base === 'guia' ? yb + 44 : (yBottom.get(s.id) || yb + BH + 30) + 13;
+    lab.place(n, C.ink3, [[X, y, 'middle'], [X + 14, y - 8, 'start'], [X - 14, y - 8, 'end'], [X + 22, y + 4, 'start'], [X - 22, y + 4, 'end'], [X, y + 14, 'middle']], 600);
+  });
+  fSchemeOverlaps = lab.overlaps();
+  return { svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${S.FONT}" role="img" aria-label="Esquema de la viga con apoyos, cargas y reacciones">${o.join('')}${lab.svg()}</svg>`, H };
+}
 
-  // Selected x indicator + section viewer
-  // Use last clicked chart first so clicking any chart updates the section
-  const priorityCharts=['fcN','fcM','fcV2','fcV','fcTheta','fcQ','fcTau','fcSig','fcRas'];
-  const orderedCharts = fLastClickedChart
-    ? [fLastClickedChart, ...priorityCharts.filter(c=>c!==fLastClickedChart)]
-    : priorityCharts;
-  let selXm = null;
-  for(const cid of orderedCharts){
-    if(fSelectedPoints[cid]!==undefined && fLastSolveData){
-      const idx=fSelectedPoints[cid];
-      // x del punto tocado, leído del propio gráfico (V y M tienen puntos extra en saltos y extremos)
+// x elegida en los diagramas (la del último diagrama tocado)
+function fSelectedX() {
+  const priorityCharts = ['fcN', 'fcM', 'fcV2', 'fcV', 'fcTheta', 'fcQ', 'fcTau', 'fcSig', 'fcRas'];
+  const ordered = fLastClickedChart ? [fLastClickedChart, ...priorityCharts.filter(c => c !== fLastClickedChart)] : priorityCharts;
+  for (const cid of ordered) {
+    if (fSelectedPoints[cid] !== undefined && fLastSolveData) {
+      const idx = fSelectedPoints[cid];
       const _ch = fCharts[cid], _pt = _ch && _ch.data.datasets[0].data[idx];
-      if (_pt && isFinite(_pt.x)) { selXm = _pt.x; break; }
-      const isNode=(cid==='fcV'||cid==='fcTheta'||cid==='fcM');
+      if (_pt && isFinite(_pt.x)) return _pt.x;
+      const isNode = (cid === 'fcV' || cid === 'fcTheta' || cid === 'fcM');
       const xNs = fLastSolveData.xN;
-      selXm = xNs ? (isNode ? xNs[Math.min(idx, xNs.length - 1)] : (xNs[idx] + xNs[Math.min(idx + 1, xNs.length - 1)]) / 2)
-                  : (isNode ? idx*fLastSolveData.le : (idx+0.5)*fLastSolveData.le);
-      break;
+      return xNs ? (isNode ? xNs[Math.min(idx, xNs.length - 1)] : (xNs[idx] + xNs[Math.min(idx + 1, xNs.length - 1)]) / 2)
+                 : (isNode ? idx * fLastSolveData.le : (idx + 0.5) * fLastSolveData.le);
     }
   }
-  if(selXm!==null){
-    const sx=toX(selXm);
-    ctx.strokeStyle=TH.rgba('acc',0.5);ctx.lineWidth=1;ctx.setLineDash([3,3]);
-    ctx.beginPath();ctx.moveTo(sx,4);ctx.lineTo(sx,H-4);ctx.stroke();
-    ctx.setLineDash([]);
-    document.getElementById('fBeamBadge').textContent='x = '+selXm.toFixed(4)+' m';
+  return null;
+}
+
+function drawBeamDiagram() {
+  const host = document.getElementById('fBeam');
+  if (!host) return;
+  const W = host.clientWidth;
+  const selXm = fSelectedX();
+  if (W) {
+    // misma x que los diagramas: se mide el área de dibujo de M(x) en pantalla
+    // (las tarjetas pueden tener otro ancho que la del esquema)
+    let span = null;
+    const ref = [...document.querySelectorAll('#fCharts .cc:not(.off) .dg-host')].find(e => e.offsetParent), hb = host.getBoundingClientRect();
+    if (ref && ref.offsetParent) {
+      const rr = ref.getBoundingClientRect();
+      if (rr.width > 100) span = [rr.left - hb.left + F_PAD_L, rr.right - hb.left - F_PAD_R];
+      if (span && (span[0] < 20 || span[1] > W - 4)) span = null;
+    }
+    const { svg } = fSchemeSVG(W, selXm, span);
+    host.innerHTML = svg;
+  }
+  const badge = document.getElementById('fBeamBadge');
+  if (selXm !== null) {
+    if (badge) badge.textContent = 'x = ' + fmtSI(selXm, 4, 4) + ' m';
     drawFlexSection(selXm);
   } else {
-    document.getElementById('fBeamBadge').textContent='—';
+    if (badge) badge.textContent = '—';
     drawFlexSection(null);
   }
-
-  // x-axis labels
-  ctx.fillStyle=TH.rgba('txt',0.20);ctx.font='9px Geist Mono,monospace';ctx.textAlign='center';
-  ctx.fillText('0',bX1,H-4);ctx.fillText('L='+L.toFixed(3)+'m',bX2,H-4);
 }
 
 // ── CROSS-SECTION VIEWER (below cortante, torsion-style) ──────
@@ -1453,7 +1144,7 @@ function fApplyProjectData(data) {
 
 function fShareLink() {
   const err = e => { fShowErr('No se pudo copiar el enlace: ' + e.message); setTimeout(() => fShowErr(''), 4000); };
-  try { shareProject('flexion', fGetProjectData(), 'fShareBtn', err); } catch(e) { err(e); }
+  try { shareProject('flexion', fGetProjectData(), 'hdrShareBtn', err); } catch(e) { err(e); }
 }
 
 // ── EXPORTAR RESULTADOS (CSV) ─────────────────────────────────
@@ -1483,9 +1174,9 @@ function fExportPNG() {
     subtitle: `L = ${fSpanFmt(L)} ${fUnitSpan}  ·  ${fSegs.length} segmento(s)  ·  ${fLoads.length} carga(s)  ·  ${fSupports.length} apoyo(s)`,
     accent: TH.c('blue'),
     headerTint: TH.rgba('blue',0.08),
-    diagramId: 'cvBeam', diagramH: 160,
-    chartIds: ['fcQ','fcV2','fcV','fcTheta','fcM','fcTau','fcSig','fcN','fcRas'], charts: fCharts,
-    metrics: { rowId: 'fMrow', itemSel: '.mc', lblSel: '.mc-lbl', valSel: '.mc-val', spacing: 145 },
+    diagramId: 'fBeam', diagramH: (() => { const sv = document.querySelector('#fBeam svg'); const vb = sv && (sv.getAttribute('viewBox') || '').split(/\s+/).map(Number); return vb && vb[2] ? Math.round(900 * vb[3] / vb[2]) : 160; })(),
+    chartIds: ['fcV2','fcM','fcTheta','fcV','fcQ','fcN','fcTau','fcSig','fcRas'], charts: fCharts,
+    metrics: { rowId: 'fMrow', itemSel: '.rs', lblSel: '.rs-l', valSel: '.rs-v', spacing: 170 },
     filename: 'resultados_fem.png',
   });
 }
@@ -1494,3 +1185,196 @@ window.addEventListener('resize', () => {
   fDrawSegBar();
   drawBeamDiagram();
 });
+
+// ── RESUMEN Y TABLA "MÁXIMOS Y VERIFICACIÓN" ──────────────────
+// Recibe los resultados de fSolve (SI salvo M_data, que viene en unidades de
+// pantalla) y arma: fichas de resumen (reacciones, |M| máx, |v| máx, |σ| máx),
+// la tabla de máximos en valor absoluto con el signo en la nota, y la línea
+// de equilibrio (ΣFy, ΣM respecto de x = 0 y ΣFx si hay axial), calculada
+// aparte de la solución con las cargas tal como se ingresaron.
+function fRenderSummary(r) {
+  const { reactions, axialReactions, xN, nEl, xs_m, M_data, MMaxVal, xMMax, v_nodes, th_nodes,
+          V_left, V_right, sigma_crit_nodes, tau_max_elem, N_elem_arr, L } = r;
+  const FU = fForceLabel(), MU = fMomentLabel(), DU = fDeflLabel(), SU = fStressLabel();
+  const X = x => `x = ${fmtX(fSpanFromSI(x))} ${fUnitSpan}`;
+  const names = fSupportNames();
+  const sorted = [...fSupports].sort((a, b) => (+a.x) - (+b.x));
+  const tiles = [], rows = [];
+  const scaleR = Math.max(1e-30, ...Object.values(reactions).map(Math.abs));
+
+  // reacciones por apoyo
+  sorted.forEach(s => {
+    const n = names.get(s.id), ni = fNodeNear(+s.x), k = fSupportKind(s);
+    const Rv = reactions[2 * ni] || 0, Rm = reactions[2 * ni + 1] || 0, Rx = axialReactions[ni] || 0;
+    if (s.restrictU && Math.abs(Rx) > scaleR * 1e-9) {
+      const v = fmtSI(fForceFromSI(Math.abs(Rx)));
+      tiles.push({ l: `H<sub>${n}</sub>`, v, u: FU, n: Rx > 0 ? '→' : '←' });
+      rows.push([`H<sub>${n}</sub>`, `${v} ${FU} ${Rx > 0 ? '→' : '←'}`, X(+s.x)]);
+    }
+    if (k.rigidV || k.springV) {
+      const v = fmtSI(fForceFromSI(Math.abs(Rv)));
+      const note = (Math.abs(Rv) < scaleR * 1e-9 ? '' : Rv > 0 ? '↑' : 'hacia abajo') + (k.springV ? (Rv ? ' · resorte' : 'resorte') : '');
+      tiles.push({ l: `R<sub>${n}</sub>`, v, u: FU, n: note.trim() });
+      rows.push([`R<sub>${n}</sub>`, `${v} ${FU} ${Math.abs(Rv) < scaleR * 1e-9 ? '' : Rv > 0 ? '↑' : '↓'}`, X(+s.x) + (k.springV ? ' · resorte' : '')]);
+    }
+    if (k.rigidT || k.springT) {
+      const v = fmtSI(fMomentFromSI(Math.abs(Rm))), rot = Math.abs(Rm) < scaleR * 1e-9 ? '' : Rm > 0 ? '↺' : '↻';
+      tiles.push({ l: `M<sub>${n}</sub>`, v, u: MU, n: (rot + ' ' + (k.springT ? 'resorte de giro' : k.base === 'emp' ? 'en el empotramiento' : '')).trim() });
+      rows.push([`M<sub>${n}</sub>`, `${v} ${MU} ${rot}`, X(+s.x) + (k.springT ? ' · resorte de giro' : '')]);
+    }
+  });
+  // las reacciones van en fichas solo si son pocas (si no, quedan en la tabla)
+  const nReac = tiles.length;
+  if (nReac > 4) tiles.length = 0;
+
+  // M: |M| máx con su signo y el extremo del signo contrario
+  const Mabs = Math.abs(MMaxVal), MabsD = fmtSI(fMomentFromSI(Mabs));
+  const sgnTxt = v => v > 0 ? 'positivo' : 'negativo';
+  let iPos = -1, iNeg = -1;
+  M_data.forEach((m, i) => { if (m > 0 && (iPos < 0 || m > M_data[iPos])) iPos = i; if (m < 0 && (iNeg < 0 || m < M_data[iNeg])) iNeg = i; });
+  tiles.push({ l: '|M| máx', v: MabsD, u: MU, n: X(xMMax) + (Mabs > 0 ? ' · ' + sgnTxt(MMaxVal) : ''), hl: true });
+  rows.push(['|M|<sub>máx</sub>', `${MabsD} ${MU}`, X(xMMax) + (Mabs > 0 ? ' · ' + sgnTxt(MMaxVal) : '')]);
+  const iOpp = MMaxVal > 0 ? iNeg : iPos;
+  if (iOpp >= 0 && Math.abs(M_data[iOpp]) > fMomentFromSI(Mabs) * 1e-6) {
+    const m = M_data[iOpp];
+    rows.push([m > 0 ? 'M<sub>máx</sub> positivo' : 'M<sub>mín</sub> negativo', `${m > 0 ? '+' : ''}${fmtSI(m)} ${MU}`, X(+xs_m[iOpp])]);
+  }
+  // V
+  let Vabs = 0, xV = 0;
+  for (let e = 0; e < nEl; e++) {
+    if (Math.abs(V_right[e]) > Vabs) { Vabs = Math.abs(V_right[e]); xV = xN[e]; }
+    if (Math.abs(V_left[e + 1]) > Vabs) { Vabs = Math.abs(V_left[e + 1]); xV = xN[e + 1]; }
+  }
+  rows.push(['|V|<sub>máx</sub>', `${fmtSI(fForceFromSI(Vabs))} ${FU}`, X(xV)]);
+  // v y θ
+  let iv = 0; for (let i = 1; i < v_nodes.length; i++) if (Math.abs(v_nodes[i]) > Math.abs(v_nodes[iv])) iv = i;
+  let it = 0; for (let i = 1; i < th_nodes.length; i++) if (Math.abs(th_nodes[i]) > Math.abs(th_nodes[it])) it = i;
+  const vAt = sorted.find(s => Math.abs(xN[fNodeNear(+s.x)] - xN[iv]) < 1e-12);
+  const vNote = X(xN[iv]) + (Math.abs(v_nodes[iv]) > 0 ? (v_nodes[iv] < 0 ? ' · hacia abajo' : ' · hacia arriba') : '') +
+                (vAt ? ` · en el apoyo ${names.get(vAt.id)}` : '');
+  const vD = fmtSI(fDeflFromSI(Math.abs(v_nodes[iv])));
+  tiles.push({ l: '|v| máx', v: vD, u: DU, n: X(xN[iv]) + (vAt ? ` · en ${names.get(vAt.id)}` : '') });
+  rows.push(['|v|<sub>máx</sub>', `${vD} ${DU}`, vNote]);
+  rows.push(['|θ|<sub>máx</sub>', `${fmtSI(Math.abs(th_nodes[it]) * 1000)} mrad`, X(xN[it])]);
+  // σ y τ
+  let is = 0; for (let i = 1; i < sigma_crit_nodes.length; i++) if (Math.abs(sigma_crit_nodes[i]) > Math.abs(sigma_crit_nodes[is])) is = i;
+  let iu = 0; for (let e = 1; e < tau_max_elem.length; e++) if (Math.abs(tau_max_elem[e]) > Math.abs(tau_max_elem[iu])) iu = e;
+  const sD = fmtSI(fStressFromSI(Math.abs(sigma_crit_nodes[is])));
+  tiles.push({ l: '|σ| máx', v: sD, u: SU, n: X(xN[is]) + ' · fibra crítica' });
+  rows.push(['|σ|<sub>máx</sub>', `${sD} ${SU}`, X(xN[is]) + ' · fibra crítica, ' + (sigma_crit_nodes[is] >= 0 ? 'tracción' : 'compresión')]);
+  rows.push(['|τ|<sub>máx</sub>', `${fmtSI(fStressFromSI(Math.abs(tau_max_elem[iu])))} ${SU}`, X((xN[iu] + xN[iu + 1]) / 2) + ' · eje neutro (VQ/Ib)']);
+  const NMax = N_elem_arr ? Math.max(0, ...Array.from(N_elem_arr).map(Math.abs)) : 0;
+  if (NMax > 0) {
+    let iN = 0; for (let e = 1; e < N_elem_arr.length; e++) if (Math.abs(N_elem_arr[e]) > Math.abs(N_elem_arr[iN])) iN = e;
+    rows.push(['|N|<sub>máx</sub>', `${fmtSI(fForceFromSI(NMax))} ${FU}`, X((xN[iN] + xN[iN + 1]) / 2) + ' · ' + (N_elem_arr[iN] > 0 ? 'tracción' : 'compresión')]);
+  }
+
+  // ── equilibrio (cargas tal como se ingresaron + reacciones) ──
+  let Fy = 0, Mo = 0, Fx = 0, Fscale = 0, Mscale = 0;
+  const addF = (F, x) => { Fy += F; Mo += F * x; Fscale += Math.abs(F); Mscale += Math.abs(F * x); };
+  const addQ = (fn, a, b) => {                       // ∫q dx y ∫q·x dx por punto medio (400 tramos)
+    const n = 400, h = (b - a) / n;
+    for (let i = 0; i < n; i++) { const x = a + (i + 0.5) * h, q = fn(x); if (isFinite(q)) addF(q * h, x); }
+  };
+  fLoads.forEach(l => {
+    if (l.tipo === 'pun') addF(+l.val || 0, +l.x || 0);
+    else if (l.tipo === 'mom') { Mo += (+l.val || 0); Mscale += Math.abs(+l.val || 0); }
+    else if (l.tipo === 'dis') { const a = +l.xa || 0, b = +l.xb || 0, q = +l.val || 0; addF(q * (b - a), (a + b) / 2); }
+    else if (l.tipo === 'tri') {
+      const a = +l.xa || 0, b = +l.xb || 0, qa = +l.va || 0, qb = +l.vb || 0, d = b - a;
+      if (d > 0) { const F = (qa + qb) / 2 * d; const xc = (qa + qb) ? a + d * (qa + 2 * qb) / (3 * (qa + qb)) : a; addF(F, xc); if (!(qa + qb)) addQ(x => qa + (qb - qa) * (x - a) / d, a, b); }
+    }
+    else if (l.tipo === 'pol') addQ(x => fForceToSI(evalExpr(l.expr, x, L)), +l.xa || 0, l.xb != null ? +l.xb : L);
+    else if (l.tipo === 'axial') { Fx += (+l.val || 0); }
+  });
+  for (let ni = 0; ni <= nEl; ni++) {
+    const Rv = reactions[2 * ni], Rm = reactions[2 * ni + 1];
+    if (Rv) addF(Rv, xN[ni]);
+    if (Rm) { Mo += Rm; Mscale += Math.abs(Rm); }
+  }
+  let FxS = Math.abs(Fx);
+  Object.entries(axialReactions).forEach(([ni, R]) => { Fx += R; FxS += Math.abs(R); });
+  // tolerancia 10⁻⁴ de la escala: con mallas finas (le chico, EI/le³ enorme) el
+  // redondeo de la solución deja residuos de ~10⁻⁶ relativos, que no son error del modelo
+  const eqItem = (lbl, res, sc, conv, u) => {
+    const good = Math.abs(res) <= 1e-4 * Math.max(sc, 1e-12);
+    const dec = Math.min(8, Math.max(0, 3 - Math.floor(Math.log10(Math.max(Math.abs(conv(sc)), 1e-12)))));
+    const tip = `residuo ${fmtSI(conv(res))} ${u} · ${(Math.abs(res) / Math.max(sc, 1e-30) * 100).toExponential(1)} % de la escala`;
+    return `<span class="${good ? 'eq-ok' : 'eq-bad'}" title="${tip}">${lbl} = ${fmtSI(good ? 0 : conv(res), 4, good ? dec : null)} ${u} ${good ? '✓' : '⚠'}</span>`;
+  };
+  const eq = [];
+  if (Fscale > 0) eq.push(eqItem('ΣF<sub>y</sub>', Fy, Fscale, fForceFromSI, FU));
+  eq.push(eqItem('ΣM<sub>(x = 0)</sub>', Mo, Mscale + Fscale * L, fMomentFromSI, MU));
+  if (FxS > 0) eq.push(eqItem('ΣF<sub>x</sub>', Fx, FxS, fForceFromSI, FU));
+  if (!fLoads.length || Fscale + Mscale === 0) eq.push('<span>sin cargas mecánicas: reacciones solo por temperatura o desplazamientos impuestos</span>');
+  const relErr = Fscale > 0 ? Math.abs(Fy) / Fscale : 0;
+  if (relErr > 0.05) fShowErr(`Advertencia: error de equilibrio = ${(relErr * 100).toFixed(1)} %. Verificá los apoyos y el modelo (los resultados se muestran igual, pero pueden indicar un modelo incorrecto).`);
+
+  document.getElementById('fMrow').innerHTML = tiles.map(t =>
+    `<div class="rs${t.hl ? ' hl' : ''}"><span class="rs-l">${t.l}</span><span class="rs-v"><b>${t.v}</b> <span class="rs-u">${t.u}</span></span><span class="rs-n">${t.n || '&nbsp;'}</span></div>`).join('');
+  document.getElementById('fTMaxV').innerHTML =
+    `<table class="maxv"><tbody>${rows.map(([a, b, c]) => `<tr><th scope="row">${a}</th><td class="num">${b}</td><td>${c}</td></tr>`).join('')}</tbody></table>
+     <div class="eqline">${eq.join('')}</div>`;
+  // barra inferior del celular
+  const mb = document.getElementById('fMobMax');
+  if (mb) mb.innerHTML = `<span class="rs-l">|M| máx</span> <b>${MabsD}</b> <span class="rs-u">${MU}</span>`;
+}
+
+// ── DIAGRAMAS A MOSTRAR ───────────────────────────────────────
+// V, M, θ y v prendidos; q, τ y σ apagados. N(x) solo aparece cuando hay carga
+// axial o algún apoyo con u = 0, y entonces está prendido. La elección se
+// guarda en el navegador (no en el proyecto).
+const F_SHOW_DEF = { V: true, M: true, th: true, v: true, q: false, N: true, tau: false, sig: false };
+const F_SHOW_LBL = { V: 'V', M: 'M', th: 'θ', v: 'v', q: 'q', N: 'N', tau: 'τ(x)', sig: 'σ(x)' };
+let fNAvail = false;
+const fShow = (() => {
+  let o = {};
+  try { o = JSON.parse(localStorage.getItem('mm1_fshow') || '{}') || {}; } catch (e) { o = {}; }
+  const r = {}; for (const k in F_SHOW_DEF) r[k] = typeof o[k] === 'boolean' ? o[k] : F_SHOW_DEF[k];
+  return r;
+})();
+function fToggleShow(k, on) {
+  fShow[k] = !!on;
+  try { localStorage.setItem('mm1_fshow', JSON.stringify(fShow)); } catch (e) {}
+  fApplyShow();
+}
+function fApplyShow() {
+  document.querySelectorAll('#fCharts .cc[data-k]').forEach(el => {
+    const k = el.dataset.k;
+    if (k === 'ras') return;                         // la rasante sigue su propia lógica
+    if (k === 'N') el.style.display = fNAvail ? '' : 'none';
+    el.classList.toggle('off', !fShow[k]);
+  });
+  if (fLastSolveData) requestAnimationFrame(() => drawBeamDiagram());   // el esquema sigue la x del primer diagrama visible
+  const bar = document.getElementById('fShow');
+  if (!bar) return;
+  bar.innerHTML = '<span class="mostrar-l">Mostrar</span>' + Object.keys(F_SHOW_DEF)
+    .filter(k => k !== 'N' || fNAvail)
+    .map(k => `<label><input type="checkbox"${fShow[k] ? ' checked' : ''} onchange="fToggleShow('${k}',this.checked)"><span class="sym">${F_SHOW_LBL[k]}</span></label>`).join('');
+}
+
+// ── CELULAR: pestañas Datos / Resultados y barra inferior ─────
+// En pantallas ≤ 860 px el módulo muestra una sola de las dos columnas. Al
+// calcular se pasa a Resultados; desde Datos, la barra inferior muestra |M| máx
+// y vuelve a los resultados.
+function fIsMobile() { return window.matchMedia('(max-width: 860px)').matches; }
+function fMobTab(t) {
+  const m = document.getElementById('moduleFlexion');
+  if (!m) return;
+  const res = t === 'res';
+  m.classList.toggle('mob-res', res);
+  const d = document.getElementById('fMobTabD'), r = document.getElementById('fMobTabR');
+  if (d) { d.setAttribute('aria-selected', String(!res)); d.tabIndex = res ? -1 : 0; }
+  if (r) { r.setAttribute('aria-selected', String(res)); r.tabIndex = res ? 0 : -1; }
+  fUpdateMobBar();
+  if (fIsMobile()) {
+    const top = m.getBoundingClientRect().top + window.scrollY - 4;
+    if (window.scrollY > top) window.scrollTo(0, top);
+    if (res && fLastSolveData) requestAnimationFrame(() => drawBeamDiagram());
+  }
+}
+function fUpdateMobBar() {
+  const bar = document.getElementById('fMobBar'), m = document.getElementById('moduleFlexion');
+  if (!bar || !m) return;
+  bar.hidden = !(fLastSolveData && !m.classList.contains('mob-res'));
+}

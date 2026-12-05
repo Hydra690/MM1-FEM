@@ -2411,7 +2411,7 @@ function aApplyProjectData(data) {
 
 function aShareLink() {
   const err = e => { aShowErr('No se pudo copiar el enlace: ' + e.message); setTimeout(() => aShowErr(''), 4000); };
-  try { shareProject('axial', aGetProjectData(), 'aShareBtn', err); } catch(e) { err(e); }
+  try { shareProject('axial', aGetProjectData(), 'hdrShareBtn', err); } catch(e) { err(e); }
 }
 
 function aSaveProject() {

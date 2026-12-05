@@ -59,6 +59,8 @@ function fSolveUI() {
   requestAnimationFrame(() => {
     try {
       fSolve();
+      if (fLastSolveData && fIsMobile()) fMobTab('res');   // en el celular, al calcular se pasa a Resultados
+      fUpdateMobBar();
     } catch(err) {
       fShowErr('Error interno: ' + (err.message || err));
     } finally {
@@ -712,15 +714,6 @@ function fSolve() {
   // Metric cards
   const MMaxDisp = fMomentFromSI(MMax);
   const VMaxDisp = fForceFromSI(VMax);
-  document.getElementById('fMrow').innerHTML = [
-    {l:'<span class="sym">v</span> máx',   v:fDeflFmt(vMax),            u:fDeflLabel(),    h:false},
-    {l:'<span class="sym">θ</span> máx',   v:(thMax*1000).toFixed(4),   u:'mrad',          h:false},
-    {l:'M máx',   v:MMaxDisp.toFixed(3),        u:fMomentLabel(),  h:false},
-    {l:'V máx',   v:VMaxDisp.toFixed(3),        u:fForceLabel(),   h:false},
-    {l:'<span class="sym">σ<sub>f</sub></span> máx', v:disp_sigMax.toFixed(3),     u:fStressLabel(),  h:true },
-    {l:'<span class="sym">τ<sub>v</sub></span> máx', v:disp_tauMax.toFixed(3),     u:fStressLabel(),  h:true },
-  ].map(m=>`<div class="met${m.h?' hi':''}"><p class="ml">${m.l}</p><p class="mv${m.h?' hi':''}">${m.v}<span class="mu"> ${m.u}</span></p></div>`).join('');
-
   // All diagrams use nodal coordinates xs_n for smooth continuous curves
   const xs_n = xN.map(x => x.toFixed(6));
   const xs_e = Array.from({length:nEl},   (_,i)=>xmE(i).toFixed(6));
@@ -747,8 +740,7 @@ function fSolve() {
     const fUlNel = document.getElementById('fUlN');
     if (fUlNel) fUlNel.textContent = fForceLabel();
     // Show/hide DFN card based on whether there are axial loads or restrictU supports
-    const fNCard = document.getElementById('fNCard');
-    if (fNCard) fNCard.style.display = (hasAxialLoads || hasRestrictU) ? '' : 'none';
+    fNAvail = hasAxialLoads || NMax > 1e-6;   // la tarjeta N(x) la muestra fApplyShow (con u = 0 y sin carga axial, N = 0: no aporta)
   }
 
   // Update unit labels in DOM
@@ -758,82 +750,10 @@ function fSolve() {
   document.getElementById('fUlTauV').textContent = fStressLabel();
   document.getElementById('fUlSig').textContent  = fStressLabel();
 
-  // Reactions panel
-  let rHTML = '';
-  // Axial reactions (Rx) first
-  Object.entries(axialReactions).forEach(([ni, R_SI]) => {
-    const xPos = xN[parseInt(ni)].toFixed(4);
-    rHTML += `<div class="ir"><span class="ik" style="color:var(--purple)">R_x(x=${xPos})</span><span class="iv">${fForceFromSI(R_SI).toFixed(3)} ${fForceLabel()}</span></div>`;
-  });
-  fixedDofs.forEach(dof => {
-    const node = Math.floor(dof/2);
-    const isRot = dof%2===1;
-    const xPos = xN[node].toFixed(4);
-    const R_SI = reactions[dof] || 0;
-    if (!isRot) {
-      rHTML += `<div class="ir"><span class="ik">R_y(x=${xPos})</span><span class="iv">${fForceFromSI(R_SI).toFixed(3)} ${fForceLabel()}</span></div>`;
-    } else {
-      rHTML += `<div class="ir"><span class="ik">M_r(x=${xPos})</span><span class="iv">${fMomentFromSI(R_SI).toFixed(3)} ${fMomentLabel()}</span></div>`;
-    }
-  });
-  // Spring reactions
-  rawSprings.forEach(({ dof }) => {
-    const node = Math.floor(dof/2);
-    const isRot = dof%2===1;
-    const xPos = xN[node].toFixed(4);
-    const R_SI = reactions[dof] || 0;
-    if (!isRot) {
-      rHTML += `<div class="ir"><span class="ik" style="color:var(--orange)">R_y⌇(x=${xPos})</span><span class="iv">${fForceFromSI(R_SI).toFixed(3)} ${fForceLabel()}</span></div>`;
-    } else {
-      rHTML += `<div class="ir"><span class="ik" style="color:var(--orange)">M_r⌇(x=${xPos})</span><span class="iv">${fMomentFromSI(R_SI).toFixed(3)} ${fMomentLabel()}</span></div>`;
-    }
-  });
-  document.getElementById('fTReact').innerHTML = rHTML || '<div class="ir"><span class="ik">Sin reacciones</span></div>';
-
-  // Equilibrium check (loads already in SI)
-  const totalQ = Array.from(fLoads).reduce((s,l) => {
-    if(l.tipo==='pun') return s + (+l.val||0);
-    if(l.tipo==='dis') return s + (+l.val||0)*(l.xb-l.xa);
-    if(l.tipo==='tri') return s + ((+l.va||0)+(+l.vb||0))/2*(l.xb-l.xa);
-    if(l.tipo==='pol') {
-      // Integrate q(x) numerically over [xa, xb] with 20-point midpoint rule
-      const nI=20, xa_p=+l.xa||0, xb_p=+l.xb||L, dx=(xb_p-xa_p)/nI;
-      let sum=0;
-      for(let k=0;k<nI;k++){
-        const xk=xa_p+(k+0.5)*dx;
-        const v=evalExpr(l.expr,xk,L);
-        if(!isNaN(v)) sum+=fForceToSI(v)*dx;
-      }
-      return s + sum;
-    }
-    return s;
-  }, 0);
-  const totalR_SI = [
-    ...fixedDofs.filter(d=>d%2===0),
-    ...rawSprings.filter(sp=>sp.dof%2===0).map(sp=>sp.dof)
-  ].reduce((s,d)=>s+(reactions[d]||0),0);
-  const hasTransverseLoad = Math.abs(totalQ) > 1e-10;
-  if (!hasTransverseLoad) {
-    // Solo momentos o gradiente térmico: ΣFy no aplica (no hay fuerzas transversales)
-    document.getElementById('fTEq').innerHTML = `
-      <div class="ir"><span class="ik">Carga transversal</span><span class="iv">0 ${fForceLabel()}</span></div>
-      <div class="ir"><span class="ik">Equilibrio ΣFy</span><span class="iv ok">N/A — carga es momento/térmica</span></div>`;
-  } else {
-    const eqErr = Math.abs(totalQ+totalR_SI)/(Math.abs(totalQ)+Math.abs(totalR_SI)+1e-10);
-    document.getElementById('fTEq').innerHTML = `
-      <div class="ir"><span class="ik">Carga total</span><span class="iv">${fForceFromSI(totalQ).toFixed(3)} ${fForceLabel()}</span></div>
-      <div class="ir"><span class="ik">Reac. total</span><span class="iv">${fForceFromSI(totalR_SI).toFixed(3)} ${fForceLabel()}</span></div>
-      <div class="ir"><span class="ik">Error</span><span class="iv ${eqErr<0.01?'ok':'warn'}">${(eqErr*100).toFixed(3)}%</span></div>`;
-    if (eqErr > 0.05) fShowErr(`Advertencia: error de equilibrio = ${(eqErr*100).toFixed(1)}%. Verifica los apoyos y el modelo (esto no impide ver los resultados, pero puede indicar un modelo incorrecto).`);
-  }
-
-  const vMaxIdx  = Array.from(v_nodes).reduce((mi,v,i,a)=>Math.abs(v)>Math.abs(a[mi])?i:mi,0);
-  document.getElementById('fTMax').innerHTML = `
-    <div class="ir"><span class="ik">x(v máx)</span><span class="iv">${xN[vMaxIdx].toFixed(4)} m</span></div>
-    <div class="ir"><span class="ik">v máx</span><span class="iv" style="color:var(--blue)">${fDeflFmt(vMax)} ${fDeflLabel()}</span></div>
-    <div class="ir"><span class="ik">x(M máx)</span><span class="iv">${xMMax.toFixed(4)} m</span></div>
-    <div class="ir"><span class="ik">M máx</span><span class="iv" style="color:var(--acc)">${MMaxDisp.toFixed(3)} ${fMomentLabel()}</span></div>
-    <div class="ir"><span class="ik">σ_f máx</span><span class="iv" style="color:var(--orange)">${disp_sigMax.toFixed(3)} ${fStressLabel()}</span></div>`;
+  // Resumen, tabla de máximos y verificación de equilibrio (flexion-view.js)
+  fRenderSummary({ reactions, axialReactions, xN, nEl, L, xs_m, M_data, MMaxVal, xMMax, v_nodes, th_nodes,
+                   V_left, V_right, sigma_crit_nodes, tau_max_elem, N_elem_arr });
+  fApplyShow();
 
   _fSecCache = null;   // release solve cache so interactive features recompute freely
 

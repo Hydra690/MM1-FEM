@@ -26,6 +26,19 @@
   </div>
 
   <div class="header-right">
+  <div class="hdr-actions" role="group" aria-label="Proyecto">
+    <button class="hbtn" type="button" onclick="hdrAction('open')" title="Abrir un proyecto guardado (.json)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="lbl">Abrir</span></button>
+    <button class="hbtn" type="button" onclick="hdrAction('save')" title="Guardar el proyecto como archivo .json"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span class="lbl">Guardar</span></button>
+    <button class="hbtn" type="button" id="hdrShareBtn" onclick="hdrAction('share')" title="Copiar un enlace con todos los datos del proyecto"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span class="lbl">Compartir enlace</span></button>
+    <div class="hdr-exp">
+      <button class="hbtn hbtn-a" type="button" id="hdrExpBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="hdrExpMenu" onclick="hdrToggleExport()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9"/><path d="m7 14 5-5 5 5"/><path d="M5 4h14"/></svg><span class="lbl">Exportar</span></button>
+      <div class="hdr-menu" id="hdrExpMenu" role="menu" hidden>
+        <button type="button" role="menuitem" onclick="hdrAction('png')">Imagen PNG de los resultados</button>
+        <button type="button" role="menuitem" onclick="hdrAction('csv')">Datos CSV</button>
+        <button type="button" role="menuitem" onclick="hdrAction('print')">Imprimir / guardar PDF</button>
+      </div>
+    </div>
+  </div>
     <button class="btn-theme" id="themeBtn" type="button" onclick="TH.toggle()" aria-pressed="false" title="Pasar a modo día" aria-label="Pasar a modo día">
       <svg class="ico-noche" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
       <svg class="ico-dia" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
@@ -130,9 +143,6 @@
     <div class="toolbar-row">
       <button id="tUndoBtn" class="btn btn-g btn-ur" onclick="tUndo()" disabled title="Deshacer (Ctrl+Z)">&#x21A9; Deshacer</button>
       <button id="tRedoBtn" class="btn btn-g btn-ur" onclick="tRedo()" disabled title="Rehacer (Ctrl+Y)">&#x21AA; Rehacer</button>
-      <button class="btn btn-g btn-icon" onclick="tSaveProject()" title="Guardar proyecto como JSON">&#x1F4BE;</button>
-      <button class="btn btn-g btn-icon" onclick="document.getElementById('tLoadInput').click()" title="Cargar proyecto desde JSON">&#x1F4C2;</button>
-      <button id="tShareBtn" class="btn btn-g btn-icon-sm" onclick="tShareLink()" title="Copiar enlace compartible">🔗</button>
       <input id="tLoadInput" type="file" accept=".json" style="display:none" onchange="tLoadProject(this.files[0]);this.value=''">
     </div>
     <div id="errBox" class="err"></div>
@@ -147,11 +157,6 @@
         <h2 style="color:var(--acc)">Torsión FEM</h2>
         <p>Análisis torsional de barras circulares por elementos finitos 1D. Ángulo de giro, torque y esfuerzo cortante.<br>
         <span style="color:var(--txt3);font-size:12px">Desarrollado por <strong style="color:var(--txt2)">Celso Gómez</strong> — FIUNA, Paraguay</span></p>
-      </div>
-      <div class="export-col">
-        <button class="btn btn-g btn-export" onclick="tExportPNG()" title="Exportar resultados como imagen PNG">&#x1F5BC; Exportar PNG</button>
-        <button class="btn btn-g btn-export" onclick="tExportCSV()" title="Exportar resultados numéricos como CSV">&#x1F4C4; Exportar CSV</button>
-        <button class="btn btn-g btn-export" onclick="window.print()" title="Imprimir o guardar como PDF">&#x1F5A8; Imprimir / PDF</button>
       </div>
     </div>
   </div>
@@ -288,89 +293,76 @@
 
 <!-- ═══════════ FLEXION MODULE ════════════════════════════════ -->
 <div id="moduleFlexion" class="main" style="display:none">
+<div class="mob-tabs" role="tablist" aria-label="Flexión: datos o resultados">
+  <button type="button" role="tab" id="fMobTabD" aria-selected="true" aria-controls="fAside" onclick="fMobTab('datos')">Datos</button>
+  <button type="button" role="tab" id="fMobTabR" aria-selected="false" aria-controls="fResPanel" tabindex="-1" onclick="fMobTab('res')">Resultados</button>
+</div>
+<div class="mob-bar" id="fMobBar" hidden>
+  <span id="fMobMax"></span>
+  <button type="button" class="hbtn hbtn-a" onclick="fMobTab('res')">Ver resultados &#x2192;</button>
+</div>
 
-<!-- FLEXION ASIDE -->
-<aside>
-  <div id="fUnitPanel"></div>
-
-  <div class="tabs">
-    <button class="tab on" id="fTabGeo" onclick="fSwitchTab('geo',this)">Geometría</button>
-    <button class="tab" id="fTabLoads" onclick="fSwitchTab('loads',this)">Cargas</button>
-  </div>
-
+<!-- FLEXION ASIDE — una sola columna: estado, viga, segmentos, apoyos, cargas -->
+<aside class="f-aside" id="fAside">
   <div class="aside-body">
-    <div id="ft-geo">
-      <div class="sec">
-        <p class="sec-t">Parámetros globales</p>
-        <div class="r2">
-          <div class="f">
-            <div class="tip-wrap">
-              <label>Longitud L (m)</label>
-              <span class="tip-icon" tabindex="0">?</span>
-              <div class="tip-bubble"><strong>Longitud total de la viga.</strong> Se calcula automáticamente como la suma de los segmentos. x = 0 extremo A, x = L extremo B.</div>
-            </div>
-            <input type="text" id="fL" value="1.00" readonly
-              style="background:var(--bg3);color:var(--txt3);cursor:default;border-color:var(--brd)">
-          </div>
-          <div class="f">
-            <div class="tip-wrap">
-              <label>Elem./seg.</label>
-              <span class="tip-icon" tabindex="0">?</span>
-              <div class="tip-bubble">Elementos finitos por segmento. Recomendado ≥ 20.</div>
-            </div>
-            <input type="number" id="fN" value="100" step="1" min="2" max="300">
-          </div>
-        </div>
+    <div id="fEstado" class="estado" role="status"></div>
+    <div id="fUnitPanel"></div>
 
-        <!-- Apoyos (condiciones de borde por posición) -->
-        <div class="r1">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid var(--brd)">
-            <p style="font-family:var(--mono);font-size:10px;color:var(--txt3);margin:0">Apoyos</p>
-            <button class="btn btn-g" style="font-size:9px;padding:3px 10px;height:auto" onclick="fAddSupport(0)">+ Apoyo</button>
+    <section class="sec">
+      <div class="sec-h"><h3 class="sec-t">Viga</h3></div>
+      <div class="r2">
+        <div class="f">
+          <div class="tip-wrap">
+            <label for="fL">Longitud L (m)</label>
+            <span class="tip-icon" tabindex="0">?</span>
+            <div class="tip-bubble"><strong>Longitud total de la viga.</strong> Se calcula automáticamente como la suma de los segmentos. x = 0 en el extremo izquierdo.</div>
           </div>
-          <div id="fSupList"></div>
+          <input type="text" id="fL" value="1.00" readonly class="ro">
+        </div>
+        <div class="f">
+          <div class="tip-wrap">
+            <label for="fN">Elementos / seg.</label>
+            <span class="tip-icon" tabindex="0">?</span>
+            <div class="tip-bubble">Elementos finitos por segmento. Recomendado ≥ 20.</div>
+          </div>
+          <input type="number" id="fN" value="100" step="1" min="2" max="300">
         </div>
       </div>
+    </section>
 
-      <!-- Segments (sección transversal) -->
-      <div class="sec">
-        <p class="sec-t">Segmentos — sección transversal</p>
-        <canvas class="seg-bar" id="fCvSeg"></canvas>
-        <div id="fCSeg"></div>
-        <button class="btn btn-g btn-add-sm" onclick="fAddSeg()">+ segmento</button>
-        <p class="subhint">Sección rectangular o circular. El módulo E define la rigidez EI.</p>
-      </div>
-    </div>
+    <section class="sec">
+      <div class="sec-h"><h3 class="sec-t">Segmentos y sección</h3><button class="sec-add" type="button" onclick="fAddSeg()">+ Segmento</button></div>
+      <canvas class="seg-bar" id="fCvSeg"></canvas>
+      <div id="fCSeg"></div>
+      <p class="subhint">Sección rectangular, circular, I, T o compuesta. E e I definen la rigidez EI.</p>
+    </section>
 
-    <div id="ft-loads" style="display:none">
-      <div class="sec">
-        <p class="sec-t">Agregar carga</p>
-        <div class="brow">
-          <button class="btn btn-g" onclick="fAddLoad('pun')">&#x2022; Puntual</button>
-          <button class="btn btn-g" onclick="fAddLoad('mom')">↻ Momento</button>
-          <button class="btn btn-g" onclick="fAddLoad('dis')">&#x2014; Distribuida</button>
-          <button class="btn btn-g" onclick="fAddLoad('tri')">&#x25BD; Triangular</button>
-          <button class="btn btn-g" onclick="fAddLoad('pol')">&#x7e; Polinomio</button>
-          <button class="btn btn-g" onclick="fAddLoad('temp')">&#x0394;T Térmico</button>
-          <button class="btn btn-g" onclick="fAddLoad('axial')" title="Fuerza horizontal puntual para flexión compuesta">&#x2194; Axial N</button>
-        </div>
+    <section class="sec">
+      <div class="sec-h"><h3 class="sec-t">Apoyos</h3><button class="sec-add" type="button" onclick="fAddSupport(0)">+ Apoyo</button></div>
+      <div id="fSupList"></div>
+    </section>
+
+    <section class="sec">
+      <div class="sec-h"><h3 class="sec-t">Cargas</h3></div>
+      <div id="fCLoad"></div>
+      <p id="fHLoad" class="hint">Sin cargas. Agregá al menos una.</p>
+      <div class="add-chips" role="group" aria-label="Agregar carga">
+        <span class="add-chips-l">Agregar:</span>
+        <button type="button" class="chip-add" onclick="fAddLoad('pun')">Puntual</button>
+        <button type="button" class="chip-add" onclick="fAddLoad('mom')">Momento</button>
+        <button type="button" class="chip-add" onclick="fAddLoad('dis')">Distribuida</button>
+        <button type="button" class="chip-add" onclick="fAddLoad('tri')">Triangular</button>
+        <button type="button" class="chip-add" onclick="fAddLoad('pol')">Polinomio</button>
+        <button type="button" class="chip-add" onclick="fAddLoad('temp')">Térmica ΔT</button>
+        <button type="button" class="chip-add" onclick="fAddLoad('axial')" title="Fuerza horizontal puntual para flexión compuesta">Axial N</button>
       </div>
-      <div class="sec">
-        <p class="sec-t">Cargas definidas</p>
-        <div id="fCLoad"></div>
-        <p id="fHLoad" class="hint">Sin cargas. Agrega al menos una.</p>
-      </div>
-    </div>
+    </section>
   </div><!-- /aside-body -->
 
   <div class="aside-foot">
-    <!-- Undo / Redo / Save / Load toolbar -->
     <div class="toolbar-row">
       <button id="fUndoBtn" class="btn btn-g btn-ur" onclick="fUndo()" disabled title="Deshacer (Ctrl+Z)">&#x21A9; Deshacer</button>
       <button id="fRedoBtn" class="btn btn-g btn-ur" onclick="fRedo()" disabled title="Rehacer (Ctrl+Y)">&#x21AA; Rehacer</button>
-      <button class="btn btn-g btn-icon" onclick="fSaveProject()" title="Guardar proyecto como JSON">&#x1F4BE;</button>
-      <button class="btn btn-g btn-icon" onclick="document.getElementById('fLoadInput').click()" title="Cargar proyecto desde JSON">&#x1F4C2;</button>
-      <button id="fShareBtn" class="btn btn-g btn-icon-sm" onclick="fShareLink()" title="Copiar enlace compartible">🔗</button>
       <input id="fLoadInput" type="file" accept=".json" style="display:none" onchange="fLoadProject(this.files[0]);this.value=''">
     </div>
     <div id="fOverlapWarn" style="display:none;margin-bottom:6px;padding:7px 10px;background:rgba(var(--red-rgb),0.10);border:1px solid rgba(var(--red-rgb),0.40);border-radius:6px;font-size:10px;color:var(--red);line-height:1.45"></div>
@@ -388,11 +380,6 @@
         <h2 style="color:var(--blue)">Flexión Simple FEM</h2>
         <p>Análisis de vigas por elementos finitos 1D (Euler-Bernoulli). Deflexión, giro, cortante y momento flector.<br>
         <span style="color:var(--txt3);font-size:12px">Desarrollado por <strong style="color:var(--txt2)">Celso Gómez</strong> — FIUNA, Paraguay</span></p>
-      </div>
-      <div class="export-col">
-        <button class="btn btn-g btn-export" onclick="fExportPNG()" title="Exportar resultados como imagen PNG">&#x1F5BC; Exportar PNG</button>
-        <button class="btn btn-g btn-export" onclick="fExportCSV()" title="Exportar resultados numéricos como CSV">&#x1F4C4; Exportar CSV</button>
-        <button class="btn btn-g btn-export" onclick="window.print()" title="Imprimir o guardar como PDF">&#x1F5A8; Imprimir / PDF</button>
       </div>
     </div>
   </div>
@@ -413,8 +400,11 @@
 
   <div id="flexResContent" style="display:none">
 
-    <!-- Metric cards full width -->
-    <div class="mrow" id="fMrow"></div>
+    <!-- Resumen: reacciones, |M| máx, |v| máx, |σ| máx -->
+    <div class="resumen" id="fMrow"></div>
+
+    <!-- Diagramas a mostrar (se recuerda la elección) -->
+    <div class="mostrar" id="fShow" role="group" aria-label="Diagramas a mostrar"></div>
 
     <!-- Beam visualizer -->
     <div class="beam-card">
@@ -422,45 +412,45 @@
         <p class="beam-title"><span class="dot" style="background:var(--blue)"></span>Diagrama de viga</p>
         <span id="fBeamBadge" style="font-family:var(--mono);font-size:11px;color:var(--txt2);background:var(--bg3);border:1px solid var(--brd2);border-radius:6px;padding:3px 9px">—</span>
       </div>
-      <canvas id="cvBeam"></canvas>
+      <div id="fBeam" class="f-scheme"></div>
       <p style="font-family:var(--mono);font-size:9px;color:var(--txt3);margin-top:6px;opacity:.6;text-align:center">Haz click en cualquier gráfico para ver la sección transversal en ese x</p>
     </div>
 
     <!-- Longitudinal diagrams -->
-    <div class="flex-charts">
-      <div class="cc wide">
-        <p class="ct"><span class="dot" style="background:var(--teal)"></span>Carga distribuida <span class="sym">q(x)</span> — <span class="sym" id="fUlQ">N/m</span></p>
-        <div class="cw" style="height:80px"><div id="fcQ" class="dg-host"></div></div>
-      </div>
-      <div class="cc">
-        <p class="ct"><span class="dot" style="background:var(--purple)"></span>Deflexión <span class="sym">v(x)</span> — <span class="sym">mm</span></p>
-        <div class="cw" style="height:180px"><div id="fcV" class="dg-host"></div></div>
-      </div>
-      <div class="cc">
-        <p class="ct"><span class="dot" style="background:var(--green)"></span>Giro <span class="sym">θ(x)</span> — <span class="sym">mrad</span></p>
-        <div class="cw" style="height:180px"><div id="fcTheta" class="dg-host"></div></div>
-      </div>
-      <div class="cc">
-        <p class="ct"><span class="dot" style="background:var(--blue)"></span>Momento flector <span class="sym">M(x)</span> — <span class="sym" id="fUlM">N·m</span> <span style="opacity:.5;font-size:9px">(+flexi&#xF3;n ↓)</span></p>
-        <div class="cw" style="height:180px"><div id="fcM" class="dg-host"></div></div>
-      </div>
-      <div class="cc" id="fNCard" style="display:none">
-        <p class="ct"><span class="dot" style="background:var(--blue)"></span>Fuerza normal <span class="sym">N(x)</span> — <span class="sym" id="fUlN">kN</span></p>
-        <div class="cw" style="height:180px"><div id="fcN" class="dg-host"></div></div>
-      </div>
-      <div class="cc">
+    <div class="flex-charts" id="fCharts">
+      <div class="cc" data-k="V">
         <p class="ct"><span class="dot" style="background:var(--red)"></span>Cortante <span class="sym">V(x)</span> — <span class="sym" id="fUlV">N</span></p>
         <div class="cw" style="height:180px"><div id="fcV2" class="dg-host"></div></div>
       </div>
-      <div class="cc">
+      <div class="cc" data-k="M">
+        <p class="ct"><span class="dot" style="background:var(--blue)"></span>Momento flector <span class="sym">M(x)</span> — <span class="sym" id="fUlM">N·m</span> <span style="opacity:.5;font-size:9px">(+flexi&#xF3;n ↓)</span></p>
+        <div class="cw" style="height:180px"><div id="fcM" class="dg-host"></div></div>
+      </div>
+      <div class="cc" data-k="th">
+        <p class="ct"><span class="dot" style="background:var(--green)"></span>Giro <span class="sym">θ(x)</span> — <span class="sym">mrad</span></p>
+        <div class="cw" style="height:180px"><div id="fcTheta" class="dg-host"></div></div>
+      </div>
+      <div class="cc" data-k="v">
+        <p class="ct"><span class="dot" style="background:var(--purple)"></span>Deflexión <span class="sym">v(x)</span> — <span class="sym">mm</span></p>
+        <div class="cw" style="height:180px"><div id="fcV" class="dg-host"></div></div>
+      </div>
+      <div class="cc" data-k="q">
+        <p class="ct"><span class="dot" style="background:var(--teal)"></span>Carga distribuida <span class="sym">q(x)</span> — <span class="sym" id="fUlQ">N/m</span></p>
+        <div class="cw" style="height:80px"><div id="fcQ" class="dg-host"></div></div>
+      </div>
+      <div class="cc" data-k="N" id="fNCard" style="display:none">
+        <p class="ct"><span class="dot" style="background:var(--blue)"></span>Fuerza normal <span class="sym">N(x)</span> — <span class="sym" id="fUlN">kN</span></p>
+        <div class="cw" style="height:180px"><div id="fcN" class="dg-host"></div></div>
+      </div>
+      <div class="cc" data-k="tau">
         <p class="ct"><span class="dot" style="background:var(--red)"></span>Esfuerzo Cortante <span class="sym">τ(x)</span> — <span class="sym" id="fUlTauV">MPa</span></p>
         <div class="cw" style="height:180px"><div id="fcTau" class="dg-host"></div></div>
       </div>
-      <div class="cc">
+      <div class="cc" data-k="sig">
         <p class="ct"><span class="dot" style="background:var(--red)"></span>Tensión Normal <span class="sym">σ(x)</span> — <span class="sym" id="fUlSig">MPa</span> <span style="opacity:.5;font-size:9px">(fibra crítica)</span></p>
         <div class="cw" style="height:180px"><div id="fcSig" class="dg-host"></div></div>
       </div>
-      <div class="cc" id="fRasCard" style="display:none">
+      <div class="cc" data-k="ras" id="fRasCard" style="display:none">
         <p class="ct"><span class="dot" style="background:var(--teal)"></span>Fuerza rasante <span class="sym">q(x) = VQ/I</span> &nbsp;—&nbsp; <span class="sym" id="fUlRas">kN/m</span></p>
         <div class="r2" style="margin:4px 0 6px">
           <div class="f">
@@ -497,11 +487,10 @@
       <div id="fSecInfo"></div>
     </div>
 
-    <!-- Tables -->
-    <div class="bgrid">
-      <div class="ic"><p class="it">Reacciones</p><div id="fTReact"></div></div>
-      <div class="ic"><p class="it">Equilibrio</p><div id="fTEq"></div></div>
-      <div class="ic"><p class="it">Máximos</p><div id="fTMax"></div></div>
+    <!-- Máximos y verificación -->
+    <div class="maxv-card">
+      <h3 class="maxv-t">Máximos y verificación</h3>
+      <div id="fTMaxV"></div>
     </div>
 
     <!-- Composite layer stresses — only visible for composite sections -->
@@ -643,9 +632,6 @@
     <div class="toolbar-row">
       <button id="aUndoBtn" class="btn btn-g btn-ur" onclick="aUndo()" disabled title="Deshacer (Ctrl+Z)">&#x21A9; Deshacer</button>
       <button id="aRedoBtn" class="btn btn-g btn-ur" onclick="aRedo()" disabled title="Rehacer (Ctrl+Y)">&#x21AA; Rehacer</button>
-      <button class="btn btn-g btn-icon" onclick="aSaveProject()" title="Guardar proyecto como JSON">&#x1F4BE;</button>
-      <button class="btn btn-g btn-icon" onclick="document.getElementById('aLoadInput').click()" title="Cargar proyecto desde JSON">&#x1F4C2;</button>
-      <button id="aShareBtn" class="btn btn-g btn-icon-sm" onclick="aShareLink()" title="Copiar enlace compartible">🔗</button>
       <input id="aLoadInput" type="file" accept=".json" style="display:none" onchange="aLoadProject(this.files[0]);this.value=''">
     </div>
     <div id="aErrBox" class="err"></div>
@@ -661,11 +647,6 @@
         <h2 style="color:var(--teal)">Axial FEM</h2>
         <p>Análisis por FEM 1D de barras axiales (Ejes) y armaduras 2D (Barras).<br>
         <span style="color:var(--txt3);font-size:12px">Desarrollado por <strong style="color:var(--txt2)">Celso Gómez</strong> — FIUNA, Paraguay</span></p>
-      </div>
-      <div class="export-col">
-        <button class="btn btn-g btn-export" onclick="aExportPNG()" title="Exportar resultados como imagen PNG">&#x1F5BC; Exportar PNG</button>
-        <button class="btn btn-g btn-export" onclick="aExportCSV()" title="Exportar resultados numéricos como CSV">&#x1F4C4; Exportar CSV</button>
-        <button class="btn btn-g btn-export" onclick="window.print()" title="Imprimir">&#x1F5A8; Imprimir</button>
       </div>
     </div>
   </div>
