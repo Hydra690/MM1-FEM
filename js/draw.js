@@ -1,0 +1,378 @@
+// ══════════════════════════════════════════════════════════════
+// draw.js — Diagramas en SVG propio (reemplaza a Chart.js)
+// Contenido:
+//   · DGChart: dibuja un diagrama (x lineal, y con signo) a partir de una
+//     configuración con la misma forma que usaban los módulos con Chart.js
+//     (data.datasets, options.scales, options.plugins.annotation, onClick…),
+//     así los módulos cambian lo mínimo. Soporta solo lo que usa la app.
+//   · Estilo del rediseño: relleno suave + rayado vertical, saltos verticales,
+//     eje en y = 0, rótulos con halo ubicados sin pisar la curva ni otros
+//     rótulos, regla de x con marcas, lectura al pasar el mouse.
+//   · DGChart.getChart(id), chart.toImage(w, h) para exportar a PNG.
+// Colores: los que pasa cada módulo (TH.c / TH.rgba), resueltos a valores
+// concretos, así el SVG también se puede serializar para exportar.
+// ══════════════════════════════════════════════════════════════
+const DGChart = (() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const registry = Object.create(null);
+  let uid = 0;
+  const FONT = "'Geist Mono',ui-monospace,monospace";
+  const CW = 0.61;                       // ancho medio de un carácter de Geist Mono / tamaño de letra
+
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const num = v => (typeof v === 'number' ? v : parseFloat(v));
+  const r1 = v => (Math.round(v * 10) / 10);
+
+  // Marcas "lindas" (1, 2, 2,5, 5 × 10^k) entre a y b, a lo sumo maxN
+  function niceTicks(a, b, maxN) {
+    if (!(isFinite(a) && isFinite(b))) return [];
+    if (a === b) return [a];
+    const span = b - a, raw = span / Math.max(1, maxN - 1);
+    const p = Math.pow(10, Math.floor(Math.log10(raw)));
+    let step = p;
+    for (const m of [1, 2, 2.5, 5, 10]) { if (m * p >= raw) { step = m * p; break; } }
+    const out = [];
+    for (let v = Math.ceil(a / step - 1e-9) * step; v <= b + step * 1e-9; v += step) out.push(Math.abs(v) < step * 1e-9 ? 0 : v);
+    return out;
+  }
+  function tickTxt(v, step) {
+    const d = Math.max(0, Math.min(6, -Math.floor(Math.log10(Math.abs(step) || 1) + 1e-9)));
+    return (+v.toFixed(d)).toString();
+  }
+  function resolve(v, ctx) { return typeof v === 'function' ? v(ctx) : v; }
+
+  // @font-face de Geist Mono como data URL (se arma una sola vez, al exportar)
+  let _fontCSS = null;
+  function fontCSS() {
+    if (_fontCSS) return _fontCSS;
+    _fontCSS = fetch('assets/fonts/GeistMono-Variable.woff2').then(r => r.ok ? r.blob() : null).then(b => b && new Promise(res => {
+      const fr = new FileReader(); fr.onload = () => res(`@font-face{font-family:'Geist Mono';src:url(${fr.result}) format('woff2');font-weight:100 900}`); fr.onerror = () => res(''); fr.readAsDataURL(b);
+    })).catch(() => '');
+    return _fontCSS;
+  }
+
+  class Chart {
+    constructor(el, config) {
+      this.host = typeof el === 'string' ? document.getElementById(el) : el;
+      this.id = (this.host && this.host.id) || ('dg' + (++uid));
+      if (registry[this.id]) registry[this.id].destroy();
+      this.config = config || {};
+      this.data = this.config.data || { datasets: [] };
+      this.options = this.config.options || {};
+      if (!this.options.plugins) this.options.plugins = {};
+      if (!this.options.plugins.annotation) this.options.plugins.annotation = { annotations: {} };
+      if (!this.options.plugins.annotation.annotations) this.options.plugins.annotation.annotations = {};
+      this.uid = 'dg' + (++uid);
+      this._build();
+      registry[this.id] = this;
+      this.render();
+    }
+
+    // ── estructura: <svg> + capa de lectura + globo de lectura ──
+    _build() {
+      const h = this.host;
+      h.classList.add('dg-host');
+      h.innerHTML = '';
+      this.svg = document.createElementNS(NS, 'svg');
+      this.svg.setAttribute('class', 'dg-svg');
+      this.svg.setAttribute('role', 'img');
+      this.canvas = this.svg;                         // compatibilidad: ci.canvas.style.cursor
+      h.appendChild(this.svg);
+      this.tip = document.createElement('div');
+      this.tip.className = 'dg-tip';
+      this.tip.style.display = 'none';
+      h.appendChild(this.tip);
+      this._onMove = e => this._hover(e);
+      this._onLeave = () => this._hideHover();
+      this._onClick = e => { const f = this.options.onClick; if (f) f(e, [], this); };
+      this.svg.addEventListener('mousemove', this._onMove);
+      this.svg.addEventListener('mouseleave', this._onLeave);
+      this.svg.addEventListener('click', this._onClick);
+      if (window.ResizeObserver) {
+        this._ro = new ResizeObserver(() => { const w = this.host.clientWidth; if (w && w !== this._w) this.render(); });
+        this._ro.observe(h);
+      }
+    }
+
+    destroy() {
+      if (this._ro) this._ro.disconnect();
+      this.svg.removeEventListener('mousemove', this._onMove);
+      this.svg.removeEventListener('mouseleave', this._onLeave);
+      this.svg.removeEventListener('click', this._onClick);
+      if (this.host) this.host.innerHTML = '';
+      if (registry[this.id] === this) delete registry[this.id];
+    }
+
+    update() { this.render(); }
+
+    // ── escalas ──
+    _scales(W, H) {
+      const sx = (this.options.scales && this.options.scales.x) || {};
+      const sy = (this.options.scales && this.options.scales.y) || {};
+      const ds = this.data.datasets || [];
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, anyFill = false;
+      ds.forEach(d => {
+        if (d.fill) anyFill = true;
+        (d.data || []).forEach(p => {
+          const x = num(p.x), y = num(p.y);
+          if (isFinite(x)) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+          if (isFinite(y)) { if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        });
+      });
+      if (sx.min !== undefined && isFinite(sx.min)) x0 = +sx.min;
+      if (sx.max !== undefined && isFinite(sx.max)) x1 = +sx.max;
+      if (!(x1 > x0)) { x1 = x0 + 1; }
+      let fixed = false;
+      if (sy.min !== undefined && isFinite(sy.min)) { y0 = +sy.min; fixed = true; }
+      if (sy.max !== undefined && isFinite(sy.max)) { y1 = +sy.max; fixed = true; }
+      if (sy.suggestedMax !== undefined && isFinite(sy.suggestedMax)) y1 = Math.max(y1, +sy.suggestedMax);
+      if (!isFinite(y0) || !isFinite(y1)) { y0 = -1; y1 = 1; }
+      if (!fixed && anyFill) { y0 = Math.min(0, y0); y1 = Math.max(0, y1); }   // el eje y = 0 siempre a la vista
+      if (y1 === y0) { const d = Math.abs(y0) * 0.05 || 1; y0 -= d; y1 += d; }
+      const yt = niceTicks(y0, y1, (sy.ticks && sy.ticks.maxTicksLimit) || 5);
+      if (!fixed && yt.length >= 2) {               // se ajusta a las marcas, con aire para los rótulos
+        const step = yt[1] - yt[0];
+        y0 = Math.min(y0, yt[0]); y1 = Math.max(y1, yt[yt.length - 1]);
+        const pad = (y1 - y0) * 0.14;
+        if (y1 > 0 || y0 >= 0) y1 += pad; if (y0 < 0) y0 -= pad;
+        void step;
+      }
+      const ytk = niceTicks(y0, y1, (sy.ticks && sy.ticks.maxTicksLimit) || 5);
+      const ytxt = ytk.map(v => (sy.ticks && sy.ticks.callback) ? sy.ticks.callback(v) : tickTxt(v, ytk.length > 1 ? ytk[1] - ytk[0] : 1));
+      const left = 12 + Math.max(2, ...ytxt.map(s => String(s).length)) * 10 * CW;
+      const P = { l: left, r: W - 14, t: 10, b: H - 24 };
+      const rev = !!sy.reverse;
+      const X = x => P.l + (P.r - P.l) * (x - x0) / (x1 - x0);
+      const Y = y => rev ? P.t + (P.b - P.t) * (y - y0) / (y1 - y0) : P.b - (P.b - P.t) * (y - y0) / (y1 - y0);
+      const xtk = niceTicks(x0, x1, (sx.ticks && sx.ticks.maxTicksLimit) || 6).filter(v => v >= x0 - 1e-12 && v <= x1 + 1e-12);
+      const xtxt = xtk.map(v => (sx.ticks && sx.ticks.callback) ? sx.ticks.callback(v) : tickTxt(v, xtk.length > 1 ? xtk[1] - xtk[0] : 1));
+      return { x0, x1, y0, y1, X, Y, P, xtk, xtxt, ytk, ytxt, rev };
+    }
+
+    // Puntos de un dataset ya escalados, con los escalones resueltos
+    _path(d, S) {
+      const pts = (d.data || []).map(p => [S.X(num(p.x)), S.Y(num(p.y)), num(p.y)]).filter(p => isFinite(p[0]) && isFinite(p[1]));
+      const st = d.stepped;
+      if (!st || pts.length < 2) return pts;
+      const out = [pts[0]];
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        if (st === 'after') out.push([a[0], b[1], b[2]]); else if (st === 'middle') { const m = (a[0] + b[0]) / 2; out.push([m, a[1], a[2]], [m, b[1], b[2]]); }
+        else out.push([b[0], a[1], a[2]]);
+        out.push(b);
+      }
+      return out;
+    }
+
+    render() {
+      const W = this.host.clientWidth, H = this.host.clientHeight || 180;
+      this._w = W;
+      if (!W) return;                               // oculto: se dibuja al aparecer (ResizeObserver)
+      const { markup, S } = this._markup(W, H, false);
+      this._S = S;
+      this.svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      this.svg.setAttribute('width', W);
+      this.svg.setAttribute('height', H);
+      this.svg.setAttribute('font-family', FONT);
+      this.svg.innerHTML = markup;
+      this._hoverG = this.svg.querySelector('.dg-hover');
+    }
+
+    // Arma el contenido del SVG para un tamaño dado (pantalla o exportación)
+    _markup(W, H, forExport) {
+      const S = this._scales(W, H);
+      const { X, Y, P } = S;
+      const o = [];
+      const bg = TH.c('bg2'), ink = TH.c('txt'), ink3 = TH.c('txt3');
+      const anns = Object.entries(this.options.plugins.annotation.annotations || {}).filter(([, a]) => a && a.display !== false);
+      const ds = this.data.datasets || [];
+      // patrones de rayado
+      o.push('<defs>');
+      ds.forEach((d, i) => {
+        const c = d.borderColor || ink;
+        o.push(`<pattern id="${this.uid}h${i}" width="6" height="6" patternUnits="userSpaceOnUse"><line x1="3" y1="0" x2="3" y2="6" stroke="${c}" stroke-width="1" opacity=".38"/></pattern>`);
+      });
+      o.push(`<clipPath id="${this.uid}c"><rect x="${P.l}" y="${P.t - 2}" width="${P.r - P.l}" height="${P.b - P.t + 4}"/></clipPath></defs>`);
+      // cuadrícula
+      S.ytk.forEach(v => o.push(`<line x1="${P.l}" x2="${P.r}" y1="${r1(Y(v))}" y2="${r1(Y(v))}" stroke="${TH.rgba('txt', 0.05)}"/>`));
+      S.xtk.forEach(v => o.push(`<line y1="${P.t}" y2="${P.b}" x1="${r1(X(v))}" x2="${r1(X(v))}" stroke="${TH.rgba('txt', 0.035)}"/>`));
+      // anotaciones de fondo (banda y líneas de nodos)
+      const drawAnn = (a) => {
+        if (a.type === 'box') {
+          const xa = X(num(a.xMin)), xb = X(num(a.xMax));
+          o.push(`<rect x="${r1(Math.min(xa, xb))}" y="${P.t}" width="${r1(Math.abs(xb - xa))}" height="${P.b - P.t}" fill="${a.backgroundColor || TH.rgba('acc', 0.12)}"/>`);
+        } else if (a.type === 'line') {
+          const dash = a.borderDash ? ` stroke-dasharray="${a.borderDash.join(' ')}"` : '';
+          if (a.xMin !== undefined) { const x = r1(X(num(a.xMin))); o.push(`<line x1="${x}" x2="${x}" y1="${P.t}" y2="${P.b}" stroke="${a.borderColor || ink3}" stroke-width="${a.borderWidth || 1}"${dash}/>`); }
+          else if (a.yMin !== undefined) { const y = r1(Y(num(a.yMin))); o.push(`<line x1="${P.l}" x2="${P.r}" y1="${y}" y2="${y}" stroke="${a.borderColor || ink3}" stroke-width="${a.borderWidth || 1}"${dash}/>`); }
+        }
+      };
+      anns.filter(([, a]) => a.drawTime === 'beforeDatasetsDraw' || a.type === 'box').forEach(([, a]) => drawAnn(a));
+      // eje y = 0
+      if (S.y0 <= 0 && S.y1 >= 0) o.push(`<line x1="${P.l}" x2="${P.r}" y1="${r1(Y(0))}" y2="${r1(Y(0))}" stroke="${TH.rgba('txt', 0.45)}" stroke-width="1.1"/>`);
+      // series
+      const curveOcc = [];
+      ds.forEach((d, i) => {
+        const pts = this._path(d, S);
+        if (!pts.length) return;
+        const c = d.borderColor || ink;
+        const line = pts.map((p, k) => (k ? 'L' : 'M') + r1(p[0]) + ',' + r1(p[1])).join(' ');
+        if (d.fill) {
+          const y0p = r1(Math.max(P.t, Math.min(P.b, Y(0))));
+          const area = `M${r1(pts[0][0])},${y0p} ` + pts.map(p => 'L' + r1(p[0]) + ',' + r1(p[1])).join(' ') + ` L${r1(pts[pts.length - 1][0])},${y0p} Z`;
+          o.push(`<g clip-path="url(#${this.uid}c)"><path d="${area}" fill="${c}" opacity=".09"/><path d="${area}" fill="url(#${this.uid}h${i})"/></g>`);
+        }
+        const dash = d.borderDash ? ` stroke-dasharray="${d.borderDash.join(' ')}"` : '';
+        o.push(`<path d="${line}" fill="none" stroke="${c}" stroke-width="${d._fine ? 1.3 : 1.9}" stroke-linejoin="round" stroke-linecap="round"${dash} clip-path="url(#${this.uid}c)"/>`);
+        if (i === 0) for (let k = 1; k < pts.length; k++) {
+          const a = pts[k - 1], b = pts[k];
+          curveOcc.push([Math.min(a[0], b[0]) - 2, Math.min(a[1], b[1]) - 3, Math.max(a[0], b[0]) + 2, Math.max(a[1], b[1]) + 3]);
+        }
+        // puntos (p. ej. extremos de elemento en la vista de malla)
+        const pr = resolve(d.pointRadius, { dataset: d });
+        if (pr && pr > 0) {
+          const fill = d.pointBackgroundColor || bg, stroke = d.pointBorderColor || c;
+          o.push('<g>' + (d.data || []).map(p => `<circle cx="${r1(X(num(p.x)))}" cy="${r1(Y(num(p.y)))}" r="${pr}" fill="${fill}" stroke="${stroke}" stroke-width="${d.pointBorderWidth || 1}"/>`).join('') + '</g>');
+        }
+      });
+      // anotaciones encima de las series
+      anns.filter(([, a]) => a.type === 'line' && a.drawTime !== 'beforeDatasetsDraw').forEach(([, a]) => drawAnn(a));
+      // ejes y marcas
+      o.push(`<line x1="${P.l}" x2="${P.l}" y1="${P.t}" y2="${P.b}" stroke="${TH.rgba('txt', 0.25)}"/>`);
+      o.push(`<line x1="${P.l}" x2="${P.r}" y1="${P.b}" y2="${P.b}" stroke="${TH.rgba('txt', 0.25)}"/>`);
+      S.ytk.forEach((v, k) => o.push(`<text x="${r1(P.l - 6)}" y="${r1(Y(v) + 3.5)}" text-anchor="end" font-size="10" fill="${ink3}">${esc(S.ytxt[k])}</text>`));
+      S.xtk.forEach((v, k) => {
+        const x = r1(X(v));
+        o.push(`<line x1="${x}" x2="${x}" y1="${P.b}" y2="${P.b + 4}" stroke="${TH.rgba('txt', 0.35)}"/><text x="${x}" y="${P.b + 16}" text-anchor="middle" font-size="10" fill="${ink3}">${esc(S.xtxt[k])}</text>`);
+      });
+      // puntos con rótulo (máximos, extremos…), ubicados sin solaparse
+      const placed = [];
+      const hits = (bx) => {
+        if (bx[0] < P.l + 1 || bx[2] > W - 2 || bx[1] < 1 || bx[3] > P.b - 1) return 1e6;
+        let n = 0;
+        for (const q of curveOcc) if (!(bx[2] < q[0] || bx[0] > q[2] || bx[3] < q[1] || bx[1] > q[3])) n++;
+        for (const q of placed) if (!(bx[2] < q[0] || bx[0] > q[2] || bx[3] < q[1] || bx[1] > q[3])) n += 500;
+        return n;
+      };
+      const pointAnns = anns.filter(([, a]) => a.type === 'point');
+      const d0 = (ds[0] && ds[0].data) || [];
+      const allZero = d0.length > 0 && d0.every(p => num(p.y) === 0);   // diagrama nulo: sin rótulos "0,00"
+      const seen = new Set();                                            // el mismo valor no se rotula dos veces
+      pointAnns.forEach(([, a]) => {
+        const px = X(num(a.xValue)), py = Y(num(a.yValue));
+        if (!isFinite(px) || !isFinite(py)) return;
+        o.push(`<circle cx="${r1(px)}" cy="${r1(py)}" r="${a.radius || 3.5}" fill="${a.backgroundColor || ink}" stroke="${a.borderColor || bg}" stroke-width="${a.borderWidth != null ? a.borderWidth : 1.5}"/>`);
+        const lb = a.label;
+        if (!lb || lb.display === false || !lb.content) return;
+        const txt = Array.isArray(lb.content) ? lb.content.join(' · ') : String(lb.content);
+        if (allZero || seen.has(txt)) return;
+        seen.add(txt);
+        const fs = 10.5, w = txt.length * fs * CW, hgt = fs + 3;
+        const up = (lb.yAdjust || 0) <= 0;                 // preferencia del módulo: arriba (máximo) o abajo (mínimo)
+        const visUp = S.rev ? !up : up;
+        const cand = [[0, visUp ? -9 : 17, 'm'], [0, visUp ? 17 : -9, 'm'], [8, -9, 's'], [-8, -9, 'e'], [8, 17, 's'], [-8, 17, 'e'], [9, 4, 's'], [-9, 4, 'e']];
+        let best = null;
+        for (const [dx, dy, an] of cand) {
+          const xl = an === 'm' ? px + dx - w / 2 : an === 's' ? px + dx : px + dx - w;
+          const bx = [xl - 3, py + dy - hgt + 2, xl + w + 3, py + dy + 3];
+          const hsc = hits(bx);
+          if (!best || hsc < best.h) best = { h: hsc, dx, dy, an, bx };
+          if (hsc === 0) break;
+        }
+        if (best.h >= 1e6) return;                           // no entra en ningún lado: se omite el rótulo
+        placed.push(best.bx);
+        const anchor = best.an === 'm' ? 'middle' : best.an === 's' ? 'start' : 'end';
+        o.push(`<text x="${r1(px + best.dx)}" y="${r1(py + best.dy)}" text-anchor="${anchor}" font-size="${fs}" font-weight="500" fill="${ink}" stroke="${bg}" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${esc(txt)}</text>`);
+      });
+      // rótulo del punto elegido (recuadro)
+      anns.filter(([, a]) => a.type === 'label').forEach(([, a]) => {
+        const px = X(num(a.xValue)), py = Y(num(a.yValue));
+        const lines = Array.isArray(a.content) ? a.content : [String(a.content)];
+        const fs = 10, w = Math.max(...lines.map(s => s.length)) * fs * CW + 14, hh = lines.length * 14 + 8;
+        // cuatro lugares alrededor del punto; el primero que no tape un rótulo ni se salga
+        const opts = [[px + 12, py - hh - 8], [px - 12 - w, py - hh - 8], [px + 12, py + 10], [px - 12 - w, py + 10]];
+        let bx, by, bestS = Infinity;
+        for (const [cx, cy] of opts) {
+          const qx = Math.max(P.l + 2, Math.min(P.r - w, cx)), qy = Math.max(P.t, Math.min(P.b - hh, cy));
+          let sc = (qx !== cx ? 50 : 0) + (qy !== cy ? 50 : 0);
+          for (const q of placed) if (!(qx + w < q[0] || qx > q[2] || qy + hh < q[1] || qy > q[3])) sc += 100;
+          if (sc < bestS) { bestS = sc; bx = qx; by = qy; }
+          if (sc === 0) break;
+        }
+        o.push(`<g><rect x="${r1(bx)}" y="${r1(by)}" width="${r1(w)}" height="${hh}" rx="5" fill="${a.backgroundColor || bg}" stroke="${a.borderColor || ink3}"/>` +
+          lines.map((s, k) => `<text x="${r1(bx + 7)}" y="${r1(by + 16 + k * 14)}" font-size="${fs}" fill="${a.color || ink}">${esc(s)}</text>`).join('') + '</g>');
+      });
+      // capa de lectura (cruz que sigue al mouse)
+      if (!forExport) o.push(`<g class="dg-hover" style="display:none"><line class="dg-hl" y1="${P.t}" y2="${P.b}" stroke="${TH.rgba('txt', 0.35)}" stroke-dasharray="3 3"/><circle class="dg-hc" r="4" fill="${bg}" stroke-width="2"/></g>`);
+      return { markup: o.join(''), S };
+    }
+
+    // Índice del punto más cercano en x del primer dataset (el que se elige con clic)
+    _nearest(clientX) {
+      const S = this._S, d = (this.data.datasets || [])[0];
+      if (!S || !d || !d.data || !d.data.length) return -1;
+      const rect = this.svg.getBoundingClientRect();
+      const xs = (clientX - rect.left) * (this._w / (rect.width || this._w));
+      let best = -1, bd = Infinity;
+      d.data.forEach((p, i) => { const dx = Math.abs(S.X(num(p.x)) - xs); if (dx < bd - 1e-9) { bd = dx; best = i; } });
+      return best;
+    }
+    getElementsAtEventForMode(evt) {
+      const i = this._nearest(evt.clientX);
+      return i < 0 ? [] : [{ datasetIndex: 0, index: i, element: null }];
+    }
+
+    _hover(e) {
+      const i = this._nearest(e.clientX);
+      const d = (this.data.datasets || [])[0];
+      const onH = this.options.onHover;
+      if (onH) try { onH(e, i >= 0 ? [{ index: i, datasetIndex: 0 }] : [], this); } catch (err) {}
+      if (i < 0 || !this._hoverG) return this._hideHover();
+      const p = d.data[i], S = this._S;
+      const X = S.X(num(p.x)), Y = S.Y(num(p.y));
+      this._hoverG.style.display = '';
+      const l = this._hoverG.querySelector('.dg-hl'), c = this._hoverG.querySelector('.dg-hc');
+      l.setAttribute('x1', r1(X)); l.setAttribute('x2', r1(X));
+      c.setAttribute('cx', r1(X)); c.setAttribute('cy', r1(Y)); c.setAttribute('stroke', d.borderColor || TH.c('txt'));
+      const tt = this.options.plugins.tooltip || {};
+      if (tt.enabled === false) return;
+      const cb = tt.callbacks || {};
+      const item = { parsed: { x: num(p.x), y: num(p.y) }, dataIndex: i, datasetIndex: 0 };
+      const title = cb.title ? cb.title([item]) : 'x = ' + num(p.x);
+      const label = cb.label ? cb.label(item) : 'y = ' + num(p.y);
+      this.tip.innerHTML = `<div class="dg-tip-t">${esc(title)}</div><div class="dg-tip-v">${esc(label)}</div>`;
+      this.tip.style.display = '';
+      const rect = this.svg.getBoundingClientRect(), k = rect.width / (this._w || rect.width);
+      const tw = this.tip.offsetWidth;
+      let left = X * k + 12;
+      if (left + tw > rect.width - 4) left = X * k - 12 - tw;
+      this.tip.style.left = Math.max(2, left) + 'px';
+      this.tip.style.top = Math.max(2, Y * k - 44) + 'px';
+    }
+    _hideHover() {
+      if (this._hoverG) this._hoverG.style.display = 'none';
+      this.tip.style.display = 'none';
+      const onH = this.options.onHover;
+      if (onH) try { onH(null, [], this); } catch (e) {}
+    }
+
+    // Imagen del diagrama (para exportar a PNG), dibujada de nuevo al tamaño pedido
+    // y con Geist Mono incrustada (un SVG dentro de <img> no ve las letras de la página).
+    async toImage(w, h) {
+      const { markup } = this._markup(w, h, true);
+      const css = await fontCSS();
+      const svg = `<svg xmlns="${NS}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" font-family="${esc(FONT)}">` +
+        (css ? `<style>${css}</style>` : '') + markup + '</svg>';
+      const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+    }
+  }
+
+  Chart.getChart = (idOrEl) => {
+    const id = typeof idOrEl === 'string' ? idOrEl : (idOrEl && idOrEl.id);
+    return registry[id] || null;
+  };
+  Chart._registry = registry;
+  Chart.niceTicks = niceTicks;
+  return Chart;
+})();

@@ -28,12 +28,21 @@ Note: the app now references the manual screenshots from `assets/*.jpg` (previou
 
 ## Architecture
 
-Single-page app, three switchable modules (Torsión / Flexión / Axial), loaded via plain `<script>` tags in `index.html`. Script load order matters: `shared.js` → `torsion.js` → `flexion-model.js` → `flexion-solve.js` → `flexion-view.js` → `axial.js` → `main.js`.
+Single-page app, three switchable modules (Torsión / Flexión / Axial), loaded via plain `<script>` tags in `index.html`. Script load order matters: `theme.js` (in `<head>`) → `draw.js` → `shared.js` → `torsion.js` → `flexion-model.js` → `flexion-solve.js` → `flexion-view.js` → `axial.js` → `main.js`.
 
 ```
 index.html         Layout for all three modules, all DOM. ~900 lines.
-css/style.css      All styling (~1450 lines). CSS variables: --bg, --acc, --brd, --txt, --mono.
-assets/            Manual screenshots (manual-1..5-*.jpg), lazy-loaded.
+css/style.css      All styling (~1630 lines). Theme tokens in :root (modo noche) and :root[data-theme="dia"]:
+                   --bg..--bg4, --txt..--txt4, --brd, --acc, colors by magnitude (--red V/τ/σ, --blue M/T/N,
+                   --green θ/φ, --purple v/u, --teal loads, --orange temperature), each with a --x-rgb twin.
+assets/            Manual screenshots, icons (icon.svg, favicons), fonts/ (Geist, Geist Mono, osifont + licenses).
+js/theme.js        TH.c(name) / TH.rgba(name, a) read the CSS tokens (canvas and SVG strings need resolved colors);
+                   TH.setMode('noche'|'dia') saves mm1_theme and fires 'mm1-theme' → main.js redrawModule().
+                   Never hard-code a color in JS: use TH. Printing always uses the 'dia' palette.
+js/draw.js         DGChart: the app's own SVG chart (replaced Chart.js, Dec 2026). Takes the same config
+                   shape the modules used with Chart.js (data.datasets, options.scales, plugins.annotation
+                   point/line/box/label, onClick/onHover, tooltip callbacks), draws hatched fills, jumps,
+                   halo labels placed without overlap, hover readout; DGChart.getChart(id); toImage(w,h).
 js/shared.js       Cross-module utilities: parseSci, evalExpr, luSolve, bandedSolve, unit factors,
                    sciField, downloadText/toCSV, lsSave/Load, share-link, createUndoManager, exportResultsPNG.
 js/torsion.js      Torsion FEM module. Global state: segs[], loads[], charts{}, lastSolveData.
@@ -92,7 +101,7 @@ Project save/load for the axial module is `aSaveProject()` / `aLoadProject(file)
 
 ### Charts
 
-All charts use Chart.js 4.4.1 (`'line'` type) with `chartjs-plugin-annotation` for the y=0 reference line. Created/updated via `fMkChart(id, xs, ys, opts)`. Click on a chart calls `fOnChartClick(x)` which redraws the section viewer (`drawFlexSection`) at that x position.
+All result diagrams are `DGChart` (js/draw.js) drawn into `<div class="dg-host">` hosts with the old chart ids (cT, cPhi, fcM, ecN…). Each module builds a Chart.js-shaped config in `mkChart` / `fMkChart` / `eMkChart` and calls `new DGChart(el, config)`; registries `charts{}`, `fCharts{}`, `eCharts{}` keep the instances (`destroy()`, `update()`, `data.datasets[0].data`). Only the Chart.js features the app used are supported: line datasets ({x,y} points, `stepped`, `fill` to y = 0, `borderDash`, `pointRadius` number or function), annotations `point` (with `label.content`), `line` (xMin or yMin), `box`, `label` (array content), scales `min/max/suggestedMax/reverse/ticks.callback/maxTicksLimit`, `onClick` + `getElementsAtEventForMode` (nearest point of dataset 0 in x), tooltip `callbacks.title/label`. Flexion M and σ use `reverse` (positive down). Click on a chart selects that x (section viewer, mesh element). `exportResultsPNG` is async and asks each chart for `toImage(W, H)` (re-drawn at that size with Geist Mono embedded).
 
 ### Undo/Redo (all three modules)
 

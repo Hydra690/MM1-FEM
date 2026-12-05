@@ -9,8 +9,6 @@
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#121517">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
 <link rel="preload" href="assets/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/GeistMono-Variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
@@ -197,27 +195,27 @@
     <div class="cgrid">
       <div class="cc wide">
         <p class="ct"><span class="dot" style="background:var(--teal)"></span>Carga distribuida <span class="sym">q(x)</span> — <span class="sym" id="ulQ">N·m/m</span></p>
-        <div class="cw" style="height:100px"><canvas id="cQ"></canvas></div>
+        <div class="cw" style="height:100px"><div id="cQ" class="dg-host"></div></div>
       </div>
 
       <div class="cc">
         <p class="ct"><span class="dot" style="background:var(--blue)"></span>Momento torsor <span class="sym">T(x)</span> — <span class="sym" id="ulT">N·m</span></p>
-        <div class="cw" style="height:190px"><canvas id="cT"></canvas></div>
+        <div class="cw" style="height:190px"><div id="cT" class="dg-host"></div></div>
       </div>
 
       <div class="cc">
         <p class="ct"><span class="dot" style="background:var(--green)"></span>Ángulo de giro <span class="sym">&#x3C6;(x)</span> — <span class="sym">mrad</span></p>
-        <div class="cw" style="height:190px"><canvas id="cPhi"></canvas></div>
+        <div class="cw" style="height:190px"><div id="cPhi" class="dg-host"></div></div>
       </div>
 
       <div class="cc">
         <p class="ct"><span class="dot" style="background:var(--red)"></span>Esfuerzo de corte <span class="sym">&#x3C4;(x)</span> — <span class="sym" id="ulTau">MPa</span></p>
-        <div class="cw" style="height:190px"><canvas id="cTau"></canvas></div>
+        <div class="cw" style="height:190px"><div id="cTau" class="dg-host"></div></div>
       </div>
 
       <div class="cc">
         <p class="ct"><span class="dot" style="background:var(--purple)"></span>Rigidez <span class="sym">GJ(x)</span> — <span class="sym" id="ulGJ">kN·m²</span></p>
-        <div class="cw" style="height:190px"><canvas id="cGJ"></canvas></div>
+        <div class="cw" style="height:190px"><div id="cGJ" class="dg-host"></div></div>
       </div>
     </div>
 
@@ -432,35 +430,35 @@
     <div class="flex-charts">
       <div class="cc wide">
         <p class="ct"><span class="dot" style="background:var(--teal)"></span>Carga distribuida <span class="sym">q(x)</span> — <span class="sym" id="fUlQ">N/m</span></p>
-        <div class="cw" style="height:80px"><canvas id="fcQ"></canvas></div>
+        <div class="cw" style="height:80px"><div id="fcQ" class="dg-host"></div></div>
       </div>
       <div class="cc">
         <p class="ct"><span class="dot" style="background:var(--purple)"></span>Deflexión <span class="sym">v(x)</span> — <span class="sym">mm</span></p>
-        <div class="cw" style="height:180px"><canvas id="fcV"></canvas></div>
+        <div class="cw" style="height:180px"><div id="fcV" class="dg-host"></div></div>
       </div>
       <div class="cc">
         <p class="ct"><span class="dot" style="background:var(--green)"></span>Giro <span class="sym">θ(x)</span> — <span class="sym">mrad</span></p>
-        <div class="cw" style="height:180px"><canvas id="fcTheta"></canvas></div>
+        <div class="cw" style="height:180px"><div id="fcTheta" class="dg-host"></div></div>
       </div>
       <div class="cc">
         <p class="ct"><span class="dot" style="background:var(--blue)"></span>Momento flector <span class="sym">M(x)</span> — <span class="sym" id="fUlM">N·m</span> <span style="opacity:.5;font-size:9px">(+flexi&#xF3;n ↓)</span></p>
-        <div class="cw" style="height:180px"><canvas id="fcM"></canvas></div>
+        <div class="cw" style="height:180px"><div id="fcM" class="dg-host"></div></div>
       </div>
       <div class="cc" id="fNCard" style="display:none">
         <p class="ct"><span class="dot" style="background:var(--blue)"></span>Fuerza normal <span class="sym">N(x)</span> — <span class="sym" id="fUlN">kN</span></p>
-        <div class="cw" style="height:180px"><canvas id="fcN"></canvas></div>
+        <div class="cw" style="height:180px"><div id="fcN" class="dg-host"></div></div>
       </div>
       <div class="cc">
         <p class="ct"><span class="dot" style="background:var(--red)"></span>Cortante <span class="sym">V(x)</span> — <span class="sym" id="fUlV">N</span></p>
-        <div class="cw" style="height:180px"><canvas id="fcV2"></canvas></div>
+        <div class="cw" style="height:180px"><div id="fcV2" class="dg-host"></div></div>
       </div>
       <div class="cc">
         <p class="ct"><span class="dot" style="background:var(--red)"></span>Esfuerzo Cortante <span class="sym">τ(x)</span> — <span class="sym" id="fUlTauV">MPa</span></p>
-        <div class="cw" style="height:180px"><canvas id="fcTau"></canvas></div>
+        <div class="cw" style="height:180px"><div id="fcTau" class="dg-host"></div></div>
       </div>
       <div class="cc">
         <p class="ct"><span class="dot" style="background:var(--red)"></span>Tensión Normal <span class="sym">σ(x)</span> — <span class="sym" id="fUlSig">MPa</span> <span style="opacity:.5;font-size:9px">(fibra crítica)</span></p>
-        <div class="cw" style="height:180px"><canvas id="fcSig"></canvas></div>
+        <div class="cw" style="height:180px"><div id="fcSig" class="dg-host"></div></div>
       </div>
       <div class="cc" id="fRasCard" style="display:none">
         <p class="ct"><span class="dot" style="background:var(--teal)"></span>Fuerza rasante <span class="sym">q(x) = VQ/I</span> &nbsp;—&nbsp; <span class="sym" id="fUlRas">kN/m</span></p>
@@ -475,7 +473,7 @@
           </div>
         </div>
         <div id="fRasInfo" style="font-family:var(--mono);font-size:10px;color:var(--txt2);padding:0 0 4px;min-height:16px"></div>
-        <div class="cw" style="height:180px"><canvas id="fcRas"></canvas></div>
+        <div class="cw" style="height:180px"><div id="fcRas" class="dg-host"></div></div>
       </div>
     </div>
 
@@ -690,19 +688,19 @@
       <div class="cgrid">
         <div class="cc wide">
           <p class="ct"><span class="dot" style="background:var(--purple)"></span>Desplazamiento <span class="sym">u(x)</span> — <span class="sym">mm</span></p>
-          <div class="cw" style="height:130px"><canvas id="ecU"></canvas></div>
+          <div class="cw" style="height:130px"><div id="ecU" class="dg-host"></div></div>
         </div>
         <div class="cc">
           <p class="ct"><span class="dot" style="background:var(--blue)"></span>Fuerza normal <span class="sym">N(x)</span> — <span class="sym" id="elN">kN</span></p>
-          <div class="cw" style="height:160px"><canvas id="ecN"></canvas></div>
+          <div class="cw" style="height:160px"><div id="ecN" class="dg-host"></div></div>
         </div>
         <div class="cc">
           <p class="ct"><span class="dot" style="background:var(--red)"></span>Tensión <span class="sym">σ(x)</span> — <span class="sym" id="elSig">MPa</span></p>
-          <div class="cw" style="height:160px"><canvas id="ecSig"></canvas></div>
+          <div class="cw" style="height:160px"><div id="ecSig" class="dg-host"></div></div>
         </div>
         <div class="cc wide">
           <p class="ct"><span class="dot" style="background:var(--teal)"></span>Deformación unitaria <span class="sym">ε(x)</span> — <span class="sym">µε</span></p>
-          <div class="cw" style="height:130px"><canvas id="ecEps"></canvas></div>
+          <div class="cw" style="height:130px"><div id="ecEps" class="dg-host"></div></div>
         </div>
       </div>
       <!-- Section viewer -->
@@ -745,6 +743,7 @@
 </div><!-- /moduleAxial -->
 
 
+<script src="js/draw.js"></script>
 <script src="js/shared.js"></script>
 <script src="js/torsion.js"></script>
 <script src="js/flexion-model.js"></script>

@@ -48,6 +48,8 @@ const TH = (() => {
       window.dispatchEvent(new CustomEvent('mm1-theme', { detail: { mode } }));
     },
     toggle() { this.setMode(this.mode === 'dia' ? 'noche' : 'dia'); },
+    // Cambia la paleta sin guardarla (para imprimir siempre con la de día)
+    usePalette(mode) { document.documentElement.dataset.theme = mode; cache = null; },
     refreshButton() { apply(this.mode); },
   };
 })();

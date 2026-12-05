@@ -916,7 +916,7 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
   }
 
   const xyPts = labels.map((x, i) => ({ x: +x, y: data[i] }));
-  const chart = new Chart(document.getElementById(id), {
+  const chart = new DGChart(document.getElementById(id), {
     type: 'line',
     data: {
       datasets: [{

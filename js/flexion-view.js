@@ -51,7 +51,7 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
     yConfig.suggestedMax = yMax > 0 ? yMax * 1.15 : 0;
   }
 
-  const chart = new Chart(document.getElementById(id), {
+  const chart = new DGChart(document.getElementById(id), {
     type:'line',
     data:{datasets:[{data:labels.map((x,i)=>({x:+x,y:data[i]})),borderColor:color,backgroundColor:color+'14',fill:true,tension:stepped?0:tension,pointRadius:0,pointHoverRadius:4,pointHitRadius:12,borderWidth:1.5,stepped:stepped||false}]},
     options:{responsive:true,maintainAspectRatio:false,animation:{duration:280},interaction:{mode:'nearest',intersect:false},

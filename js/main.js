@@ -81,6 +81,17 @@ window.addEventListener('mm1-theme', () => {
   redrawModule(currentModule);
 });
 TH.refreshButton();
+// Al imprimir (Imprimir / PDF) los diagramas se dibujan con la paleta de día,
+// que es la que se lee sobre papel blanco; después se vuelve a la elegida.
+let _printPrevMode = null;
+window.addEventListener('beforeprint', () => {
+  if (TH.mode === 'dia') return;
+  _printPrevMode = TH.mode; TH.usePalette('dia'); redrawModule(currentModule);
+});
+window.addEventListener('afterprint', () => {
+  if (!_printPrevMode) return;
+  TH.usePalette(_printPrevMode); _printPrevMode = null; redrawModule(currentModule);
+});
 // Los canvas dibujan texto con Geist Mono: al terminar de cargar la letra se
 // repinta el módulo visible para no dejar texto con la letra de reemplazo.
 if (document.fonts && document.fonts.ready) {

@@ -565,7 +565,7 @@ function shareProject(module, data, btnId, onErr) {
 // single PNG and downloads it. Shared by all three modules' export buttons.
 //   opts: { title, subtitle, accent, headerTint, diagramId, diagramH,
 //           chartIds, charts, metrics:{rowId,itemSel,lblSel,valSel,spacing}, filename }
-function exportResultsPNG(opts) {
+async function exportResultsPNG(opts) {
   const { title, subtitle, accent = TH.c('acc'), headerTint,
           diagramId, diagramH = 150, chartIds = [], charts = {}, metrics, filename } = opts;
   const BG = TH.c('bg'), BG2 = TH.c('bg2'), BG3 = TH.c('bg3');
@@ -612,10 +612,14 @@ function exportResultsPNG(opts) {
     if (cv) { ctx.fillStyle = BG3; ctx.fillRect(0, y, W, diagramH); ctx.drawImage(cv, 0, y, W, diagramH); y += diagramH + GAP; }
   }
   for (const id of visibleCharts) {
-    const cv = document.getElementById(id);
-    if (!cv) continue;
+    const ch = charts[id];
+    if (!ch) continue;
     ctx.fillStyle = BG3; ctx.fillRect(0, y, W, CHART_H);
-    ctx.drawImage(cv, 0, y, W, CHART_H);
+    try {
+      // los diagramas son SVG (js/draw.js): se pasan a imagen antes de copiarlos
+      const im = ch.toImage ? await ch.toImage(W, CHART_H) : document.getElementById(id);
+      if (im) ctx.drawImage(im, 0, y, W, CHART_H);
+    } catch (e) { console.warn('No se pudo exportar el diagrama', id, e); }
     y += CHART_H + GAP;
   }
   const a = document.createElement('a');

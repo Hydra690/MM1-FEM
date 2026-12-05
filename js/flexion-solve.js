@@ -741,7 +741,7 @@ function fSolve() {
   // DFN — N(x) per element (stepped, since N is piecewise constant)
   const fcNel = document.getElementById('fcN');
   if (fcNel) {
-    if (NMax > 1e-6) {
+    if (NMax > 1e-6 || hasAxialLoads || hasRestrictU) {   // con la tarjeta visible se dibuja aunque N = 0 (antes quedaba en blanco)
       fMkChart('fcN', xs_e, disp_N, TH.c('blue'), fForceLabel(), true, decN, false, 0, true);
     } else if (fCharts['fcN']) { fCharts['fcN'].destroy(); delete fCharts['fcN']; }
     const fUlNel = document.getElementById('fUlN');

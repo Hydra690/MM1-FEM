@@ -1556,7 +1556,7 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
     yConfig.ticks.callback = v => parseFloat(v.toPrecision(6));
   }
 
-  eCharts[id] = new Chart(cvs, {
+  eCharts[id] = new DGChart(cvs, {
     type: 'line',
     data: {
       datasets: [{ data: xs.map((x, i) => ({ x: +x, y: ys[i] })), borderColor: color, backgroundColor: color + '14',
