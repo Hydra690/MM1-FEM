@@ -17,6 +17,39 @@ function fElemK(EI, le) {
 }
 
 // ── FLEXION SOLVE ─────────────────────────────────────────────
+// ── q(x) en SI e integrales con Gauss-Legendre de 5 puntos (exacto hasta grado 9) ──
+const _FGL5 = [[-0.9061798459386640,0.2369268850561891],[-0.5384693101056831,0.4786286704993665],[0,0.5688888888888889],[0.5384693101056831,0.4786286704993665],[0.9061798459386640,0.2369268850561891]];
+function fQAt(x, L) {
+  let q = 0;
+  fLoads.forEach(l => {
+    if (l.tipo==='dis' && x>=l.xa-1e-9 && x<=l.xb+1e-9) q += (+l.val||0);
+    if (l.tipo==='tri' && x>=l.xa-1e-9 && x<=l.xb+1e-9) {
+      const span=l.xb-l.xa; const tt=span>1e-12?(x-l.xa)/span:0;
+      q += (+l.va||0)*(1-tt)+(+l.vb||0)*tt;
+    }
+    if (l.tipo==='pol' && x>=l.xa-1e-9 && x<=l.xb+1e-9) { const v=evalExpr(l.expr,x,L); if(!isNaN(v)) q += fForceToSI(v); }
+  });
+  return q;
+}
+// ∫_a^b q(u)·w(u) du  (w opcional)
+function fIntQ(a, b, L, w) {
+  if (!(b > a)) return 0;
+  const h=(b-a)/2, m=(a+b)/2; let sum=0;
+  for (const [t,wt] of _FGL5) { const u=m+h*t; sum += wt*fQAt(u,L)*(w?w(u):1); }
+  return sum*h;
+}
+// V y M exactos en cualquier x a partir de la última solución (equilibrio dentro del elemento)
+function _fElemOf(xN, x) { const n=xN.length-1; let e=0; while (e<n-1 && x>=xN[e+1]-1e-12) e++; return e; }
+function fVAtX(x) {
+  const d=fLastSolveData; if (!d || !d.M_R) return 0;
+  const e=_fElemOf(d.xN,x); return d.V_right[e] + fIntQ(d.xN[e], x, d.L);
+}
+function fMAtX(x) {
+  const d=fLastSolveData; if (!d || !d.M_R) return 0;
+  const e=_fElemOf(d.xN,x), xa=d.xN[e];
+  return d.M_R[e] + d.V_right[e]*(x-xa) + fIntQ(xa, x, d.L, u => x-u);
+}
+
 function fSolveUI() {
   const btn = document.getElementById('fSolveBtn');
   const spin = document.getElementById('fSolveSpinner');
@@ -36,6 +69,56 @@ function fSolveUI() {
   });
 }
 
+// Datos de entrada (ver vFields/vPoint/vSpan en shared.js). '' si está todo bien.
+const _F_SEC_FIELDS = {
+  circ:  [['d', 'el diámetro d', 'req']],
+  circH: [['d', 'el diámetro d', 'req'], ['t', 'el espesor t', 'pos']],
+  rect:  [['b', 'el ancho b', 'req'], ['h', 'la altura h', 'req']],
+  rectH: [['b', 'el ancho b', 'req'], ['h', 'la altura h', 'req'], ['t', 'el espesor t', 'pos']],
+  Isym:  [['bf', 'el ancho de ala bf', 'req'], ['tf', 'el espesor de ala tf', 'req'], ['hw', 'la altura del alma hw', 'req'], ['tw', 'el espesor del alma tw', 'req']],
+  composite: [],
+};
+_F_SEC_FIELDS.Tsec = _F_SEC_FIELDS.Tinv = _F_SEC_FIELDS.Isym;
+function fValidate(L) {
+  const fx = v => `${fSpanFromSI(v).toFixed(3)} ${fUnitSpan}`;
+  for (let i = 0; i < fSegs.length; i++) {
+    const s = fSegs[i], p = `Segmento ${i + 1}`, st = s.secType || 'rect';
+    if (!_F_SEC_FIELDS[st]) return `${p}: tipo de sección desconocido ("${st}").`;
+    const e = vFields(s, [['E', 'el módulo E', 'req'], ...(st === 'composite' ? [['E2', 'el módulo E del segundo material', 'pos']] : []), ..._F_SEC_FIELDS[st]], p);
+    if (e) return e;
+    if (st === 'circH' && isNum(s.t) && +s.t >= +s.d / 2) return `${p}: el espesor t debe ser menor que el radio exterior.`;
+    if (st === 'rectH' && isNum(s.t) && 2 * +s.t >= Math.min(+s.b, +s.h)) return `${p}: el espesor t debe ser menor que la mitad del lado menor.`;
+    if ((st === 'Isym' || st === 'Tsec' || st === 'Tinv') && +s.tw >= +s.bf) return `${p}: el alma (tw) no puede ser más ancha que el ala (bf).`;
+  }
+  for (let i = 0; i < fSupports.length; i++) {
+    const sp = fSupports[i], p = `Apoyo ${i + 1}`;
+    const e = vPoint(sp.x, L, p, fx) || vFields(sp, [['kV', 'la rigidez del resorte vertical', 'pos'], ['kTheta', 'la rigidez del resorte de giro', 'pos']], p)
+           || vFinite(sp, ['deltaV', 'deltaTheta'], p);
+    if (e) return e;
+  }
+  for (let i = 0; i < fLoads.length; i++) {
+    const l = fLoads[i], p = `Carga ${i + 1}`;
+    let e = '';
+    if (l.tipo === 'pun' || l.tipo === 'mom' || l.tipo === 'axial') e = vPoint(l.x, L, p, fx) || vFinite(l, ['val'], p);
+    else if (l.tipo === 'dis') e = vSpan(l, L, p, fx) || vFinite(l, ['val'], p);
+    else if (l.tipo === 'tri') e = vSpan(l, L, p, fx) || vFinite(l, ['va', 'vb'], p);
+    else if (l.tipo === 'pol') e = vSpan(l, L, p, fx);
+    else if (l.tipo === 'temp') e = vSpan(l, L, p, fx) || vFinite(l, ['T_inf', 'T_sup', 'alpha'], p);
+    else e = `${p}: tipo de carga desconocido ("${l.tipo}").`;
+    if (e) return e;
+  }
+  // Movimientos de cuerpo rígido (la viga no tiene rótulas internas): hace falta impedir la
+  // traslación vertical y el giro: dos apoyos verticales en x distintos, o uno con empotramiento.
+  const vSup = fSupports.filter(sp => sp.restrictV || +sp.kV > 0);
+  const rot = fSupports.some(sp => sp.restrictTheta || +sp.kTheta > 0);
+  if (!vSup.length) return 'Estructura inestable: ningún apoyo impide el desplazamiento vertical de la viga.';
+  if (!rot && new Set(vSup.map(sp => (+sp.x).toFixed(9))).size < 2)
+    return 'Estructura inestable: con un solo apoyo vertical y sin empotramiento, la viga puede girar. Agregá otro apoyo vertical o empotrá el apoyo.';
+  if (fLoads.some(l => l.tipo === 'axial' && Math.abs(+l.val || 0) > 0) && !fSupports.some(sp => sp.restrictU))
+    return 'Estructura inestable: hay una carga axial y ningún apoyo impide el desplazamiento horizontal.';
+  return '';
+}
+
 function fSolve() {
   fShowErr('');
   _fSecCache = new Map();   // activate per-solve cache; cleared after solve
@@ -50,6 +133,8 @@ function fSolve() {
   for (let i=0;i<fSegs.length;i++) {
     if (fSegs[i].xb<=fSegs[i].xa) { fShowErr(`Segmento ${i+1} con longitud inválida.`); return; }
   }
+
+  { const vErr = fValidate(L); if (vErr) { fShowErr(vErr); return; } }
 
   // Validate section stiffness
   for (let i=0;i<fSegs.length;i++) {
@@ -88,8 +173,35 @@ function fSolve() {
     }
   }
 
-  const nEl  = fSegs.length * nps;
-  const le   = L / nEl;
+  // ── Malla: nodo en cada apoyo, carga puntual, momento, borde de segmento y borde de
+  //    carga repartida (nada se "redondea" al nodo más cercano); cada tramo entre esos
+  //    puntos se divide en partes proporcionales a su largo.
+  const brk = [0, L];
+  fSegs.forEach(s => brk.push(+s.xa, +s.xb));
+  fSupports.forEach(s => brk.push(+s.x || 0));
+  fLoads.forEach(l => {
+    if (l.tipo === 'pun' || l.tipo === 'mom' || l.tipo === 'axial') brk.push(+l.x || 0);
+    else { if (l.xa !== undefined) brk.push(+l.xa); if (l.xb !== undefined) brk.push(+l.xb); }
+  });
+  const pts = brk.map(x => Math.max(0, Math.min(L, x))).filter(isFinite).sort((a, b) => a - b)
+                 .filter((x, i, a) => i === 0 || x - a[i - 1] > L * 1e-9);
+  const nTarget = fSegs.length * nps;
+  const xN = [pts[0]];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const m = Math.max(1, Math.round(nTarget * (b - a) / L));
+    for (let k = 1; k <= m; k++) xN.push(k === m ? b : a + (b - a) * k / m);
+  }
+  const nEl  = xN.length - 1;
+  const le   = L / nEl;                     // largo medio (solo referencia)
+  const leA  = new Float64Array(nEl);
+  for (let e = 0; e < nEl; e++) leA[e] = xN[e + 1] - xN[e];
+  const nodeAt = x => {                      // nodo de la malla en x (por construcción, exacto)
+    let lo = 0, hi = nEl;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xN[m] <= x) lo = m; else hi = m; }
+    return Math.abs(xN[hi] - x) < Math.abs(xN[lo] - x) ? hi : lo;
+  };
+  const xmE = e => (xN[e] + xN[e + 1]) / 2;
   // nNodes = nEl+1; DOFs = 2 per node: [v0,θ0, v1,θ1, ..., vN,θN]
   const nDof = 2 * (nEl + 1);
 
@@ -103,10 +215,10 @@ function fSolve() {
 
   // Assemble stiffness into banded storage
   for (let e=0;e<nEl;e++) {
-    const xm = (e+0.5)*le;
+    const xm = xmE(e);
     const EI = fGetEI_at(xm);
     EIe[e] = EI;
-    const ke = fElemK(EI, le);
+    const ke = fElemK(EI, leA[e]);
     const dofs = [2*e, 2*e+1, 2*(e+1), 2*(e+1)+1];
     for (let i=0;i<4;i++) {
       const gi = dofs[i];
@@ -122,30 +234,20 @@ function fSolve() {
   // For uniform q over element: Fe = q*le/2 * [1, le/6, 1, -le/6]
   // For general q: use 5-point Gauss quadrature
   for (let e=0;e<nEl;e++) {
-    const x1=e*le, x2=(e+1)*le;
+    const x1=xN[e], x2=xN[e+1], le=leA[e];
     let f0=0,f1=0,f2=0,f3=0;
-    const nG=5;
-    for (let g=0;g<nG;g++) {
-      const xi = x1+(x2-x1)*(g+0.5)/nG;
-      let q=0;
-      fLoads.forEach(l=>{
-        if(l.tipo==='dis'&&xi>=l.xa-1e-9&&xi<=l.xb+1e-9) q+=(+l.val||0);
-        if(l.tipo==='tri'&&xi>=l.xa-1e-9&&xi<=l.xb+1e-9){
-          const span=l.xb-l.xa; const tt=span>1e-12?(xi-l.xa)/span:0;
-          q+=(+l.va||0)*(1-tt)+(+l.vb||0)*tt;
-        }
-        if(l.tipo==='pol'&&xi>=l.xa-1e-9&&xi<=l.xb+1e-9){
-          const v=evalExpr(l.expr,xi,L); if(!isNaN(v)) q+=fForceToSI(v);
-        }
-      });
-      const t=(xi-x1)/le;  // [0,1]
-      const dxi=(x2-x1)/nG;
+    // Gauss-Legendre de 5 puntos: exacto para N_i (cúbicas) × q hasta grado 6
+    for (const [gp, gw] of _FGL5) {
+      const t  = (gp + 1) / 2;          // [0,1]
+      const xi = x1 + (x2 - x1) * t;
+      const q  = fQAt(xi, L);
+      const dxi = gw * (x2 - x1) / 2;
       // Hermite shape functions N1=(1-3t²+2t³), N2=le*t(1-t)², N3=(3t²-2t³), N4=le*t²(t-1)
       f0 += q*(1-3*t**2+2*t**3)*dxi;
       f1 += q*le*t*(1-t)**2*dxi;
       f2 += q*(3*t**2-2*t**3)*dxi;
       f3 += q*le*t**2*(t-1)*dxi;
-      qVis[e] += q*(x2-x1)/nG;
+      qVis[e] += q*dxi;
     }
     qVis[e] /= le;  // average q
     const d=[2*e,2*e+1,2*(e+1),2*(e+1)+1];
@@ -158,21 +260,8 @@ function fSolve() {
   //   F[v_j]  += P·(3t²-2t³),    F[θ_j] += P·le·t²·(t-1)
   // Moments are applied directly to the rotation DOF of the nearest node.
   fLoads.forEach(l => {
-    if (l.tipo==='pun') {
-      const xi = Math.max(0, Math.min(L, +l.x || 0));
-      const P  = +l.val || 0;
-      const e  = Math.min(Math.floor(xi / le), nEl - 1);
-      const t  = (xi - e * le) / le;                       // local [0,1]
-      F[2*e]       += P * (1 - 3*t**2 + 2*t**3);
-      F[2*e+1]     += P * le * t * (1-t)**2;
-      F[2*(e+1)]   += P * (3*t**2 - 2*t**3);
-      F[2*(e+1)+1] += P * le * t**2 * (t-1);
-    }
-    if (l.tipo==='mom') {
-      const xi = Math.max(0, Math.min(L, +l.x || 0));
-      const idx = Math.min(Math.round(xi / le), nEl);
-      F[2*idx+1] += (+l.val || 0);                         // already SI (N·m)
-    }
+    if (l.tipo==='pun') F[2*nodeAt(Math.max(0, Math.min(L, +l.x || 0)))]   += (+l.val || 0);   // SI (N)
+    if (l.tipo==='mom') F[2*nodeAt(Math.max(0, Math.min(L, +l.x || 0)))+1] += (+l.val || 0);   // SI (N·m)
   });
 
   // Thermal gradient loads — equivalent nodal moments from Hermite shape functions
@@ -188,7 +277,7 @@ function fSolve() {
     const dT    = (+l.T_inf || 0) - (+l.T_sup || 0);  // ΔT = T_bottom − T_top (sign: top hotter → dT < 0 → upward)
     if (Math.abs(dT) < 1e-14) return;
     for (let e = 0; e < nEl; e++) {
-      const xm = (e + 0.5) * le;
+      const xm = xmE(e);
       if (xm < xa_t - 1e-9 || xm > xb_t + 1e-9) continue;
       const h = fGetH_at(xm);
       if (h <= 0) continue;
@@ -211,13 +300,15 @@ function fSolve() {
   const rawPrescribed = []; // { dof, val } — DOF rígido con desplazamiento prescrito (0 = sin asentamiento)
   const rawSprings = []; // [{dof, k_SI}]
   fSupports.forEach(sup => {
-    const ni = Math.min(Math.round(Math.max(0, sup.x) / le), nEl);
+    const ni = nodeAt(Math.max(0, Math.min(L, +sup.x || 0)));
+    // Resorte: su base puede estar corrida δ (asentamiento, tensor acortado, holgura ya cerrada):
+    // la fuerza del resorte es k·(δ − v).
     if (sup.restrictV) {
-      if (sup.kV != null) rawSprings.push({ dof: 2*ni,   k: sup.kV   });  // already SI (N/m)
+      if (sup.kV != null) rawSprings.push({ dof: 2*ni,   k: sup.kV,     d0: +(sup.deltaV     || 0) });  // SI (N/m)
       else                rawPrescribed.push({ dof: 2*ni,     val: +(sup.deltaV     || 0) });
     }
     if (sup.restrictTheta) {
-      if (sup.kTheta != null) rawSprings.push({ dof: 2*ni+1, k: sup.kTheta });  // already SI (N·m/rad)
+      if (sup.kTheta != null) rawSprings.push({ dof: 2*ni+1, k: sup.kTheta, d0: +(sup.deltaTheta || 0) });  // SI (N·m/rad)
       else                    rawPrescribed.push({ dof: 2*ni+1, val: +(sup.deltaTheta || 0) });
     }
   });
@@ -232,7 +323,7 @@ function fSolve() {
   }
 
   // Añadir rigidez de resortes a la diagonal (banded diagonal = index bw)
-  rawSprings.forEach(({ dof, k }) => { KB[dof][bw] += k; });
+  rawSprings.forEach(({ dof, k, d0 }) => { KB[dof][bw] += k; F[dof] += k * (d0 || 0); });
 
   // BC application on a copy of the banded matrix
   const KBf = KB.map(r => new Float64Array(r));
@@ -304,56 +395,6 @@ function fSolve() {
     th_nodes[i] = u_vec[2*i+1];
   }
 
-  // ── BENDING MOMENT: nodal values from Hermite d²v/dx² ────────
-  const M_nodes = new Float64Array(nEl+1);
-  const M_cnt   = new Float64Array(nEl+1);
-  const M_elem  = new Float64Array(nEl);
-
-  for (let e=0;e<nEl;e++) {
-    const vi=v_nodes[e], ti=th_nodes[e], vj=v_nodes[e+1], tj=th_nodes[e+1];
-    const EI=EIe[e]; const h=le;
-    // M at left node (ξ=0):  EI/h² · (-6vi - 4h·θi + 6vj - 2h·θj)
-    const M_left_val  = EI/h**2 * (-6*vi - 4*h*ti + 6*vj - 2*h*tj);
-    // M at right node (ξ=1): EI/h² · ( 6vi + 2h·θi - 6vj + 4h·θj)
-    const M_right_val = EI/h**2 * ( 6*vi + 2*h*ti - 6*vj + 4*h*tj);
-    M_nodes[e]   += M_left_val;  M_cnt[e]++;
-    M_nodes[e+1] += M_right_val; M_cnt[e+1]++;
-    M_elem[e]     = 0.5*(M_left_val + M_right_val);
-  }
-  for (let i=0;i<=nEl;i++) { if(M_cnt[i]>0) M_nodes[i] /= M_cnt[i]; }
-
-  // ── THERMAL MOMENT CORRECTION ─────────────────────────────────
-  // The FEM recovers M_FEM = EI·κ_actual from displacements.
-  // Real (stress-generating) moment: M_real = EI·(κ_actual − κ_T) = M_FEM − EI·κ_T
-  // Subtract the free thermal curvature contribution from M_nodes and M_elem.
-  fLoads.forEach(l => {
-    if (l.tipo !== 'temp') return;
-    const xa_t  = Math.max(0, +l.xa  || 0);
-    const xb_t  = Math.min(L, +l.xb  || L);
-    const alpha = Math.abs(+l.alpha   || 12e-6);
-    const dT    = (+l.T_inf || 0) - (+l.T_sup || 0);  // mismo signo que ensamblado de cargas
-    if (Math.abs(dT) < 1e-14) return;
-    // Correct nodal moments
-    for (let i = 0; i <= nEl; i++) {
-      const x = i * le;
-      if (x < xa_t - 1e-9 || x > xb_t + 1e-9) continue;
-      const h = fGetH_at(x);
-      if (h <= 0) continue;
-      // EI at node: average of adjacent elements
-      const EI_L = i > 0   ? EIe[i - 1] : EIe[0];
-      const EI_R = i < nEl ? EIe[i]     : EIe[nEl - 1];
-      M_nodes[i] -= ((EI_L + EI_R) / 2) * (alpha * dT / h);
-    }
-    // Correct element midpoint moments
-    for (let e = 0; e < nEl; e++) {
-      const xm = (e + 0.5) * le;
-      if (xm < xa_t - 1e-9 || xm > xb_t + 1e-9) continue;
-      const h = fGetH_at(xm);
-      if (h <= 0) continue;
-      M_elem[e] -= EIe[e] * (alpha * dT / h);
-    }
-  });
-
   // Reactions: R_i = sum_j(K[i][j]*u[j]) - F[i] — use original banded KB
   const reactions = {};
   fixedDofs.forEach(i=>{
@@ -364,8 +405,8 @@ function fSolve() {
   });
   // Spring reactions: the spring opposes displacement → R = -k * u
   // (sign convention: +v = upward; downward deflection u < 0 → spring pushes up → R > 0)
-  rawSprings.forEach(({ dof, k }) => {
-    reactions[dof] = -k * u_vec[dof];
+  rawSprings.forEach(({ dof, k, d0 }) => {
+    reactions[dof] = k * ((d0 || 0) - u_vec[dof]);
   });
 
   // ── SHEAR FORCE: equilibrio estático (sin oscilaciones FEM) ──
@@ -381,9 +422,7 @@ function fSolve() {
   });
   fLoads.forEach(l => {
     if (l.tipo === 'pun') {
-      const xi = Math.max(0, Math.min(L, +l.x || 0));
-      const ni = Math.min(Math.round(xi / le), nEl);
-      nodeNetV[ni] += (+l.val || 0);  // already SI (N)
+      nodeNetV[nodeAt(Math.max(0, Math.min(L, +l.x || 0)))] += (+l.val || 0);  // already SI (N)
     }
   });
   // V justo antes (V_left) y justo después (V_right) de cada nodo
@@ -393,7 +432,7 @@ function fSolve() {
   const V_right = new Float64Array(nEl + 1);
   V_right[0] = nodeNetV[0];
   for (let e = 0; e < nEl; e++) {
-    V_left[e+1]  = V_right[e] + qVis[e] * le;
+    V_left[e+1]  = V_right[e] + fIntQ(xN[e], xN[e+1], L);
     V_right[e+1] = V_left[e+1] + nodeNetV[e+1];
   }
   // Datos para el gráfico: un punto por nodo + puntos extra en discontinuidades
@@ -401,7 +440,7 @@ function fSolve() {
   const V_data = [];
   xs_v.push((0).toFixed(5)); V_data.push(fForceFromSI(V_right[0]));
   for (let i = 1; i <= nEl; i++) {
-    const x = (i * le).toFixed(5);
+    const x = xN[i].toFixed(6);
     xs_v.push(x); V_data.push(fForceFromSI(V_left[i]));
     // Agregar salto en nodos intermedios (no en el último nodo — no hay viga más allá de x=L)
     if (i < nEl && Math.abs(V_right[i] - V_left[i]) > 1e-4) {
@@ -410,12 +449,66 @@ function fSolve() {
   }
   const V_nodes = V_left;
 
+  // ── MOMENTO FLECTOR: equilibrio estático (exacto, con saltos) ──
+  // Dentro de cada elemento: M(x) = M(x_e⁺) + V(x_e⁺)·(x − x_e) + ∫(x − u)·q(u) du.
+  // En cada nudo, un par aplicado o una reacción de momento (empotramiento o resorte rotacional)
+  // produce un salto ΔM = −M_nudo (antihorario +). Así M no arrastra el error q·lₑ²/12 de la
+  // curvatura de Hermite, los saltos no se promedian, y con gradiente térmico no hace falta
+  // corrección: el equilibrio da directamente el momento real (el que produce tensiones).
+  const nodeNetM = new Float64Array(nEl + 1);
+  fixedDofs.forEach(dof => { if (dof % 2 === 1) nodeNetM[(dof - 1) / 2] += reactions[dof] || 0; });
+  rawSprings.forEach(({ dof }) => { if (dof % 2 === 1) nodeNetM[(dof - 1) / 2] += reactions[dof] || 0; });
+  fLoads.forEach(l => { if (l.tipo === 'mom') nodeNetM[nodeAt(Math.max(0, Math.min(L, +l.x || 0)))] += (+l.val || 0); });
+  const M_L = new Float64Array(nEl + 1), M_R = new Float64Array(nEl + 1);
+  const M_ext = [];   // máximos/mínimos locales dentro de un elemento (donde V = 0)
+  const Vscale = Math.max(...Array.from(V_right).map(Math.abs), ...Array.from(V_left).map(Math.abs), 1e-30);
+  M_R[0] = -nodeNetM[0];
+  for (let e = 0; e < nEl; e++) {
+    const xa = xN[e], xb = xN[e+1];
+    M_L[e+1] = M_R[e] + V_right[e]*(xb - xa) + fIntQ(xa, xb, L, u => xb - u);
+    M_R[e+1] = M_L[e+1] - nodeNetM[e+1];
+    const Va = V_right[e], Vb = V_left[e+1];
+    if (Va*Vb < 0 && Math.abs(Va) > 1e-9*Vscale && Math.abs(Vb) > 1e-9*Vscale) {
+      let lo = xa, hi = xb;
+      for (let it = 0; it < 60; it++) {
+        const mid = 0.5*(lo + hi), Vm = Va + fIntQ(xa, mid, L);
+        if (Vm*Va > 0) lo = mid; else hi = mid;
+      }
+      const xr = 0.5*(lo + hi);
+      M_ext.push({ x: xr, M: M_R[e] + Va*(xr - xa) + fIntQ(xa, xr, L, u => xr - u), e });
+    }
+  }
+  // Un valor por nudo (el lado de mayor |M|) para tablas, σ y exportación; los dos lados quedan en M_L / M_R
+  const M_nodes = new Float64Array(nEl + 1);
+  for (let i = 0; i <= nEl; i++) {
+    const a = i > 0 ? M_L[i] : M_R[i], b = i < nEl ? M_R[i] : M_L[i];
+    M_nodes[i] = Math.abs(a) >= Math.abs(b) ? a : b;
+  }
+  const M_elem = new Float64Array(nEl);
+  for (let e = 0; e < nEl; e++) M_elem[e] = 0.5*(M_R[e] + M_L[e+1]);
+  // Serie para el gráfico: salto vertical en pares y reacciones de momento + extremos interiores
+  const xs_m = [], M_data = [];
+  xs_m.push(xN[0].toFixed(6)); M_data.push(fMomentFromSI(M_R[0]));
+  for (let e = 0; e < nEl; e++) {
+    M_ext.filter(p => p.e === e).forEach(p => { xs_m.push(p.x.toFixed(6)); M_data.push(fMomentFromSI(p.M)); });
+    xs_m.push(xN[e+1].toFixed(6)); M_data.push(fMomentFromSI(M_L[e+1]));
+    if (e + 1 < nEl && Math.abs(nodeNetM[e+1]) > 1e-9) { xs_m.push(xN[e+1].toFixed(6)); M_data.push(fMomentFromSI(M_R[e+1])); }
+  }
+  // |M| máx con su x (nudos, ambos lados, y extremos interiores)
+  let MMaxVal = 0, xMMax = 0, MMaxElem = 0;
+  const _mCand = (x, M, e) => { if (Math.abs(M) > Math.abs(MMaxVal)) { MMaxVal = M; xMMax = x; MMaxElem = e; } };
+  for (let i = 0; i <= nEl; i++) {
+    if (i < nEl) _mCand(xN[i], M_R[i], i);
+    if (i > 0)   _mCand(xN[i], M_L[i], i - 1);
+  }
+  M_ext.forEach(p => _mCand(p.x, p.M, p.e));
+
   // ── ESFUERZO CORTANTE τ_max en cada elemento ────────────────
   const tau_max_elem = new Float64Array(nEl);
   for (let e = 0; e < nEl; e++) {
     // Usar el cortante de mayor magnitud en el elemento
     const V_max_abs_in_elem = Math.max(Math.abs(V_right[e]), Math.abs(V_left[e+1]));
-    const xm = (e + 0.5) * le;
+    const xm = xmE(e);
     const s = fSegs.find(s => xm >= s.xa - 1e-9 && xm <= s.xb + 1e-9) || fSegs[fSegs.length - 1];
     const props = fSecProps(s);
     if (props.Ix > 0 && props.b_for_tau_max > 0) {
@@ -428,7 +521,7 @@ function fSolve() {
   // Maxima
   const vMax  = Math.max(...Array.from(v_nodes).map(Math.abs));
   const thMax = Math.max(...Array.from(th_nodes).map(Math.abs));
-  const MMax  = Math.max(...Array.from(M_nodes).map(Math.abs));
+  const MMax  = Math.abs(MMaxVal);
   const VMax  = Math.max(...Array.from(V_left).map(Math.abs), ...Array.from(V_right).map(Math.abs));
 
   // Pre-declare axial results (populated by axial solver below, before first use)
@@ -449,25 +542,22 @@ function fSolve() {
     const F_ax  = new Float64Array(nEl+1);
     const EA_e  = new Float64Array(nEl);
     for (let e = 0; e < nEl; e++) {
-      const xm = (e + 0.5) * le;
+      const xm = xmE(e);
       const EA = fGetEA_at(xm);
       EA_e[e] = EA;
-      const k = EA / le;
+      const k = EA / leA[e];
       KB_ax[e][1]   += k;  KB_ax[e][2]   -= k;
       KB_ax[e+1][0] -= k;  KB_ax[e+1][1] += k;
     }
     fLoads.forEach(l => {
       if (l.tipo === 'axial') {
-        const xi = Math.max(0, Math.min(L, +l.x || 0));
-        const ni = Math.min(Math.round(xi / le), nEl);
-        F_ax[ni] += (+l.val || 0);
+        F_ax[nodeAt(Math.max(0, Math.min(L, +l.x || 0)))] += (+l.val || 0);
       }
     });
     const fixedAxSet = new Set();
     fSupports.forEach(sup => {
       if (sup.restrictU) {
-        const ni = Math.min(Math.round(Math.max(0, sup.x) / le), nEl);
-        fixedAxSet.add(ni);
+        fixedAxSet.add(nodeAt(Math.max(0, Math.min(L, +sup.x || 0))));
       }
     });
     const KBf_ax = KB_ax.map(r => new Float64Array(r));
@@ -482,7 +572,7 @@ function fSolve() {
     const u_axial = bandedSolve(bwAx, KBf_ax, Ff_ax);
     if (u_axial) {
       for (let e = 0; e < nEl; e++) {
-        N_elem_arr[e] = EA_e[e] * (u_axial[e+1] - u_axial[e]) / le;
+        N_elem_arr[e] = EA_e[e] * (u_axial[e+1] - u_axial[e]) / leA[e];
       }
       fixedAxSet.forEach(ni => {
         let r = 0;
@@ -496,17 +586,16 @@ function fSolve() {
   // Flexión compuesta: σ = N/A ± M·c/I
   // Composite per-layer table shown at the M_max node (pedagogical)
   let sigmaMax = 0;
-  const MMaxIdx = Array.from(M_nodes).reduce((mi,v,i,a)=>Math.abs(v)>Math.abs(a[mi])?i:mi,0);
   {
-    const xm = MMaxIdx * le;
+    const xm = xMMax;
     const s=fSegs.find(s=>xm>=s.xa-1e-9&&xm<=s.xb+1e-9)||fSegs[fSegs.length-1];
-    const M_max = M_nodes[MMaxIdx];
+    const M_max = MMaxVal;
     if (s.secType === 'composite') {
       const cp = fCompositeSecProps(s);
       const I_tr = cp.Ix, yc_global = cp.yc_global;
       const layerColors = ['#60b8f5','#f5c842','#50d4b8','#f0a060','#b090f5','#f07070'];
       if (I_tr > 0 && s.layers && s.layers.length) {
-        const N_s = N_elem_arr[Math.min(MMaxIdx, nEl - 1)] || 0;  // N at M_max location from axial solver
+        const N_s = N_elem_arr[MMaxElem] || 0;  // N at M_max location from axial solver
         // A_tr = Σ n_i · A_i (transformed area for axial)
         const A_tr = s.layers.reduce((sum, lay, li) => {
           const n = cp.layers_contribution[li].n;
@@ -542,7 +631,7 @@ function fSolve() {
         document.getElementById('fCompPanel').style.display = '';
         document.getElementById('fCompPanel').innerHTML =
           `<div class="bgrid"><div class="ic" style="grid-column:1/-1">
-             <p class="it">σ por capa &nbsp;·&nbsp; M en x=${(MMaxIdx*le).toFixed(3)} m = ${fMomentFromSI(M_max).toFixed(3)} ${fMomentLabel()} &nbsp;·&nbsp; Ȳ = ${(cp.yc*100).toFixed(2)} cm (filo inf.)${nLabel}</p>
+             <p class="it">σ por capa &nbsp;·&nbsp; M en x=${xMMax.toFixed(3)} m = ${fMomentFromSI(M_max).toFixed(3)} ${fMomentLabel()} &nbsp;·&nbsp; Ȳ = ${(cp.yc*100).toFixed(2)} cm (filo inf.)${nLabel}</p>
              ${rowsHTML}
            </div></div>`;
       }
@@ -553,11 +642,15 @@ function fSolve() {
 
   // σ_max: scan all nodes — σ = N/A ± M·c/I at extreme fibers
   const sigma_crit_nodes = new Float64Array(nEl + 1);
-  for (let ni = 0; ni <= nEl; ni++) {
-    const xm = ni * le;
+  const _sigPts = [];
+  for (let ni = 0; ni <= nEl; ni++) _sigPts.push({ ni, x: xN[ni], M: M_nodes[ni], e: Math.min(ni, nEl - 1) });
+  M_ext.forEach(p => _sigPts.push({ ni: -1, x: p.x, M: p.M, e: p.e }));
+  for (const _sp of _sigPts) {
+    const ni = _sp.ni;
+    const xm = _sp.x;
     const s = fSegs.find(s => xm >= s.xa-1e-9 && xm <= s.xb+1e-9) || fSegs[fSegs.length-1];
-    const M_ni = M_nodes[ni];
-    const e_ni = Math.min(Math.max(Math.floor(xm / le), 0), nEl - 1);
+    const M_ni = _sp.M;
+    const e_ni = _sp.e;
     const N_ni = N_elem_arr[e_ni] || 0;
     const props_ni = fSecProps(s);
     let H_total_ni;
@@ -593,7 +686,7 @@ function fSolve() {
     const localMax = Math.max(Math.abs(sig_top_ni), Math.abs(sig_bot_ni));
     if (localMax > sigmaMax) sigmaMax = localMax;
     // Store signed stress of the critical (highest |σ|) fiber
-    sigma_crit_nodes[ni] = Math.abs(sig_top_ni) >= Math.abs(sig_bot_ni) ? sig_top_ni : sig_bot_ni;
+    if (ni >= 0) sigma_crit_nodes[ni] = Math.abs(sig_top_ni) >= Math.abs(sig_bot_ni) ? sig_top_ni : sig_bot_ni;
   }
 
   // Display conversions — use nodal arrays for smooth diagrams
@@ -610,7 +703,7 @@ function fSolve() {
   const NMax        = Math.max(...Array.from(N_elem_arr).map(Math.abs));
 
   // Store results
-  fLastSolveData = { v_nodes, th_nodes, M_nodes, V_nodes, M_elem, EIe, le, nEl, L, reactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, tau_max_elem };
+  fLastSolveData = { v_nodes, th_nodes, M_nodes, M_L, M_R, M_ext, V_nodes, M_elem, EIe, le, nEl, L, reactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, tau_max_elem, xN: Float64Array.from(xN) };
 
   // Show results
   document.getElementById('fEmptyState').style.display = 'none';
@@ -620,17 +713,17 @@ function fSolve() {
   const MMaxDisp = fMomentFromSI(MMax);
   const VMaxDisp = fForceFromSI(VMax);
   document.getElementById('fMrow').innerHTML = [
-    {l:'v máx',   v:fDeflFmt(vMax),            u:fDeflLabel(),    h:false},
-    {l:'θ máx',   v:(thMax*1000).toFixed(4),   u:'mrad',          h:false},
+    {l:'<span class="sym">v</span> máx',   v:fDeflFmt(vMax),            u:fDeflLabel(),    h:false},
+    {l:'<span class="sym">θ</span> máx',   v:(thMax*1000).toFixed(4),   u:'mrad',          h:false},
     {l:'M máx',   v:MMaxDisp.toFixed(3),        u:fMomentLabel(),  h:false},
     {l:'V máx',   v:VMaxDisp.toFixed(3),        u:fForceLabel(),   h:false},
-    {l:'σ_f máx', v:disp_sigMax.toFixed(3),     u:fStressLabel(),  h:true },
-    {l:'τ_v máx', v:disp_tauMax.toFixed(3),     u:fStressLabel(),  h:true },
+    {l:'<span class="sym">σ<sub>f</sub></span> máx', v:disp_sigMax.toFixed(3),     u:fStressLabel(),  h:true },
+    {l:'<span class="sym">τ<sub>v</sub></span> máx', v:disp_tauMax.toFixed(3),     u:fStressLabel(),  h:true },
   ].map(m=>`<div class="met${m.h?' hi':''}"><p class="ml">${m.l}</p><p class="mv${m.h?' hi':''}">${m.v}<span class="mu"> ${m.u}</span></p></div>`).join('');
 
   // All diagrams use nodal coordinates xs_n for smooth continuous curves
-  const xs_n = Array.from({length:nEl+1}, (_,i)=>(i*le).toFixed(5));
-  const xs_e = Array.from({length:nEl},   (_,i)=>((i+0.5)*le).toFixed(5));
+  const xs_n = xN.map(x => x.toFixed(6));
+  const xs_e = Array.from({length:nEl},   (_,i)=>xmE(i).toFixed(6));
 
   const decM = MMaxDisp < 0.01 ? 6 : MMaxDisp < 1 ? 4 : 2;
   const decV = VMaxDisp < 0.01 ? 6 : VMaxDisp < 1 ? 4 : 2;
@@ -641,7 +734,7 @@ function fSolve() {
   fMkChart('fcQ',    xs_e, disp_qVis, '#50d4b8', fFpLLabel(),      false, 2, false, 0.35, true);
   fMkChart('fcV',    xs_n, disp_v,    '#60b8f5', fDeflLabel(),     false, 4);
   fMkChart('fcTheta',xs_n, disp_th,   '#50d4b8', 'mrad',           false, 4);
-  fMkChart('fcM',    xs_n, disp_M,    '#f5c842', fMomentLabel(),   false, decM, true);
+  fMkChart('fcM',    xs_m, M_data,    '#f5c842', fMomentLabel(),   false, decM, true, 0);
   fMkChart('fcV2',   xs_v, V_data,    '#f07070', fForceLabel(),    false, decV, false, 0);
   fMkChart('fcTau',  xs_e, disp_tau_max_elem, '#f0a060', fStressLabel(), false, decTau, false, 0.35, true);
   fMkChart('fcSig',  xs_n, disp_sigma_crit,  '#e06090', fStressLabel(), false, decSig, true);
@@ -669,13 +762,13 @@ function fSolve() {
   let rHTML = '';
   // Axial reactions (Rx) first
   Object.entries(axialReactions).forEach(([ni, R_SI]) => {
-    const xPos = (parseInt(ni) * le).toFixed(4);
+    const xPos = xN[parseInt(ni)].toFixed(4);
     rHTML += `<div class="ir"><span class="ik" style="color:var(--purple)">R_x(x=${xPos})</span><span class="iv">${fForceFromSI(R_SI).toFixed(3)} ${fForceLabel()}</span></div>`;
   });
   fixedDofs.forEach(dof => {
     const node = Math.floor(dof/2);
     const isRot = dof%2===1;
-    const xPos = (node*le).toFixed(4);
+    const xPos = xN[node].toFixed(4);
     const R_SI = reactions[dof] || 0;
     if (!isRot) {
       rHTML += `<div class="ir"><span class="ik">R_y(x=${xPos})</span><span class="iv">${fForceFromSI(R_SI).toFixed(3)} ${fForceLabel()}</span></div>`;
@@ -687,7 +780,7 @@ function fSolve() {
   rawSprings.forEach(({ dof }) => {
     const node = Math.floor(dof/2);
     const isRot = dof%2===1;
-    const xPos = (node*le).toFixed(4);
+    const xPos = xN[node].toFixed(4);
     const R_SI = reactions[dof] || 0;
     if (!isRot) {
       rHTML += `<div class="ir"><span class="ik" style="color:var(--orange)">R_y⌇(x=${xPos})</span><span class="iv">${fForceFromSI(R_SI).toFixed(3)} ${fForceLabel()}</span></div>`;
@@ -735,11 +828,10 @@ function fSolve() {
   }
 
   const vMaxIdx  = Array.from(v_nodes).reduce((mi,v,i,a)=>Math.abs(v)>Math.abs(a[mi])?i:mi,0);
-  const MMaxIdxN = Array.from(M_nodes).reduce((mi,v,i,a)=>Math.abs(v)>Math.abs(a[mi])?i:mi,0);
   document.getElementById('fTMax').innerHTML = `
-    <div class="ir"><span class="ik">x(v máx)</span><span class="iv">${(vMaxIdx*le).toFixed(4)} m</span></div>
+    <div class="ir"><span class="ik">x(v máx)</span><span class="iv">${xN[vMaxIdx].toFixed(4)} m</span></div>
     <div class="ir"><span class="ik">v máx</span><span class="iv" style="color:var(--blue)">${fDeflFmt(vMax)} ${fDeflLabel()}</span></div>
-    <div class="ir"><span class="ik">x(M máx)</span><span class="iv">${(MMaxIdxN*le).toFixed(4)} m</span></div>
+    <div class="ir"><span class="ik">x(M máx)</span><span class="iv">${xMMax.toFixed(4)} m</span></div>
     <div class="ir"><span class="ik">M máx</span><span class="iv" style="color:var(--acc)">${MMaxDisp.toFixed(3)} ${fMomentLabel()}</span></div>
     <div class="ir"><span class="ik">σ_f máx</span><span class="iv" style="color:var(--orange)">${disp_sigMax.toFixed(3)} ${fStressLabel()}</span></div>`;
 

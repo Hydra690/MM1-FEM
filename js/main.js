@@ -84,14 +84,67 @@ function saveAllAutosave() {
 restoreAutosaved();
 
 // ── SHARE-LINK LOADING ────────────────────────────────────────
-// A #?state= hash in the URL takes precedence over the autosaved session and
-// switches to the matching module.
-function loadFromHash() {
-  const f = decodeShareHash('fstate'); if (f) { fApplyProjectData(f); switchModule('flexion'); return; }
-  const t = decodeShareHash('tstate'); if (t) { tApplyProjectData(t); switchModule('torsion'); return; }
-  const a = decodeShareHash('astate'); if (a) { aApplyProjectData(a); switchModule('axial');  return; }
+// A #tz= / #fz= / #az= hash (compressed project, see shared.js) takes
+// precedence over the autosaved session and switches to the matching module.
+// The same link is printed as a QR on the exported A4 sheet.
+async function loadFromHash() {
+  let sh;
+  try { sh = await readShareHash(); }
+  catch (e) {
+    const mod = e.shareModule || 'torsion';
+    switchModule(mod);
+    ({ torsion: showErr, flexion: fShowErr, axial: aShowErr })[mod](
+      'El enlace compartido está dañado o incompleto y no se pudo abrir (se mantiene el último cálculo guardado).');
+    return;
+  }
+  if (!sh) return;
+  const mErr = moduleMismatch(sh.data, sh.module);   // p. ej. #tz= con un proyecto de Flexión
+  if (mErr) { switchModule(sh.module); ({ torsion: showErr, flexion: fShowErr, axial: aShowErr })[sh.module]('Enlace compartido: ' + mErr); return; }
+  // Si ya trabajaste en ese módulo (hay un modelo guardado) y el enlace trae otro modelo,
+  // se pregunta antes de reemplazarlo. Si se abre, el modelo anterior queda en Deshacer.
+  const getData = { torsion: tGetProjectData, flexion: fGetProjectData, axial: aGetProjectData }[sh.module];
+  const core = d => { const o = sanitizeProject(d) || {}; const c = {}; ['segs', 'loads', 'supports', 'ejes', 'barras', 'bc', 'units'].forEach(k => { if (k in o) c[k] = o[k]; }); return JSON.stringify(c); };
+  let ownModel = false;
+  try { ownModel = !!lsLoad(sh.module) && core(getData()) !== core(sh.data); } catch (e) {}
+  if (ownModel && !(await askOpenShared(sh.module))) {
+    history.replaceState(null, '', location.pathname + location.search);   // queda tu modelo; recargar no vuelve a preguntar
+    switchModule(sh.module);
+    return;
+  }
+  const push = { torsion: tPushUndo, flexion: null, axial: aPushUndo }[sh.module];   // fApplyProjectData ya guarda el paso de Deshacer
+  if (push) { try { push(); } catch (e) {} }
+  const apply = { torsion: tApplyProjectData, flexion: fApplyProjectData, axial: aApplyProjectData }[sh.module];
+  apply(sh.data);
+  switchModule(sh.module);
+  // Opening a shared link (or the QR of a sheet) shows the results directly.
+  // Delay: tApplyProjectData restores spring fields in a setTimeout(0).
+  const run = { torsion: solve, flexion: fSolveUI, axial: aSolve }[sh.module];
+  setTimeout(() => { try { run(); } catch (e) {} }, 50);
+}
+// Diálogo propio (no confirm()): se ve igual en todos los navegadores y en el celular.
+function askOpenShared(module) {
+  return new Promise(resolve => {
+    const name = MODULE_NAMES[module] || module;
+    const ov = document.createElement('div');
+    ov.className = 'share-ask';
+    ov.innerHTML = `<div class="share-ask-box" role="dialog" aria-modal="true" aria-labelledby="shareAskT">
+        <div class="share-ask-t" id="shareAskT">Abrir el proyecto compartido</div>
+        <p>Este enlace trae un proyecto de <b>${name}</b>. Si lo abrís, reemplaza el modelo que tenías en ${name}.
+           Podés volver al tuyo con <b>Deshacer</b>.</p>
+        <div class="share-ask-b">
+          <button class="btn btn-g" data-r="0">Mantener el mío</button>
+          <button class="btn btn-a" data-r="1">Abrir el enlace</button>
+        </div></div>`;
+    const done = r => { document.removeEventListener('keydown', onKey, true); ov.remove(); resolve(r); };
+    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+    ov.addEventListener('click', e => { const b = e.target.closest('button[data-r]'); if (b) done(b.dataset.r === '1'); });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(ov);
+    ov.querySelector('button[data-r="1"]').focus();
+  });
 }
 loadFromHash();
+window.addEventListener('hashchange', loadFromHash);
 
 window.addEventListener('beforeunload', saveAllAutosave);
 // visibilitychange→hidden is more reliable than beforeunload on mobile.

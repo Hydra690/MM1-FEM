@@ -163,7 +163,19 @@
   </div>
 
   <div id="resContent" style="display:none">
-    <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+      <div style="display:flex;gap:8px 18px;flex-wrap:wrap;align-items:center">
+        <label class="disc-switch" title="Muestra los nodos y elementos finitos con que se resolvió el eje">
+          <input type="checkbox" id="tDiscToggle" onchange="tSetDisc(this.checked)">
+          <span class="disc-track" aria-hidden="true"></span>
+          <span>Discretización</span>
+        </label>
+        <label class="disc-switch" id="tFineWrap" style="display:none" title="Superpone en T, φ y τ la solución con una malla mucho más fina (línea de trazos)">
+          <input type="checkbox" id="tFineToggle" onchange="tSetFine(this.checked)">
+          <span class="disc-track" aria-hidden="true"></span>
+          <span>Comparar con malla fina (<span id="tFineN">n = 40</span>)</span>
+        </label>
+      </div>
       <button class="btn btn-g" onclick="clearSelections()">Limpiar selección</button>
     </div>
 
@@ -172,28 +184,58 @@
 
     <div class="cgrid">
       <div class="cc wide">
-        <p class="ct"><span class="dot" style="background:var(--teal)"></span>Carga distribuida q(x) — <span id="ulQ">N·m/m</span></p>
+        <p class="ct"><span class="dot" style="background:var(--teal)"></span>Carga distribuida <span class="sym">q(x)</span> — <span class="sym" id="ulQ">N·m/m</span></p>
         <div class="cw" style="height:100px"><canvas id="cQ"></canvas></div>
       </div>
 
       <div class="cc">
-        <p class="ct"><span class="dot" style="background:var(--acc)"></span>Momento torsor T(x) — <span id="ulT">N·m</span></p>
+        <p class="ct"><span class="dot" style="background:var(--acc)"></span>Momento torsor <span class="sym">T(x)</span> — <span class="sym" id="ulT">N·m</span></p>
         <div class="cw" style="height:190px"><canvas id="cT"></canvas></div>
       </div>
 
       <div class="cc">
-        <p class="ct"><span class="dot" style="background:var(--blue)"></span>Ángulo de giro &#x3C6;(x) — mrad</p>
+        <p class="ct"><span class="dot" style="background:var(--blue)"></span>Ángulo de giro <span class="sym">&#x3C6;(x)</span> — <span class="sym">mrad</span></p>
         <div class="cw" style="height:190px"><canvas id="cPhi"></canvas></div>
       </div>
 
       <div class="cc">
-        <p class="ct"><span class="dot" style="background:var(--orange)"></span>Esfuerzo de corte &#x3C4;(x) — <span id="ulTau">MPa</span></p>
+        <p class="ct"><span class="dot" style="background:var(--orange)"></span>Esfuerzo de corte <span class="sym">&#x3C4;(x)</span> — <span class="sym" id="ulTau">MPa</span></p>
         <div class="cw" style="height:190px"><canvas id="cTau"></canvas></div>
       </div>
 
       <div class="cc">
-        <p class="ct"><span class="dot" style="background:var(--purple)"></span>Rigidez GJ(x) — <span id="ulGJ">kN·m²</span></p>
+        <p class="ct"><span class="dot" style="background:var(--purple)"></span>Rigidez <span class="sym">GJ(x)</span> — <span class="sym" id="ulGJ">kN·m²</span></p>
         <div class="cw" style="height:190px"><canvas id="cGJ"></canvas></div>
+      </div>
+    </div>
+
+    <!-- ── DISCRETIZACIÓN (malla de elementos finitos) ────────── -->
+    <div class="stp-card" id="tDiscCard" style="display:none">
+      <div class="stp-head">
+        <p class="stp-title"><span class="dot" style="background:var(--acc)"></span>Malla de elementos finitos</p>
+        <span class="stp-xbadge" id="tDiscStats">—</span>
+      </div>
+      <p id="tDiscStale" class="tdisc-note" style="display:none;color:var(--orange)">Los datos cambiaron después de calcular: recalculá para ver la malla actual.</p>
+      <div class="tdisc-legend">
+        <span><svg width="10" height="10" aria-hidden="true"><path d="M5,0 L10,5 L5,10 L0,5 Z" fill="#f5c842"/></svg> nodo obligatorio (apoyo, par puntual, borde de carga repartida, cambio de sección)</span>
+        <span><svg width="22" height="10" aria-hidden="true"><rect x="0" y="1" width="11" height="8" fill="#1d2226" stroke="#aab6c2" stroke-width=".8"/><rect x="11" y="1" width="11" height="8" fill="#34404a" stroke="#aab6c2" stroke-width=".8"/></svg> elementos</span>
+        <span id="tFineLeg" style="display:none"><svg width="22" height="10" aria-hidden="true"><line x1="0" y1="5" x2="22" y2="5" stroke="#b5b1a8" stroke-width="1.4" stroke-dasharray="5 4"/></svg> en los gráficos: malla fina (n = <span id="tFineLegN">40</span> por segmento)</span>
+        <span id="tDiscEqNote" style="display:none"><svg width="22" height="10" aria-hidden="true"><line x1="0" y1="5" x2="22" y2="5" stroke="#ece9e2" stroke-dasharray="5 3"/></svg> sección variable: cada elemento es un cilindro de GJ constante equivalente; a trazos, la forma real</span>
+      </div>
+      <div id="tDiscMesh" class="tdisc-mesh"></div>
+      <p class="tdisc-note">Entre los nodos obligatorios, los elementos se reparten según la longitud (≈ elementos/segmento × segmentos). En cada elemento GJ es constante; T y τ se dan en sus dos extremos y en los gráficos aparece un punto por extremo. Tocá un elemento del esquema, de un gráfico o de la tabla.</p>
+      <div class="tdisc-grid">
+        <div class="tdisc-elem" id="tDiscElem"></div>
+        <div class="tdisc-tablewrap">
+          <div class="tdisc-tablehead"><span class="it" style="margin:0">Tabla de elementos</span><button class="btn btn-g" onclick="tDiscCSV()">&#x1F4C4; CSV</button></div>
+          <div id="tDiscTable" class="tdisc-table"></div>
+        </div>
+      </div>
+      <div class="tconv">
+        <div class="tdisc-tablehead"><span class="it" style="margin:0">Estudio de convergencia</span>
+          <span style="display:flex;gap:6px"><button class="btn btn-g" id="tConvCsv" style="display:none" onclick="tConvCSV()">&#x1F4C4; CSV</button><button class="btn btn-g tconv-btn" id="tConvBtn" onclick="tConvRun()">Calcular con n = 1 … 80</button></span></div>
+        <p class="tdisc-note">Resuelve el mismo eje con mallas cada vez más finas y muestra cuánto cambian φ máx, |τ| máx y T<sub>A</sub>. La referencia es la malla más fina.</p>
+        <div id="tConvOut"></div>
       </div>
     </div>
 
@@ -377,39 +419,39 @@
     <!-- Longitudinal diagrams -->
     <div class="flex-charts">
       <div class="cc wide">
-        <p class="ct"><span class="dot" style="background:var(--teal)"></span>Carga distribuida q(x) — <span id="fUlQ">N/m</span></p>
+        <p class="ct"><span class="dot" style="background:var(--teal)"></span>Carga distribuida <span class="sym">q(x)</span> — <span class="sym" id="fUlQ">N/m</span></p>
         <div class="cw" style="height:80px"><canvas id="fcQ"></canvas></div>
       </div>
       <div class="cc">
-        <p class="ct"><span class="dot" style="background:var(--blue)"></span>Deflexión v(x) — mm</p>
+        <p class="ct"><span class="dot" style="background:var(--blue)"></span>Deflexión <span class="sym">v(x)</span> — <span class="sym">mm</span></p>
         <div class="cw" style="height:180px"><canvas id="fcV"></canvas></div>
       </div>
       <div class="cc">
-        <p class="ct"><span class="dot" style="background:var(--teal)"></span>Giro θ(x) — mrad</p>
+        <p class="ct"><span class="dot" style="background:var(--teal)"></span>Giro <span class="sym">θ(x)</span> — <span class="sym">mrad</span></p>
         <div class="cw" style="height:180px"><canvas id="fcTheta"></canvas></div>
       </div>
       <div class="cc">
-        <p class="ct"><span class="dot" style="background:var(--acc)"></span>Momento flector M(x) — <span id="fUlM">N·m</span> <span style="opacity:.5;font-size:9px">(+flexi&#xF3;n ↓)</span></p>
+        <p class="ct"><span class="dot" style="background:var(--acc)"></span>Momento flector <span class="sym">M(x)</span> — <span class="sym" id="fUlM">N·m</span> <span style="opacity:.5;font-size:9px">(+flexi&#xF3;n ↓)</span></p>
         <div class="cw" style="height:180px"><canvas id="fcM"></canvas></div>
       </div>
       <div class="cc" id="fNCard" style="display:none">
-        <p class="ct"><span class="dot" style="background:var(--purple)"></span>Fuerza normal N(x) — <span id="fUlN">kN</span></p>
+        <p class="ct"><span class="dot" style="background:var(--purple)"></span>Fuerza normal <span class="sym">N(x)</span> — <span class="sym" id="fUlN">kN</span></p>
         <div class="cw" style="height:180px"><canvas id="fcN"></canvas></div>
       </div>
       <div class="cc">
-        <p class="ct"><span class="dot" style="background:var(--red)"></span>Cortante V(x) — <span id="fUlV">N</span></p>
+        <p class="ct"><span class="dot" style="background:var(--red)"></span>Cortante <span class="sym">V(x)</span> — <span class="sym" id="fUlV">N</span></p>
         <div class="cw" style="height:180px"><canvas id="fcV2"></canvas></div>
       </div>
       <div class="cc">
-        <p class="ct"><span class="dot" style="background:var(--orange)"></span>Esfuerzo Cortante τ(x) — <span id="fUlTauV">MPa</span></p>
+        <p class="ct"><span class="dot" style="background:var(--orange)"></span>Esfuerzo Cortante <span class="sym">τ(x)</span> — <span class="sym" id="fUlTauV">MPa</span></p>
         <div class="cw" style="height:180px"><canvas id="fcTau"></canvas></div>
       </div>
       <div class="cc">
-        <p class="ct"><span class="dot" style="background:#e06090"></span>Tensión Normal σ(x) — <span id="fUlSig">MPa</span> <span style="opacity:.5;font-size:9px">(fibra crítica)</span></p>
+        <p class="ct"><span class="dot" style="background:#e06090"></span>Tensión Normal <span class="sym">σ(x)</span> — <span class="sym" id="fUlSig">MPa</span> <span style="opacity:.5;font-size:9px">(fibra crítica)</span></p>
         <div class="cw" style="height:180px"><canvas id="fcSig"></canvas></div>
       </div>
       <div class="cc" id="fRasCard" style="display:none">
-        <p class="ct"><span class="dot" style="background:var(--teal)"></span>Fuerza rasante q(x) = VQ/I &nbsp;—&nbsp; <span id="fUlRas">kN/m</span></p>
+        <p class="ct"><span class="dot" style="background:var(--teal)"></span>Fuerza rasante <span class="sym">q(x) = VQ/I</span> &nbsp;—&nbsp; <span class="sym" id="fUlRas">kN/m</span></p>
         <div class="r2" style="margin:4px 0 6px">
           <div class="f">
             <label>y<sub>corte</sub> desde abajo (<span class="fRasUnitLbl">cm</span>)</label>
@@ -636,19 +678,19 @@
       <div class="mrow" id="eMrow"></div>
       <div class="cgrid">
         <div class="cc wide">
-          <p class="ct"><span class="dot" style="background:var(--blue)"></span>Desplazamiento u(x) — mm</p>
+          <p class="ct"><span class="dot" style="background:var(--blue)"></span>Desplazamiento <span class="sym">u(x)</span> — <span class="sym">mm</span></p>
           <div class="cw" style="height:130px"><canvas id="ecU"></canvas></div>
         </div>
         <div class="cc">
-          <p class="ct"><span class="dot" style="background:var(--acc)"></span>Fuerza normal N(x) — <span id="elN">kN</span></p>
+          <p class="ct"><span class="dot" style="background:var(--acc)"></span>Fuerza normal <span class="sym">N(x)</span> — <span class="sym" id="elN">kN</span></p>
           <div class="cw" style="height:160px"><canvas id="ecN"></canvas></div>
         </div>
         <div class="cc">
-          <p class="ct"><span class="dot" style="background:var(--orange)"></span>Tensión σ(x) — <span id="elSig">MPa</span></p>
+          <p class="ct"><span class="dot" style="background:var(--orange)"></span>Tensión <span class="sym">σ(x)</span> — <span class="sym" id="elSig">MPa</span></p>
           <div class="cw" style="height:160px"><canvas id="ecSig"></canvas></div>
         </div>
         <div class="cc wide">
-          <p class="ct"><span class="dot" style="background:var(--teal)"></span>Deformación unitaria ε(x) — µε</p>
+          <p class="ct"><span class="dot" style="background:var(--teal)"></span>Deformación unitaria <span class="sym">ε(x)</span> — <span class="sym">µε</span></p>
           <div class="cw" style="height:130px"><canvas id="ecEps"></canvas></div>
         </div>
       </div>

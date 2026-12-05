@@ -53,7 +53,7 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
 
   const chart = new Chart(document.getElementById(id), {
     type:'line',
-    data:{labels,datasets:[{data,borderColor:color,backgroundColor:color+'14',fill:true,tension:stepped?0:tension,pointRadius:0,pointHoverRadius:4,pointHitRadius:12,borderWidth:1.5,stepped:stepped||false}]},
+    data:{datasets:[{data:labels.map((x,i)=>({x:+x,y:data[i]})),borderColor:color,backgroundColor:color+'14',fill:true,tension:stepped?0:tension,pointRadius:0,pointHoverRadius:4,pointHitRadius:12,borderWidth:1.5,stepped:stepped||false}]},
     options:{responsive:true,maintainAspectRatio:false,animation:{duration:280},interaction:{mode:'nearest',intersect:false},
       onClick:(evt,elements,ci)=>{
         // Wrapped so a redraw error can't bubble through the Chart.js CDN bundle
@@ -63,8 +63,10 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
           if(pts.length){
             fSelectedPoints[id]=pts[0].index;
             fLastClickedChart = id;
-            fMkChart(id,labels,data,color,yLbl,stepped,dec,reverseY,tension,includeZero);
-            drawBeamDiagram();
+            setTimeout(() => {
+              try { fMkChart(id,labels,data,color,yLbl,stepped,dec,reverseY,tension,includeZero); drawBeamDiagram(); }
+              catch(err) { console.error('Error al redibujar la gráfica de flexión:', err); }
+            }, 0);
           }
         } catch(err) { console.error('Error en click de gráfica de flexión:', err); }
       },
@@ -72,8 +74,8 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
       plugins:{legend:{display:false},annotation:{annotations},
         tooltip:{enabled:true,backgroundColor:'#1b1b1b',borderColor:'rgba(255,255,255,0.07)',borderWidth:1,titleColor:'#8c8880',bodyColor:'#ede9e3',
           titleFont:{family:'DM Mono',size:10},bodyFont:{family:'DM Mono',size:12},
-          callbacks:{title:items=>`x = ${parseFloat(items[0].label).toFixed(4)} m`,label:c=>`y = ${fmtVal(c.parsed.y,dec)} ${yLbl}`}}},
-      scales:{x:{grid:{color:'rgba(255,255,255,0.03)'},ticks:{color:'#505048',font:{family:'DM Mono,monospace',size:10},maxTicksLimit:6,callback: function(v){ return parseFloat(this.getLabelForValue(v)).toFixed(3); }}},y:yConfig}
+          callbacks:{title:items=>`x = ${items[0].parsed.x.toFixed(4)} m`,label:c=>`y = ${fmtVal(c.parsed.y,dec)} ${yLbl}`}}},
+      scales:{x:{type:'linear',min:+labels[0],max:+labels[labels.length-1],grid:{color:'rgba(255,255,255,0.03)'},ticks:{color:'#505048',font:{family:'DM Mono,monospace',size:10},maxTicksLimit:6,callback:v=>(+v).toFixed(3)}},y:yConfig}
     }
   });
   fCharts[id] = chart;
@@ -652,8 +654,13 @@ function drawBeamDiagram() {
   for(const cid of orderedCharts){
     if(fSelectedPoints[cid]!==undefined && fLastSolveData){
       const idx=fSelectedPoints[cid];
+      // x del punto tocado, leído del propio gráfico (V y M tienen puntos extra en saltos y extremos)
+      const _ch = fCharts[cid], _pt = _ch && _ch.data.datasets[0].data[idx];
+      if (_pt && isFinite(_pt.x)) { selXm = _pt.x; break; }
       const isNode=(cid==='fcV'||cid==='fcTheta'||cid==='fcM');
-      selXm = isNode ? idx*fLastSolveData.le : (idx+0.5)*fLastSolveData.le;
+      const xNs = fLastSolveData.xN;
+      selXm = xNs ? (isNode ? xNs[Math.min(idx, xNs.length - 1)] : (xNs[idx] + xNs[Math.min(idx + 1, xNs.length - 1)]) / 2)
+                  : (isNode ? idx*fLastSolveData.le : (idx+0.5)*fLastSolveData.le);
       break;
     }
   }
@@ -742,10 +749,10 @@ function drawFlexSection(xPos) {
   // M and V at xPos
   let M_at_x = 0, V_at_x = 0;
   if (fLastSolveData) {
-    const { M_nodes, V_nodes, le, nEl } = fLastSolveData;
-    const ni = Math.min(Math.round(xPos/le), nEl);
-    M_at_x = M_nodes[ni] || 0;
-    V_at_x = V_nodes ? (V_nodes[ni] || 0) : 0;
+    const { M_nodes, V_nodes, le, nEl, xN } = fLastSolveData;
+    const ni = fNodeNear(xPos);
+    M_at_x = fLastSolveData.M_R ? fMAtX(xPos) : (M_nodes[ni] || 0);
+    V_at_x = fLastSolveData.M_R ? fVAtX(xPos) : (V_nodes ? (V_nodes[ni] || 0) : 0);
   }
 
   const isComposite = seg.secType === 'composite';
@@ -1370,20 +1377,10 @@ function fInit() {
 
 // ── GUARDAR / CARGAR PROYECTO ─────────────────────────────────
 function fSaveProject() {
-  const nEl = document.getElementById('fN');
-  const data = {
-    version: '3.5',
-    segs: JSON.parse(JSON.stringify(fSegs)),
-    loads: JSON.parse(JSON.stringify(fLoads)),
-    supports: JSON.parse(JSON.stringify(fSupports)),
-    sid: fSid, lid: fLid, spid: fSpId,
-    n: nEl ? nEl.value : '40',
-    units: { fUnitLen, fUnitE, fUnitSpan, fUnitForce, fUnitDefl, fUnitStress, fUnitDeltaV, fUnitDeltaR }
-  };
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify(fGetProjectData(), null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'proyecto_fem.json';
+  a.download = 'proyecto_flexion.json';
   a.click();
   URL.revokeObjectURL(a.href);
 }
@@ -1392,7 +1389,12 @@ function fLoadProject(file) {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = e => {
-    try { fApplyProjectData(JSON.parse(e.target.result)); }
+    try {
+      const data = JSON.parse(e.target.result);
+      const mErr = moduleMismatch(data, 'flexion');
+      if (mErr) { fShowErr(mErr); return; }
+      fApplyProjectData(data);
+    }
     catch(err) {
       const box = document.getElementById('fErrBox');
       if (box) { box.textContent = 'Error al cargar: ' + err.message; box.style.display = 'block'; }
@@ -1406,6 +1408,7 @@ function fGetProjectData() {
   const nEl = document.getElementById('fN');
   return {
     version: '3.5',
+    module: 'flexion',
     segs: JSON.parse(JSON.stringify(fSegs)),
     loads: JSON.parse(JSON.stringify(fLoads)),
     supports: JSON.parse(JSON.stringify(fSupports)),
@@ -1422,20 +1425,24 @@ function fApplyProjectData(data) {
   fSegs.length = 0;     safeObjArray(data, 'segs').forEach(sg => fSegs.push(sg));
   fLoads.length = 0;    safeObjArray(data, 'loads').forEach(l  => fLoads.push(l));
   fSupports.length = 0; safeObjArray(data, 'supports').forEach(sp => fSupports.push(sp));
+  coerceNums(fSegs, ['xa', 'xb', 'b', 'h', 'd', 't', 'bf', 'tf', 'hw', 'tw', 'E', 'E2']);
+  coerceNums(fLoads, ['x', 'xa', 'xb', 'val', 'va', 'vb', 'T_inf', 'T_sup', 'alpha']);
+  coerceNums(fSupports, ['x', 'kV', 'kTheta', 'deltaV', 'deltaTheta']);
   fSid  = data.sid  || fSegs.reduce((m,s) => Math.max(m,s.id||0), 0);
   fLid  = data.lid  || fLoads.reduce((m,l) => Math.max(m,l.id||0), 0);
   fSpId = data.spid || fSupports.reduce((m,s) => Math.max(m,s.id||0), 0);
   const nEl = document.getElementById('fN');
   if (nEl && data.n) nEl.value = data.n;
   const u = data.units || {};
-  if (u.fUnitLen)    fUnitLen    = u.fUnitLen;
-  if (u.fUnitE)      fUnitE      = u.fUnitE;
-  if (u.fUnitSpan)   fUnitSpan   = u.fUnitSpan;
-  if (u.fUnitForce)  fUnitForce  = u.fUnitForce;
-  if (u.fUnitDefl)   fUnitDefl   = u.fUnitDefl;
-  if (u.fUnitStress) fUnitStress = u.fUnitStress;
-  if (u.fUnitDeltaV) fUnitDeltaV = u.fUnitDeltaV;
-  if (u.fUnitDeltaR) fUnitDeltaR = u.fUnitDeltaR;
+  // Unknown unit codes (hand-edited file or damaged link) keep the current unit.
+  if (isUnitKey(_fLenFactor,    u.fUnitLen))    fUnitLen    = u.fUnitLen;
+  if (isUnitKey(_fEFactor,      u.fUnitE))      fUnitE      = u.fUnitE;
+  if (isUnitKey(_fSpanFactor,   u.fUnitSpan))   fUnitSpan   = u.fUnitSpan;
+  if (isUnitKey(_fForceFactor,  u.fUnitForce))  fUnitForce  = u.fUnitForce;
+  if (isUnitKey(_fDeflFactor,   u.fUnitDefl))   fUnitDefl   = u.fUnitDefl;
+  if (isUnitKey(_fStressFactor, u.fUnitStress)) fUnitStress = u.fUnitStress;
+  if (isUnitKey(_fDeltaVFactor, u.fUnitDeltaV)) fUnitDeltaV = u.fUnitDeltaV;
+  if (isUnitKey(_fDeltaRFactor, u.fUnitDeltaR)) fUnitDeltaR = u.fUnitDeltaR;
   fLastSolveData = null;
   Object.keys(fCharts).forEach(k => { if (fCharts[k]) { fCharts[k].destroy(); fCharts[k] = null; } });
   fRenderUnitPanel(); fRenderSegs(); fRenderLoads(); fRenderSupports();
@@ -1445,9 +1452,8 @@ function fApplyProjectData(data) {
 }
 
 function fShareLink() {
-  try {
-    copyShareLink(buildShareLink('fstate', fGetProjectData()), 'fShareBtn');
-  } catch(e) { fShowErr('No se pudo copiar el enlace: ' + e.message); setTimeout(() => fShowErr(''), 4000); }
+  const err = e => { fShowErr('No se pudo copiar el enlace: ' + e.message); setTimeout(() => fShowErr(''), 4000); };
+  try { shareProject('flexion', fGetProjectData(), 'fShareBtn', err); } catch(e) { err(e); }
 }
 
 // ── EXPORTAR RESULTADOS (CSV) ─────────────────────────────────
@@ -1458,7 +1464,7 @@ function fExportCSV() {
   const rows = [];
   for (let i = 0; i < nN; i++) {
     rows.push([
-      (i * d.le).toFixed(6),
+      (d.xN ? d.xN[i] : i * d.le).toFixed(6),
       fDeflFromSI(d.v_nodes[i]).toFixed(6),
       (d.th_nodes[i] * 1000).toFixed(6),
       fMomentFromSI(d.M_nodes[i]).toFixed(6),

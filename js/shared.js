@@ -92,9 +92,36 @@ function tRefresh() {
   updateChartUnitLabels();
 }
 
-function tSetUnitTorque(u) { tUnitTorque = u; tRefresh(); }
-function tSetUnitG(u)      { tUnitG = u;      tRefresh(); }
-function tSetUnitStress(u) { tUnitStress = u; tRefresh(); }
+// Cambio de unidad: las cargas, los G y las rigideces de resorte de Torsión se guardan en
+// la unidad elegida, así que se convierten para que el problema físico no cambie (antes
+// quedaba el mismo número con otra etiqueta: 500 kgf·m pasaba a ser 500 kN·m).
+const _uScale = (v, f) => (v === '' || v === undefined || v === null || !isFinite(+v)) ? v : +(+v * f).toPrecision(12);
+function _uScaleExpr(e, f) { return (typeof e === 'string' && e.trim()) ? `${+f.toPrecision(12)}*(${e})` : e; }
+function _uScaleInput(id, f) {
+  const el = document.getElementById(id); if (!el) return;
+  const v = parseSci(el.value); if (isFinite(v) && el.value.trim() !== '') el.value = _uScale(v, f);
+}
+function _tResolveShown() { if (typeof lastSolveData !== 'undefined' && lastSolveData) { try { solve(); } catch (e) {} } }
+function tSetUnitTorque(u) {
+  if (!isUnitKey(_tTorqueCfg, u)) return;
+  const f = _tTorqueCfg[tUnitTorque].toSI / _tTorqueCfg[u].toSI;
+  if (f !== 1) {
+    loads.forEach(l => {
+      if (l.tipo === 'tri') { l.va = _uScale(l.va, f); l.vb = _uScale(l.vb, f); }
+      else if (l.tipo === 'pol') l.expr = _uScaleExpr(l.expr, f);
+      else l.val = _uScale(l.val, f);
+    });
+    _uScaleInput('iKA', f); _uScaleInput('iKB', f);
+  }
+  tUnitTorque = u; tRefresh(); _tResolveShown();
+}
+function tSetUnitG(u) {
+  if (!isUnitKey(_tGCfg, u)) return;
+  const f = _tGCfg[tUnitG].toSI / _tGCfg[u].toSI;
+  if (f !== 1) segs.forEach(s => { s.G = _uScale(s.G, f); if (s.G2 !== undefined) s.G2 = _uScale(s.G2, f); });
+  tUnitG = u; tRefresh(); _tResolveShown();
+}
+function tSetUnitStress(u) { if (!isUnitKey(_tStressCfg, u)) return; tUnitStress = u; tRefresh(); _tResolveShown(); }
 
 // Collapsible unit panel for the Torsion aside
 let _tUnitOpen = false;
@@ -247,7 +274,10 @@ function _compileExpr(expr) {
   // like identifiers, then ensure every remaining identifier is whitelisted.
   const sNoNum = s.replace(/(\d+\.?\d*|\.\d+)([eE][+\-]?\d+)?/g, ' ');
   const ids = sNoNum.match(/[A-Za-z_$][A-Za-z0-9_$]*/g) || [];
-  const idsOk = ids.every(id => _EXPR_VARS.has(id) || id in _EXPR_CONSTS || id in _EXPR_FUNCS);
+  // hasOwn (no "in"): con "in" pasaban también los nombres heredados de Object.prototype
+  // (constructor, toString, __proto__…), y constructor.constructor es Function.
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const idsOk = ids.every(id => _EXPR_VARS.has(id) || own(_EXPR_CONSTS, id) || own(_EXPR_FUNCS, id));
   // Reject any character outside the safe arithmetic set.
   const charsOk = !/[^0-9A-Za-z_$.\s+\-*/(),]/.test(s);
   if (idsOk && charsOk) {
@@ -271,54 +301,130 @@ function evalExpr(expr, x, L) {
   }
 }
 
-function getGJ(x, L) {
-  const s = segs.find(s => x >= s.xa - 1e-9 && x <= s.xb + 1e-9) || segs[segs.length - 1];
-  const len = s.xb - s.xa;
-  const t = len > 1e-12 ? (x - s.xa) / len : 0;
-
-  // Outer diameter (interpolated if variable)
-  const de2 = (s.d2 !== undefined) ? s.d2 : s.d;
-  const de = s.d + (de2 - s.d) * t;
-
-  // Interface / inner diameter
-  const di2val = (s.di2 !== undefined) ? s.di2 : (s.di || 0);
-  const di = (s.di || 0) + (di2val - (s.di || 0)) * t;
-
-  const ro = de / 2;
-  const ri = di / 2;
-
-  if (s.composite && ri > 0) {
-    // Composite: GJ_eq = G_core * J_core + G_annulus * J_annulus
-    // J_core    = π/2 * ri⁴
-    // J_annulus = π/2 * (ro⁴ - ri⁴)
-    const J_core    = Math.PI / 2 * ri**4;
-    const J_annulus = Math.PI / 2 * (ro**4 - ri**4);
-    const G_core    = u2si_G(s.G2 || s.G);   // Material 1 = núcleo
-    const G_annulus = u2si_G(s.G);            // Material 2 = anillo
-    return G_core * J_core + G_annulus * J_annulus;
-  } else {
-    // Solid or hollow — single material
-    const J = Math.PI / 2 * (ro**4 - ri**4);
-    return u2si_G(s.G) * J;
-  }
-}
-
-function qAt(x, L) {
-  let q = 0;
-  loads.forEach(l => {
-    if (l.tipo === 'dis' && x >= l.xa - 1e-9 && x <= l.xb + 1e-9) q += u2si_momentPerLen(+l.val || 0);
-    if (l.tipo === 'pol' && x >= l.xa - 1e-9 && x <= l.xb + 1e-9) {
-      const v = evalExpr(l.expr,x,L);
-      if (!isNaN(v)) q += u2si_momentPerLen(v);
-    }
-  });
-  return q;
-}
+// getGJ(x, L) y qAt(x, L) de Torsión están en torsion.js (acá había una copia vieja, sin
+// la carga triangular, que torsion.js tapaba al cargarse después).
 
 // ── PROJECT IMPORT VALIDATION ─────────────────────────────────
 // Imported JSON arrives from untrusted files / shared links. These helpers
 // guard against malformed data corrupting module state (they do NOT deep-check
 // the physics — solvers validate that separately before computing).
+// Which module a project file belongs to. New files carry "module"; files
+// saved before that field existed are recognised by their shape.
+const MODULE_NAMES = { torsion: 'Torsión', flexion: 'Flexión', axial: 'Axial' };
+function detectModule(data) {
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) return null;
+  if (typeof data.module === 'string') return data.module;
+  if (data.ejes || data.barras) return 'axial';
+  if (Array.isArray(data.supports)) return 'flexion';
+  if (Array.isArray(data.segs)) return 'torsion';
+  return null;
+}
+// '' when the file fits module `want`, otherwise a message for the user.
+function moduleMismatch(data, want) {
+  const m = detectModule(data);
+  if (m === null || m === want) return '';
+  const name = MODULE_NAMES[m];
+  return name ? `Este archivo es un proyecto de ${name}. Abrilo desde el módulo ${name}.`
+              : `Este archivo es de otro módulo (${m}).`;
+}
+// Unit codes read from files/links: accept only the table's own keys
+// (a plain lookup would also accept "constructor", "toString", …).
+function isUnitKey(tbl, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(tbl, k); }
+
+// ── VALIDACIÓN ANTES DE RESOLVER ──────────────────────────────
+// Los solvers usaban valores por defecto en silencio (d = 0 → 5 cm) o aceptaban datos que
+// dan resultados sin sentido (G < 0, carga fuera del elemento). Estas funciones devuelven
+// un mensaje claro ('' si está todo bien).
+const isNum = v => v !== '' && v !== null && v !== undefined && typeof v !== 'boolean' && isFinite(+v);
+// spec: [[campo, etiqueta, tipo]] · tipo 'req' (obligatorio > 0), 'pos' (> 0 si está), 'nonneg' (≥ 0 si está)
+function vFields(obj, spec, prefix) {
+  for (const [k, lab, kind] of spec) {
+    const v = obj[k];
+    if (v === undefined || v === null || v === '') { if (kind === 'req') return `${prefix}: falta ${lab}.`; continue; }
+    if (!isNum(v)) return `${prefix}: ${lab} no es un número válido.`;
+    if (kind === 'nonneg' ? +v < 0 : !(+v > 0)) return `${prefix}: ${lab} debe ser ${kind === 'nonneg' ? 'mayor o igual que 0' : 'mayor que 0'}.`;
+  }
+  return '';
+}
+// Números finitos (cualquier signo) en los campos que estén presentes.
+function vFinite(obj, keys, prefix) {
+  for (const k of keys) if (obj[k] !== undefined && obj[k] !== null && obj[k] !== '' && !isNum(obj[k])) return `${prefix}: el valor de "${k}" no es un número válido.`;
+  return '';
+}
+// Posición puntual dentro de [0, L]; fx(x) da el texto de x con su unidad.
+function vPoint(x, L, prefix, fx = v => `${(+v).toFixed(3)} m`) {
+  if (!isNum(x)) return `${prefix}: la posición x no es un número válido.`;
+  const tol = 1e-6 * L;
+  if (+x < -tol || +x > L + tol) return `${prefix}: x = ${fx(+x)} está fuera del elemento [0, ${fx(L)}].`;
+  return '';
+}
+// Tramo [xa, xb] dentro de [0, L] y con xb > xa.
+function vSpan(l, L, prefix, fx = v => `${(+v).toFixed(3)} m`) {
+  if (!isNum(l.xa) || !isNum(l.xb)) return `${prefix}: x inicio y x fin deben ser números.`;
+  const tol = 1e-6 * L, xa = +l.xa, xb = +l.xb;
+  if (!(xb - xa > tol)) return `${prefix}: x fin debe ser mayor que x inicio.`;
+  if (xa < -tol || xb > L + tol) return `${prefix}: el tramo [${fx(xa)}, ${fx(xb)}] se sale del elemento [0, ${fx(L)}].`;
+  return '';
+}
+// Número de elementos de un <input>: entero entre el mínimo del campo y un tope (1000 por
+// defecto); si hubo que corregirlo, el campo muestra el valor usado. (n = 5000 colgaba Torsión.)
+// hi: tope duro (por tiempo de cálculo); puede superar el max del campo, que solo guía las flechitas.
+function clampN(el, def, hi = 1000) {
+  if (!el) return def;
+  const lo = +el.min || 1;
+  let n = parseInt(el.value);
+  if (!isFinite(n)) n = def;
+  n = Math.max(lo, Math.min(hi, n));
+  if (String(n) !== String(el.value).trim()) el.value = n;
+  return n;
+}
+// <select>: solo acepta un valor que sea una de sus opciones (un código desconocido
+// dejaba el select vacío y el solver sin apoyos).
+function setSelectIf(el, v) {
+  if (el && v !== undefined && v !== null && [...el.options].some(o => o.value === String(v))) { el.value = String(v); return true; }
+  return false;
+}
+// Campos numéricos escritos como texto en un archivo: se pasan a número (NaN si no lo son),
+// así la interfaz no se rompe al dibujarlos y la validación los informa.
+function coerceNums(arr, keys) {
+  arr.forEach(o => keys.forEach(k => { if (typeof o[k] === 'string' && k in o) o[k] = o[k].trim() === '' ? o[k] : +o[k]; }));
+}
+
+// Un proyecto llega de un archivo, de un enlace compartido o del almacenamiento local: es
+// texto de terceros. Partes de él se escriben en el HTML (ids en onclick="…(id)", la
+// expresión de una carga en un <textarea>), así que un enlace armado a mano podía ejecutar
+// código en la página de quien lo abriera. Esta función devuelve una copia limpia:
+//  · ids y referencias (id, nodeId, nA, nB, contadores) → números; un id no entero se reemplaza
+//  · todo texto pierde los caracteres < > " ' ` & \ (ningún dato válido los usa)
+const escHtml = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _ID_KEYS = new Set(['id', 'nodeId', 'nA', 'nB', 'sid', 'lid', 'spid', 'eSid', 'eLid', 'bNid', 'bBid', 'bSpid', 'bLid2']);
+function sanitizeProject(data) {
+  if (data === null || typeof data !== 'object') return data;
+  const clean = v => {
+    if (typeof v === 'string') return v.replace(/[<>"'`&\\]/g, '');
+    if (Array.isArray(v)) return v.map(clean);
+    if (v && typeof v === 'object') {
+      const o = {};
+      for (const [k, x] of Object.entries(v)) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+        o[k] = _ID_KEYS.has(k) && x !== null && x !== undefined ? +x : clean(x);
+      }
+      return o;
+    }
+    return v;
+  };
+  const out = clean(data);
+  // ids de cada lista: enteros y únicos (los inválidos o repetidos reciben uno nuevo)
+  const fixIds = arr => {
+    if (!Array.isArray(arr)) return;
+    const seen = new Set(); let next = 1 + Math.max(0, ...arr.map(o => (o && Number.isInteger(o.id)) ? o.id : 0));
+    arr.forEach(o => { if (!o || typeof o !== 'object') return; if (!Number.isInteger(o.id) || seen.has(o.id)) o.id = next++; seen.add(o.id); });
+  };
+  const walk = v => { if (Array.isArray(v)) { fixIds(v); v.forEach(walk); } else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
+  walk(out);
+  return out;
+}
+
 function validateImport(data, arrayKeys) {
   if (data === null || typeof data !== 'object' || Array.isArray(data))
     return 'El archivo no contiene un proyecto válido (se esperaba un objeto JSON).';
@@ -370,23 +476,88 @@ function lsClear(key) {
   try { localStorage.removeItem(LS_PREFIX + key); } catch (e) {}
 }
 
-// ── SHARE LINK (base64-encoded project in the URL hash) ───────
-function buildShareLink(hashKey, data) {
-  const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(data))));
-  return location.origin + location.pathname + '#' + hashKey + '=' + encoded;
+// ── SHARE LINK (compressed project in the URL hash) ───────────
+// The project JSON is compressed with deflate (zlib format, same as Python's
+// zlib.compress) and written as base64url without padding:
+//   #tz=… (Torsión) · #fz=… (Flexión) · #az=… (Axial)
+// Compression keeps the link short enough to fit in the QR printed on the
+// exported A4 sheet (≈ 350–650 characters instead of 1 000–1 600).
+const SHARE_KEYS = { torsion: 'tz', flexion: 'fz', axial: 'az' };
+
+function _b64urlFromBytes(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-function copyShareLink(url, btnId) {
-  return navigator.clipboard.writeText(url).then(() => {
+function _bytesFromB64url(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  const bin = atob(s), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+async function _pipeBytes(bytes, stream) {
+  const res = new Response(new Blob([bytes]).stream().pipeThrough(stream));
+  return new Uint8Array(await res.arrayBuffer());
+}
+function shareCompressionSupported() {
+  return typeof CompressionStream === 'function' && typeof DecompressionStream === 'function';
+}
+// Returns a Promise<string> with the full share URL.
+async function buildShareLink(module, data) {
+  if (!shareCompressionSupported()) throw new Error('este navegador no permite comprimir el enlace; actualizalo');
+  const json = new TextEncoder().encode(JSON.stringify(data));
+  const z = await _pipeBytes(json, new CompressionStream('deflate'));
+  return location.origin + location.pathname + '#' + SHARE_KEYS[module] + '=' + _b64urlFromBytes(z);
+}
+// Decodes the hash payload of a share link into the project object.
+// Tope de 2 MB al descomprimir: un enlace armado a mano (texto muy repetido) podría
+// inflarse a cientos de MB y colgar la pestaña. Un proyecto real ocupa unos pocos kB.
+const SHARE_MAX_BYTES = 2 * 1024 * 1024;
+async function decodeSharePayload(payload) {
+  const z = _bytesFromB64url(payload);
+  const reader = new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+  const parts = []; let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > SHARE_MAX_BYTES) { reader.cancel(); throw new Error('enlace demasiado grande'); }
+    parts.push(value);
+  }
+  const json = new Uint8Array(total); let o = 0;
+  for (const p of parts) { json.set(p, o); o += p.length; }
+  return JSON.parse(new TextDecoder().decode(json));
+}
+// Reads location.hash → { module, data } or null if there is no share link.
+// Throws if the hash looks like a share link but cannot be decoded.
+async function readShareHash() {
+  const m = /^#(tz|fz|az)=([A-Za-z0-9_-]+)$/.exec(location.hash);
+  if (!m) return null;
+  const module = { tz: 'torsion', fz: 'flexion', az: 'axial' }[m[1]];
+  try { return { module, data: await decodeSharePayload(m[2]) }; }
+  catch (e) { e.shareModule = module; throw e; }
+}
+// Builds the link and copies it. The clipboard write starts inside the click
+// (ClipboardItem with a promise) so Safari does not reject it for having
+// lost the user gesture while compressing.
+function shareProject(module, data, btnId, onErr) {
+  const urlP = buildShareLink(module, data);
+  let copyP;
+  try {
+    if (typeof ClipboardItem === 'function' && navigator.clipboard && navigator.clipboard.write) {
+      const item = new ClipboardItem({ 'text/plain': urlP.then(u => new Blob([u], { type: 'text/plain' })) });
+      copyP = navigator.clipboard.write([item]).catch(() => urlP.then(u => navigator.clipboard.writeText(u)));
+    } else {
+      copyP = urlP.then(u => navigator.clipboard.writeText(u));
+    }
+  } catch (e) {
+    copyP = urlP.then(u => navigator.clipboard.writeText(u));
+  }
+  return copyP.then(() => {
     const btn = btnId && document.getElementById(btnId);
     if (btn) { const orig = btn.textContent; btn.textContent = '✓'; setTimeout(() => { btn.textContent = orig; }, 1800); }
-  });
-}
-// Returns the decoded project object for hashKey, or null if absent/invalid.
-function decodeShareHash(hashKey) {
-  const prefix = '#' + hashKey + '=';
-  if (!location.hash.startsWith(prefix)) return null;
-  try { return JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(prefix.length))))); }
-  catch (e) { return null; }
+  }).catch(e => { if (onErr) onErr(e); });
 }
 
 // ── RESULTS PNG EXPORT ────────────────────────────────────────
@@ -491,8 +662,14 @@ function createUndoManager({ snapshot, restore, updateUI, max = 60 }) {
   };
 }
 
+// Pivote despreciable frente a la escala de su fila → sistema singular (mecanismo).
+// Antes la tolerancia era absoluta (1e-15) y, con rigideces del orden de 1e8, un mecanismo
+// dejaba pivotes de ~1e-8 por redondeo: se "resolvía" y mostraba números sin sentido.
+// Mecanismos medidos: |pivote|/escala ≤ 4e-15; casos válidos (batería): ≥ 5e-6.
+const PIVOT_REL = 1e-12;
 function luSolve(A, b) {
   const n = b.length, M = A.map(r => [...r]), x = [...b];
+  const sc = M.map(r => { let m = 0; for (const v of r) { const a = Math.abs(v); if (a > m) m = a; } return m; });
   for (let i = 0; i < n; i++) {
     let mx = Math.abs(M[i][i]), mi = i;
     for (let k = i + 1; k < n; k++) {
@@ -503,7 +680,8 @@ function luSolve(A, b) {
     }
     [M[i], M[mi]] = [M[mi], M[i]];
     [x[i], x[mi]] = [x[mi], x[i]];
-    if (Math.abs(M[i][i]) < 1e-15) return null;
+    [sc[i], sc[mi]] = [sc[mi], sc[i]];
+    if (!(Math.abs(M[i][i]) > Math.max(1e-300, PIVOT_REL * sc[i]))) return null;
     for (let k = i + 1; k < n; k++) {
       const f = M[k][i] / M[i][i];
       for (let j = i; j < n; j++) M[k][j] -= f * M[i][j];
@@ -517,16 +695,37 @@ function luSolve(A, b) {
   return x;
 }
 
+// Sistema tridiagonal simétrico por el algoritmo de Thomas, O(n): d = diagonal,
+// o[i] = A[i][i+1] = A[i+1][i]. null si un pivote es despreciable (mecanismo).
+function triSolve(d, o, b) {
+  const n = d.length, c = new Float64Array(n), x = new Float64Array(n);
+  const scale = i => Math.max(Math.abs(d[i]), i > 0 ? Math.abs(o[i - 1]) : 0, i < n - 1 ? Math.abs(o[i]) : 0);
+  let m = d[0];
+  if (!(Math.abs(m) > Math.max(1e-300, PIVOT_REL * scale(0)))) return null;
+  c[0] = n > 1 ? o[0] / m : 0; x[0] = b[0] / m;
+  for (let i = 1; i < n; i++) {
+    m = d[i] - o[i - 1] * c[i - 1];
+    if (!(Math.abs(m) > Math.max(1e-300, PIVOT_REL * scale(i)))) return null;
+    c[i] = i < n - 1 ? o[i] / m : 0;
+    x[i] = (b[i] - o[i - 1] * x[i - 1]) / m;
+  }
+  for (let i = n - 2; i >= 0; i--) x[i] -= c[i] * x[i + 1];
+  return Array.from(x);
+}
+
 // Banded LU solver — O(n·bw²) vs O(n³) for dense LU.
 // Safe for symmetric positive-definite systems (no pivoting needed).
 // Storage: KB[i] is Float64Array(2*bw+1) where KB[i][bw+k] = A[i][i+k] for k in [-bw,bw].
-function bandedSolve(bw, KB, b) {
+// relTol > 0: además, pivote despreciable frente a la escala de su fila → null (mecanismo).
+function bandedSolve(bw, KB, b, relTol = 0) {
   const n = b.length, bw2 = 2 * bw;
   const L = KB.map(r => new Float64Array(r));
   const x = new Float64Array(b);
+  const sc = relTol > 0 ? L.map(r => { let m = 0; for (const v of r) { const a = Math.abs(v); if (a > m) m = a; } return m; }) : null;
   for (let i = 0; i < n; i++) {
     const diag = L[i][bw];
     if (Math.abs(diag) < 1e-15) return null;
+    if (sc && !(Math.abs(diag) > relTol * sc[i])) return null;
     const iEnd = Math.min(i + bw, n - 1);
     for (let k = i + 1; k <= iEnd; k++) {
       const f = L[k][bw - (k - i)] / diag;

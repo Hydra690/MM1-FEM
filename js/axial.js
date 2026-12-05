@@ -35,6 +35,8 @@ function aDimFromSI(v)    { return v / _aDim[aUnitDim]; }
 function aEtoSI(v)        { return v * _aE[aUnitE]; }
 function aEfromSI(v)      { return v / _aE[aUnitE]; }
 function aStressFromSI(v) { return v * _aStress[aUnitStress]; }
+function aStressLbl()     { return aUnitStress.replace('cm2', 'cm²'); }   // solo para mostrar
+function aELbl()          { return aUnitE.replace('cm2', 'cm²'); }
 function aLfmt(v)         { return aLfromSI(v).toFixed(4); }
 function aDimFmt(v)       { return aDimFromSI(v).toFixed(4); }
 function aFfmt(v)         { return aFfromSI(v).toFixed(4); }
@@ -59,7 +61,7 @@ function aRenderUnitPanel() {
     ${row('Módulo E', [['GPa','GPa'],['MPa','MPa'],['kgf/cm2','kgf/cm²'],['tf/cm2','tf/cm²']], aUnitE, 'aSetUnitE')}
     ${row('Tensión',  [['MPa','MPa'],['kPa','kPa'],['kgf/cm2','kgf/cm²'],['tf/cm2','tf/cm²']], aUnitStress, 'aSetUnitStress')}
   </div>` : '';
-  const cur = `${aUnitForce} · ${aUnitLen} · ${aUnitDim} · ${aUnitE} · ${aUnitStress}`;
+  const cur = `${aUnitForce} · ${aUnitLen} · ${aUnitDim} · ${aELbl()} · ${aStressLbl()}`;
   el.innerHTML = `<div style="border:1px solid var(--brd);border-radius:9px;margin-bottom:8px;overflow:hidden">
     <button onclick="_aUnitOpen=!_aUnitOpen;aRenderUnitPanel()"
       style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:rgba(255,255,255,0.02);border:none;cursor:pointer;font-family:var(--mono);font-size:9px;color:var(--txt3);letter-spacing:.08em;text-transform:uppercase">
@@ -67,8 +69,23 @@ function aRenderUnitPanel() {
       <span style="font-size:11px;transform:rotate(${_aUnitOpen?180:0}deg);display:inline-block">▾</span>
     </button>${body}</div>`;
 }
-function aSetUnitForce(v)  { aUnitForce=v;  aRefresh(); }
-function aSetUnitLen(v)    { aUnitLen=v;    aRefresh(); }
+// Las cargas de "Ejes" y los resortes de extremo (kA, kB) se guardan en la unidad elegida:
+// al cambiarla se convierten para que el problema físico no cambie (antes quedaba el mismo
+// número con otra etiqueta). Lo demás (geometría, E, barras) ya se guarda en SI.
+function _aScaleEjes(fF, fL) {          // fF: factor de fuerza; fL: factor de (fuerza/longitud)/fuerza
+  eLoads.forEach(l => {
+    const t = l.tipo || 'pun';
+    if (t === 'pun') l.val = _uScale(l.val, fF);
+    else if (t === 'dis') l.val = _uScale(l.val, fF * fL);
+    else if (t === 'tri') { l.va = _uScale(l.va, fF * fL); l.vb = _uScale(l.vb, fF * fL); }
+  });
+}
+function _aResolveShown() {
+  const shown = aCurSub === 'barras' ? (typeof bLastSolveData !== 'undefined' && bLastSolveData) : (typeof eLastSolveData !== 'undefined' && eLastSolveData);
+  if (shown) { try { aSolve(); } catch (e) {} }
+}
+function aSetUnitForce(v)  { if (!isUnitKey(_aForce, v)) return; _aScaleEjes(_aForce[aUnitForce] / _aForce[v], 1); aUnitForce=v; aRefresh(); _aResolveShown(); }
+function aSetUnitLen(v)    { if (!isUnitKey(_aLen, v)) return; _aScaleEjes(1, _aLen[v] / _aLen[aUnitLen]); aUnitLen=v; aRefresh(); _aResolveShown(); }
 function aSetUnitDim(v)    { aUnitDim=v;    aRefresh(); }
 function aSetUnitE(v)      { aUnitE=v;      aRefresh(); }
 function aSetUnitStress(v) { aUnitStress=v; aRefresh(); }
@@ -124,12 +141,91 @@ let eSegs = [], eLoads = [];
 let eSid = 0, eLid = 0;
 let eGaps = [];   // gap[i] = holgura SI (m) entre segmento i y i+1
 let eGapA = 0, eGapB = 0;  // holguras de extremo (m SI)
+let eSprings = [];  // eSprings[i] = rigidez SI (N/m) del resorte en la unión i (entre segmento i e i+1)
+let eIfType  = [];  // tipo de unión i: 'rig' (rígida) | 'gap' (holgura Δ) | 'spr' (resorte k)
+// Carga puntual justo en una unión con resorte u holgura: el solver la aplica al extremo
+// del tramo izquierdo (nodo del lado izquierdo de la unión). Devuelve el texto de la nota
+// para la tarjeta de la carga, o '' si la carga no cae en una de esas uniones.
+function eJointNote(l) {
+  if ((l.tipo || 'pun') !== 'pun' || eSegs.length < 2) return '';
+  const L = eGetL(), x = +l.x || 0;
+  for (let i = 0; i < eSegs.length - 1; i++) {
+    if (Math.abs(x - eSegs[i].xb) > L * 1e-9) continue;
+    const t = eIfTypeAt(i);
+    const what = t === 'spr' && (eSprings[i] || 0) > 0 ? 'resorte' : t === 'gap' && (eGaps[i] || 0) > 1e-15 ? 'holgura' : '';
+    if (!what) return '';
+    return `Cae justo en la unión ${i + 1} (con ${what}): se aplica al extremo del tramo izquierdo, antes del ${what}. ` +
+           `Para aplicarla al tramo derecho, corré x un poco hacia la derecha.`;
+  }
+  return '';
+}
+function eUpdateJointNotes() {
+  eLoads.forEach(l => {
+    const el = document.getElementById('eJN' + l.id); if (!el) return;
+    const t = eJointNote(l); el.textContent = t; el.style.display = t ? '' : 'none';
+  });
+}
+
+function eIfTypeAt(i) {
+  const t = eIfType[i];
+  if (t === 'rig' || t === 'gap' || t === 'spr') return t;
+  return (eGaps[i] || 0) > 1e-15 ? 'gap' : 'rig';   // proyectos viejos: solo tenían holgura
+}
 let eCharts = {};
 let eLastSolveData = null;
+// Rigidez de los resortes de extremo K_A, K_B en SI (N/m); null = valor inicial 10⁴ (fuerza/longitud
+// del usuario). Antes vivían solo en el campo de texto: se perdían al guardar, al compartir y al
+// cambiar de unidad (volvían a 10⁴).
+let eKAsi = null, eKBsi = null;
+const _eKdef = () => aFtoSI(1e4) / aLtoSI(1);
+const _eKshow = v => +(aFfromSI(v) * aLtoSI(1)).toPrecision(6);
+function eSetEndK(which, v) { aTrackEdit(); const k = Math.max(0, aFtoSI(v) / aLtoSI(1)); if (which === 'A') eKAsi = k; else eKBsi = k; eDrawDiagram(); }
 let _eRedrawTimer = null;
 
 function eGetL() { return eSegs.length ? eSegs[eSegs.length-1].xb : 1; }
-function eGetN() { return parseInt(document.getElementById('eN')?.value)||20; }
+// Datos de entrada de "Ejes" (ver vFields/vPoint/vSpan en shared.js). '' si está todo bien.
+const _E_SEC_FIELDS = {
+  rect:  [['b', 'el ancho b', 'req'], ['h', 'la altura h', 'req']],
+  rectH: [['b', 'el ancho b', 'req'], ['h', 'la altura h', 'req'], ['t', 'el espesor t', 'pos']],
+  circ:  [['d', 'el diámetro d', 'req']],
+  circH: [['d', 'el diámetro d', 'req'], ['di', 'el diámetro interior', 'req']],
+  compRect: [['b', 'el ancho b', 'req'], ['h', 'la altura h', 'req'], ['bI', 'el ancho del núcleo', 'pos'], ['hI', 'la altura del núcleo', 'pos'], ['E2', 'el módulo E del núcleo', 'pos']],
+  compCirc: [['d', 'el diámetro d', 'req'], ['di', 'el diámetro del núcleo', 'pos'], ['E2', 'el módulo E del núcleo', 'pos']],
+};
+const _E_VAR_FIELDS = {
+  circ: [['d2', 'el diámetro final', 'pos']],
+  circH: [['d2', 'el diámetro final', 'pos'], ['di2', 'el diámetro interior final', 'nonneg']],
+  rect: [['b2', 'el ancho final', 'pos'], ['h2', 'la altura final', 'pos']],
+  rectH: [['b2', 'el ancho final', 'pos'], ['h2', 'la altura final', 'pos'], ['t2', 'el espesor final', 'pos']],
+};
+function eValidate() {
+  const L = eGetL(), fx = v => `${aLfmt(v)} ${aUnitLen}`;
+  if (!['FF', 'FC', 'CF', 'FS', 'SF', 'SC', 'SS'].includes(eIBC())) return 'Elegí las condiciones de borde (apoyos).';
+  for (let i = 0; i < eSegs.length; i++) {
+    const s = eSegs[i], p = `Segmento ${i + 1}`, st = s.secType || 'circ';
+    if (!_E_SEC_FIELDS[st]) return `${p}: tipo de sección desconocido ("${st}").`;
+    const e = vFields(s, [['E', 'el módulo E', 'req'], ..._E_SEC_FIELDS[st]], p)
+           || (s.variable ? vFields(s, (_E_VAR_FIELDS[st] || []), p) : '');
+    if (e) return e;
+    if ((st === 'circH' || st === 'compCirc') && isNum(s.di) && +s.di >= +s.d) return `${p}: el diámetro interior debe ser menor que el exterior.`;
+    if (st === 'rectH' && isNum(s.t) && 2 * +s.t >= Math.min(+s.b, +s.h)) return `${p}: el espesor t debe ser menor que la mitad del lado menor.`;
+  }
+  for (let i = 0; i < eSegs.length - 1; i++)
+    if (eIfTypeAt(i) === 'spr' && !(eSprings[i] > 0)) return `Unión ${i + 1}: la rigidez del resorte debe ser mayor que 0.`;
+  for (let i = 0; i < eLoads.length; i++) {
+    const l = eLoads[i], p = `Carga ${i + 1}`, t = l.tipo || 'pun';
+    let e = '';
+    if (t === 'pun') e = vPoint(l.x, L, p, fx) || vFinite(l, ['val'], p);
+    else if (t === 'dis') e = vSpan(l, L, p, fx) || vFinite(l, ['val'], p);
+    else if (t === 'tri') e = vSpan(l, L, p, fx) || vFinite(l, ['va', 'vb'], p);
+    else if (t === 'temp') e = vSpan(l, L, p, fx) || vFinite(l, ['alpha', 'DT'], p);
+    else e = `${p}: tipo de carga desconocido ("${t}").`;
+    if (e) return e;
+  }
+  return '';
+}
+
+function eGetN() { return clampN(document.getElementById('eN'), 20); }
 function eIBC()  { return document.getElementById('eBC')?.value || 'FC'; }
 
 // ── Segments ──────────────────────────────────────────────────
@@ -156,6 +252,7 @@ function eAddSeg() {
       xa:+last.xb.toFixed(6), xb:+(last.xb+len).toFixed(6) };
     eSegs.push(s);
     eGaps.push(0);  // new interface starts with no gap
+    eSprings.push(0); eIfType.push('rig');
   }
   eUpdateL(); eRenderSegs();
 }
@@ -168,7 +265,8 @@ function eDelSeg(id) {
   if (i < eSegs.length-1) eSegs[i+1].xa = eSegs[i].xa;
   eSegs.splice(i, 1);
   // Remove gap: if deleting last segment → remove last gap; else remove gap at i (interface before next segment)
-  eGaps.splice(Math.min(i, eGaps.length-1), 1);
+  const _ig = Math.min(i, eGaps.length-1);
+  eGaps.splice(_ig, 1); eSprings.splice(_ig, 1); eIfType.splice(_ig, 1);
   eSegs[0].xa = 0;
   eUpdateL(); eRenderSegs();
 }
@@ -177,6 +275,22 @@ function eSetGap(i, val) {
   aTrackEdit();
   const v = parseFloat(val);
   eGaps[i] = isNaN(v) || v < 0 ? 0 : aLtoSI(v);
+  eDrawDiagram();
+}
+
+function eSetIfType(i, t) {
+  aPushUndo();
+  eIfType[i] = t;
+  if (t !== 'gap') eGaps[i] = 0;
+  if (t !== 'spr') eSprings[i] = 0;
+  else if (!(eSprings[i] > 0)) eSprings[i] = aFtoSI(1e4) / aLtoSI(1);   // valor inicial: 10⁴ (fuerza/longitud del usuario)
+  eRenderSegs();
+}
+// k en unidades del usuario (fuerza/longitud) → SI N/m
+function eSetSpring(i, raw) {
+  aTrackEdit();
+  const v = parseSci(String(raw));
+  eSprings[i] = isNaN(v) || v <= 0 ? 0 : aFtoSI(v) / aLtoSI(1);
   eDrawDiagram();
 }
 
@@ -424,13 +538,13 @@ function eRenderSegs() {
     const Eval  = +aEfromSI(s.E).toFixed(6);
     const E2val = +aEfromSI(s.E2).toFixed(6);
     let eRows = `<div class="r1"><div class="f">
-      <label>${isComp ? 'E₁ — material exterior' : 'E — módulo de elasticidad'} (${aUnitE})</label>
+      <label>${isComp ? 'E₁ — material exterior' : 'E — módulo de elasticidad'} (${aELbl()})</label>
       <input type="number" value="${Eval}" step="any" min="0.0001"
         onchange="eSetSeg(${s.id},'E',this.value);eRenderSegs()">
     </div></div>`;
     if (isComp) {
       eRows += `<div class="r1"><div class="f">
-        <label>E₂ — material interior (${aUnitE})</label>
+        <label>E₂ — material interior (${aELbl()})</label>
         <input type="number" value="${E2val}" step="any" min="0.0001"
           onchange="eSetSeg(${s.id},'E2',this.value);eRenderSegs()">
       </div></div>`;
@@ -445,13 +559,14 @@ function eRenderSegs() {
       <p style="font-family:var(--mono);font-size:9px;color:var(--txt3);letter-spacing:.08em;text-transform:uppercase;margin-bottom:5px">Propiedades</p>
       <div style="display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-family:var(--mono);font-size:10px">
         <span style="color:var(--txt3)">A =</span><span style="color:var(--acc)">${A_cm2} cm²</span>
-        ${isComp ? `<span style="color:var(--txt3)">E_ef =</span><span style="color:var(--txt2)">${aEfromSI(EA_eff/eComputeA(s)).toFixed(4)} ${aUnitE}</span>` :
-                   `<span style="color:var(--txt3)">E =</span><span style="color:var(--txt2)">${aEfromSI(s.E).toFixed(4)} ${aUnitE}</span>`}
+        ${isComp ? `<span style="color:var(--txt3)">E_ef =</span><span style="color:var(--txt2)">${aEfromSI(EA_eff/eComputeA(s)).toFixed(4)} ${aELbl()}</span>` :
+                   `<span style="color:var(--txt3)">E =</span><span style="color:var(--txt2)">${aEfromSI(s.E).toFixed(4)} ${aELbl()}</span>`}
         <span style="color:var(--txt3)">L =</span><span style="color:var(--txt2)">${aLfmt(s.xb-s.xa)} ${aUnitLen}</span>
       </div>
     </div>`;
 
-    return `<div class="card">
+    // (antes esto era un "return" y el separador de la unión de abajo nunca se mostraba)
+    const card = `<div class="card">
       <div class="card-head">
         <span class="badge b-seg">segmento ${i+1}</span>
         ${eSegs.length>1 ? `<button class="del" onclick="eDelSeg(${s.id})">&#x2715;</button>` : ''}
@@ -472,21 +587,36 @@ function eRenderSegs() {
       ${props}
     </div>`;
 
-    // ── Gap separator before next segment ─────────────────────────
+    // ── Unión entre segmentos: rígida / holgura Δ / resorte k ───────
     if (i < eSegs.length - 1) {
+      const typ = eIfTypeAt(i);
       const gapVal = aLfromSI(eGaps[i] || 0).toFixed(4);
-      const hasGap = (eGaps[i] || 0) > 1e-12;
+      const kVal = eSprings[i] > 0 ? +(aFfromSI(eSprings[i]) * aLtoSI(1)).toPrecision(6) : '';
+      const act = typ !== 'rig';
+      const colT = typ === 'spr' ? '#f5c842' : '#60b8f5';
+      const opt = (v, t) => `<option value="${v}"${typ===v?' selected':''}>${t}</option>`;
+      const inp = typ === 'gap'
+        ? `<span style="font-size:9px;color:var(--txt3)">Δ (${aUnitLen})</span>
+           <input type="number" value="${gapVal}" step="0.0001" min="0" aria-label="Holgura de la unión ${i+1}"
+             style="width:80px;font-family:var(--mono);font-size:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.15);border-radius:4px;padding:3px 6px;color:${colT}"
+             onchange="eSetGap(${i},this.value);eRenderSegs()">`
+        : typ === 'spr'
+        ? `<span style="font-size:9px;color:var(--txt3)">k (${aUnitForce}/${aUnitLen})</span>
+           <input type="text" value="${kVal}" aria-label="Rigidez del resorte de la unión ${i+1}"
+             style="width:90px;font-family:var(--mono);font-size:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.15);border-radius:4px;padding:3px 6px;color:${colT}"
+             onchange="eSetSpring(${i},this.value);eRenderSegs()">`
+        : '';
       return card + `
-        <div style="display:flex;align-items:center;gap:8px;padding:5px 10px;margin:2px 0;
-          background:${hasGap?'rgba(96,184,245,0.07)':'rgba(255,255,255,0.02)'};
-          border-radius:7px;border:1px dashed ${hasGap?'rgba(96,184,245,0.4)':'rgba(255,255,255,0.1)'}">
-          <span style="font-size:10px">↔</span>
-          <span style="font-size:9px;color:var(--txt3);flex:1">Δ holgura (${aUnitLen})</span>
-          <input type="number" value="${gapVal}" step="0.0001" min="0"
-            style="width:80px;font-family:var(--mono);font-size:10px;
-              background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.15);
-              border-radius:4px;padding:3px 6px;color:${hasGap?'#60b8f5':'var(--txt2)'}"
-            onchange="eSetGap(${i},this.value);eRenderSegs()">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 10px;margin:2px 0;
+          background:${act?(typ==='spr'?'rgba(245,200,66,0.07)':'rgba(96,184,245,0.07)'):'rgba(255,255,255,0.02)'};
+          border-radius:7px;border:1px dashed ${act?(typ==='spr'?'rgba(245,200,66,0.45)':'rgba(96,184,245,0.4)'):'rgba(255,255,255,0.1)'}">
+          <span style="font-size:10px">${typ==='spr'?'⌇':'↔'}</span>
+          <span style="font-size:9px;color:var(--txt3)">Unión ${i+1}</span>
+          <select aria-label="Tipo de unión ${i+1}" onchange="eSetIfType(${i},this.value)"
+            style="font-size:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.15);border-radius:4px;padding:2px 4px;color:var(--txt2)">
+            ${opt('rig','Rígida')}${opt('gap','Holgura Δ')}${opt('spr','Resorte k')}
+          </select>
+          <span style="flex:1"></span>${inp}
         </div>`;
     }
     return card;
@@ -503,8 +633,10 @@ function eRenderBCFields() {
   const box = document.getElementById('eBCExtra');
   if (!box) return;
   let html = '';
-  if (bc[0]==='S') html += sciField({label:`K_A (${aUnitForce}/${aUnitLen})`, id:'eKA', value:1e4, min:0, onChangeFn:'/*eKA*/'});
-  if (bc[1]==='S') html += sciField({label:`K_B (${aUnitForce}/${aUnitLen})`, id:'eKB', value:1e4, min:0, onChangeFn:'/*eKB*/'});
+  if (bc[0]==='S') { if (eKAsi === null) eKAsi = _eKdef();
+    html += sciField({label:`K_A (${aUnitForce}/${aUnitLen})`, id:'eKA', value:_eKshow(eKAsi), min:0, onChangeFn:"eSetEndK('A',__v__)"}); }
+  if (bc[1]==='S') { if (eKBsi === null) eKBsi = _eKdef();
+    html += sciField({label:`K_B (${aUnitForce}/${aUnitLen})`, id:'eKB', value:_eKshow(eKBsi), min:0, onChangeFn:"eSetEndK('B',__v__)"}); }
   if (bc[0]==='F') html += `<div class="f"><label>Δ_A — holgura extremo izq. (${aUnitLen})</label>
     <input id="eGapAInput" type="number" value="${aLfromSI(eGapA).toFixed(4)}" step="0.001" min="0"
       onchange="eGapA=aLtoSI(parseFloat(this.value)||0);eDrawDiagram()"></div>`;
@@ -518,14 +650,10 @@ function eRenderBCFields() {
 }
 // Spring K in user units (force/length) → SI N/m
 function eGetKA() {
-  const el = document.getElementById('eKA'); if (!el) return 0;
-  const v  = parseSci(el.value); if (isNaN(v)) return 0;
-  return Math.max(0, aFtoSI(v) / aLtoSI(1));
+  return eKAsi === null ? _eKdef() : eKAsi;
 }
 function eGetKB() {
-  const el = document.getElementById('eKB'); if (!el) return 0;
-  const v  = parseSci(el.value); if (isNaN(v)) return 0;
-  return Math.max(0, aFtoSI(v) / aLtoSI(1));
+  return eKBsi === null ? _eKdef() : eKBsi;
 }
 
 // ── Loads ─────────────────────────────────────────────────────
@@ -589,7 +717,8 @@ function eRenderLoads() {
         </div>
         ${sciField({label:`P (${aUnitForce}) <span style="font-size:8px;color:var(--txt3)">→+</span>`,
           value:l.val||0, onChangeFn:`eSetLoad(${l.id},'val',__v__)`})}
-      </div>`;
+      </div>
+      <div class="ejoint-note" id="eJN${l.id}" style="display:none"></div>`;
 
     } else if (tipo === 'dis') {
       body = `<div class="r2">
@@ -603,7 +732,7 @@ function eRenderLoads() {
         </div>
       </div>
       <div class="r1">
-        ${sciField({label:`q (${qUnit}) <span style="font-size:8px;color:var(--txt3)">→+</span>`,
+        ${sciField({label:`f (${qUnit}) <span style="font-size:8px;color:var(--txt3)">→+</span>`,
           value:l.val||0, onChangeFn:`eSetLoad(${l.id},'val',__v__)`})}
       </div>`;
 
@@ -619,8 +748,8 @@ function eRenderLoads() {
         </div>
       </div>
       <div class="r2">
-        ${sciField({label:`q_a (${qUnit})`, value:l.va||0, onChangeFn:`eSetLoad(${l.id},'va',__v__)`})}
-        ${sciField({label:`q_b (${qUnit})`, value:l.vb||0, onChangeFn:`eSetLoad(${l.id},'vb',__v__)`})}
+        ${sciField({label:`f_a (${qUnit})`, value:l.va||0, onChangeFn:`eSetLoad(${l.id},'va',__v__)`})}
+        ${sciField({label:`f_b (${qUnit})`, value:l.vb||0, onChangeFn:`eSetLoad(${l.id},'vb',__v__)`})}
       </div>
       <p class="subhint" style="margin-top:2px">q_a = intensidad en x inicio · q_b = intensidad en x fin · →+</p>`;
 
@@ -665,27 +794,37 @@ function eRenderLoads() {
       ${body}
     </div>`;
   }).join('');
+  eUpdateJointNotes();
   setTimeout(initSciBadges, 0);
 }
 
 // ── Solver helpers ────────────────────────────────────────────
 // Solve K·u = F with prescribed DOFs; returns full u or null.
+// K: filas dispersas (Map columna → valor). La matriz de una barra 1D es de banda angosta
+// (las uniones con holgura o resorte desdoblan un nodo en dos GDL vecinos), así que se
+// resuelve en banda: O(n). Antes era densa con LU O(n³): 2000 elementos tardaban ~7 s y
+// 4000, casi un minuto.
+function eKAdd(K, i, j, v) { const r = K[i]; r.set(j, (r.get(j) || 0) + v); }
 function eSolveSystem(K, F, prescribed, ndof) {
   const u = new Array(ndof).fill(0);
   const presMap = new Map(prescribed.map(p => [p.dof, p.val]));
   prescribed.forEach(p => { u[p.dof] = p.val; });
-  const free = [];
-  for (let i = 0; i < ndof; i++) if (!presMap.has(i)) free.push(i);
+  const fi = new Int32Array(ndof).fill(-1), free = [];
+  for (let i = 0; i < ndof; i++) if (!presMap.has(i)) { fi[i] = free.length; free.push(i); }
   if (free.length === 0) return u;
   const nF = free.length;
-  const Kf = Array.from({length:nF}, () => new Array(nF).fill(0));
+  let bw = 0;
+  free.forEach((gi, i) => K[gi].forEach((v, gj) => { if (v !== 0 && fi[gj] >= 0) bw = Math.max(bw, Math.abs(fi[gj] - i)); }));
+  const KB = Array.from({length:nF}, () => new Float64Array(2 * bw + 1));
   const Ff = new Array(nF).fill(0);
   free.forEach((gi, i) => {
     Ff[i] = F[gi];
-    presMap.forEach((val, dof) => { Ff[i] -= K[gi][dof] * val; });
-    free.forEach((gj, j) => { Kf[i][j] = K[gi][gj]; });
+    K[gi].forEach((v, gj) => {
+      if (presMap.has(gj)) Ff[i] -= v * presMap.get(gj);
+      else KB[i][bw + fi[gj] - i] += v;
+    });
   });
-  const uf = luSolve(Kf, Ff);
+  const uf = bandedSolve(bw, KB, Ff, PIVOT_REL);
   if (!uf) return null;
   free.forEach((gi, i) => { u[gi] = uf[i]; });
   return u;
@@ -695,14 +834,44 @@ function eSolveSystem(K, F, prescribed, ndof) {
 function eSolve() {
   aShowErr('');
   if (!eSegs.length) { aShowErr('Agrega al menos un segmento.'); return; }
+  if (eSegs.some(s => !(+s.xb - +s.xa > 0))) { aShowErr('Hay un segmento de longitud nula: revisá sus extremos.'); return; }
+  { const vErr = eValidate(); if (vErr) { aShowErr(vErr); return; } }
   const bc = eIBC();
-  const L = eGetL(), nEl = eSegs.length * eGetN();
-  const le = L / nEl, ndof = nEl + 1;
+  const L = eGetL(), nPer = eGetN();
+  // Malla: cada segmento se divide en ≈ nPer elementos (hay un nodo exacto en cada unión)
+  // y además se pone un nodo en cada carga puntual y en los bordes de las cargas
+  // repartidas: antes una carga puntual entre nodos se corría al nodo más cercano
+  // (hasta le/2). Dentro del segmento, los nPer elementos se reparten entre los
+  // tramos que dejan esos puntos, en proporción a su largo (al menos uno por tramo).
+  const lp = [];
+  eLoads.forEach(l => {
+    if ((l.tipo || 'pun') === 'pun') lp.push(+l.x || 0);
+    else lp.push(+l.xa || 0, l.xb !== undefined ? +l.xb : L);
+  });
+  const X = [0];
+  eSegs.forEach(s => {
+    const xa = +s.xa, xb = +s.xb, len = xb - xa, tol = len * 1e-9;
+    const p = [xa, ...lp.filter(x => isFinite(x) && x > xa + tol && x < xb - tol), xb].sort((u, v) => u - v)
+                .filter((x, i, arr) => i === 0 || x - arr[i - 1] > tol);
+    for (let i = 0; i < p.length - 1; i++) {
+      const a = p[i], b = p[i + 1], m = Math.max(1, Math.round(nPer * (b - a) / len));
+      for (let k = 1; k <= m; k++) X.push(k === m ? b : a + (b - a) * k / m);
+    }
+  });
+  X[X.length - 1] = L;
+  const nEl = X.length - 1;
+  const ndof = nEl + 1;
+  const lee = Array.from({length:nEl}, (_, e) => X[e+1] - X[e]);
+  const le  = L / nEl;   // longitud media (solo informativa)
+  const nodeAt = x => {  // nodo más cercano a x
+    let b = 0; for (let j = 1; j < ndof; j++) if (Math.abs(X[j]-x) < Math.abs(X[b]-x)) b = j;
+    return b;
+  };
 
   // Build EA per element
   const EAe = [];
   for (let e = 0; e < nEl; e++) {
-    const xm = (e+0.5)*le;
+    const xm = (X[e]+X[e+1])/2;
     const s = eSegs.find(s=>xm>=s.xa-1e-9&&xm<=s.xb+1e-9)||eSegs[eSegs.length-1];
     EAe.push(eGetEAAt(s, xm));
   }
@@ -715,14 +884,16 @@ function eSolve() {
   // Each active gap at a segment interface splits a mesh node into two DOFs (k_L, k_R).
   // dofL(j) = left-side expanded DOF of node j
   // dofR(j) = right-side expanded DOF of node j (= dofL(j)+1 if j is a gap node)
-  const gapEntries = [];
-  eGaps.forEach((delta, i) => {
-    if (i >= eSegs.length - 1 || delta <= 1e-15) return;
-    const k = Math.max(1, Math.min(nEl-1, Math.round(eSegs[i].xb / le)));
-    gapEntries.push({k, delta});
-  });
+  // Uniones con holgura o con resorte: el nodo de la unión se desdobla en dos GDL.
+  const gapEntries = [], sprEntries = [];
+  for (let i = 0; i < eSegs.length - 1; i++) {
+    const k = nodeAt(eSegs[i].xb);   // nodo exacto de la unión i (es un punto de quiebre de la malla)
+    const typ = eIfTypeAt(i);
+    if (typ === 'gap' && (eGaps[i] || 0) > 1e-15) gapEntries.push({k, delta: eGaps[i], i});
+    if (typ === 'spr' && (eSprings[i] || 0) > 0)   sprEntries.push({k, ks: eSprings[i], i});
+  }
   gapEntries.sort((a, b) => a.k - b.k);
-  const gapSet = new Set(gapEntries.map(g => g.k));
+  const gapSet = new Set([...gapEntries, ...sprEntries].map(g => g.k));
 
   const dofOffset = new Array(ndof).fill(0);
   let gOff = 0;
@@ -732,35 +903,44 @@ function eSolve() {
   }
   const dofL = j => j + dofOffset[j];
   const dofR = j => j + dofOffset[j] + (gapSet.has(j) ? 1 : 0);
-  const ndof_exp = ndof + gapEntries.length;
+  const ndof_exp = ndof + gapSet.size;
 
   // ── Assemble expanded stiffness and load vector ───────────────
-  const K = Array.from({length:ndof_exp}, () => new Array(ndof_exp).fill(0));
+  const K = Array.from({length:ndof_exp}, () => new Map());
   const Fv = new Array(ndof_exp).fill(0);
+  // Cargas nodales equivalentes de cada elemento (extremo izq./der.); sirven para
+  // recuperar N exacto en los extremos: N_izq = N_e + f1, N_der = N_e − f2.
+  const fe1 = new Array(nEl).fill(0), fe2 = new Array(nEl).fill(0);
 
   for (let e = 0; e < nEl; e++) {
-    const k = EAe[e]/le;
+    const k = EAe[e]/lee[e];
     const iL = dofR(e), iR = dofL(e+1);
-    K[iL][iL]+=k; K[iL][iR]-=k; K[iR][iL]-=k; K[iR][iR]+=k;
+    eKAdd(K,iL,iL,k); eKAdd(K,iL,iR,-k); eKAdd(K,iR,iL,-k); eKAdd(K,iR,iR,k);
   }
-  if (bc[0]==='S') K[dofR(0)][dofR(0)]         += eGetKA();
-  if (bc[1]==='S') K[dofL(ndof-1)][dofL(ndof-1)] += eGetKB();
+  // Resortes en serie en las uniones: ks·(u_R − u_L)
+  sprEntries.forEach(sp => {
+    const a = dofL(sp.k), b = dofR(sp.k);
+    eKAdd(K,a,a,sp.ks); eKAdd(K,a,b,-sp.ks); eKAdd(K,b,a,-sp.ks); eKAdd(K,b,b,sp.ks);
+  });
+  if (bc[0]==='S') eKAdd(K, dofR(0), dofR(0), eGetKA());
+  if (bc[1]==='S') eKAdd(K, dofL(ndof-1), dofL(ndof-1), eGetKB());
 
   eLoads.forEach(l => {
     const tipo = l.tipo || 'pun';
     if (tipo === 'pun') {
       const Fsi = aFtoSI(l.val||0);
-      const i   = Math.max(0, Math.min(ndof-1, Math.round((l.x||0)/le)));
+      const i   = nodeAt(l.x||0);
       Fv[dofL(i)] += Fsi;
     } else if (tipo === 'dis') {
       const q = aFtoSI(l.val||0) / aLtoSI(1);
       const xa = l.xa||0, xb = l.xb||L;
       for (let e = 0; e < nEl; e++) {
-        const xe=e*le, xep1=(e+1)*le;
+        const xe=X[e], xep1=X[e+1], le_=lee[e];
         const x1=Math.max(xa,xe), x2=Math.min(xb,xep1);
         if (x2<=x1+1e-15) continue;
-        Fv[dofR(e)]   += q/le * (xep1*(x2-x1) - (x2**2-x1**2)/2);
-        Fv[dofL(e+1)] += q/le * ((x2**2-x1**2)/2 - xe*(x2-x1));
+        const f1 = q/le_ * (xep1*(x2-x1) - (x2**2-x1**2)/2);
+        const f2 = q/le_ * ((x2**2-x1**2)/2 - xe*(x2-x1));
+        Fv[dofR(e)] += f1; Fv[dofL(e+1)] += f2; fe1[e] += f1; fe2[e] += f2;
       }
     } else if (tipo === 'tri') {
       const va_si = aFtoSI(l.va||0) / aLtoSI(1);
@@ -770,24 +950,24 @@ function eSolve() {
       const A_c = va_si - (vb_si-va_si)*xa/span;
       const B_c = (vb_si-va_si)/span;
       for (let e = 0; e < nEl; e++) {
-        const xe=e*le, xep1=(e+1)*le;
+        const xe=X[e], xep1=X[e+1], le_=lee[e];
         const x1=Math.max(xa,xe), x2=Math.min(xb,xep1);
         if (x2<=x1+1e-15) continue;
         const Ii = x => A_c*xep1*x + B_c*xep1*x**2/2 - A_c*x**2/2 - B_c*x**3/3;
         const Ij = x => A_c*x**2/2 + B_c*x**3/3 - A_c*xe*x - B_c*xe*x**2/2;
-        Fv[dofR(e)]   += (Ii(x2)-Ii(x1))/le;
-        Fv[dofL(e+1)] += (Ij(x2)-Ij(x1))/le;
+        const f1 = (Ii(x2)-Ii(x1))/le_, f2 = (Ij(x2)-Ij(x1))/le_;
+        Fv[dofR(e)] += f1; Fv[dofL(e+1)] += f2; fe1[e] += f1; fe2[e] += f2;
       }
     } else if (tipo === 'temp') {
       const alpha = l.alpha || 12e-6, DT = l.DT || 0;
       const xa=l.xa||0, xb=l.xb||L;
       for (let e = 0; e < nEl; e++) {
-        const xe=e*le, xep1=(e+1)*le;
+        const xe=X[e], xep1=X[e+1];
         const x1=Math.max(xa,xe), x2=Math.min(xb,xep1);
         if (x2<=x1+1e-15) continue;
-        const fT = EAe[e]*alpha*DT*(x2-x1)/le;
-        Fv[dofR(e)]   -= fT;
-        Fv[dofL(e+1)] += fT;
+        const fT = EAe[e]*alpha*DT*(x2-x1)/lee[e];
+        Fv[dofR(e)]   -= fT; fe1[e] -= fT;
+        Fv[dofL(e+1)] += fT; fe2[e] += fT;
       }
     }
   });
@@ -803,70 +983,87 @@ function eSolve() {
   const hasFixedB = bc[1]==='F' || bc[1]==='S';
   if (!hasFixedA && !hasFixedB) { aShowErr('Estructura inestable (sin apoyos).'); return; }
 
-  const u1 = eSolveSystem(K, Fv, pres1, ndof_exp);
-  if (!u1) { aShowErr('Estructura inestable (sistema singular).'); return; }
-
-  // ── Contact check ─────────────────────────────────────────────
-  const contactInfo = [];
-  const pres2 = [...pres1];
-  const K2 = K.map(row => [...row]);
-  const Fv2 = [...Fv];
-
-  // End gap right
-  if (bc[1]==='F' && gapB > 1e-15) {
-    const rightDof = dofL(ndof-1);
-    if (u1[rightDof] >= gapB - 1e-12) {
-      pres2.push({dof: rightDof, val: gapB});
-      contactInfo.push({label:'Tope B', state:'CONTACTO', delta: gapB, u_free: u1[rightDof]});
-    } else {
-      contactInfo.push({label:'Tope B', state:'libre', delta: gapB, u_free: u1[rightDof]});
-    }
-  }
-  // End gap left
-  if (bc[0]==='F' && gapA > 1e-15) {
-    const leftDof = dofR(0);
-    if (u1[leftDof] <= -gapA + 1e-12) {
-      pres2.push({dof: leftDof, val: -gapA});
-      contactInfo.push({label:'Tope A', state:'CONTACTO', delta: gapA, u_free: u1[leftDof]});
-    } else {
-      contactInfo.push({label:'Tope A', state:'libre', delta: gapA, u_free: u1[leftDof]});
-    }
-  }
-
-  // Internal gaps: master-slave substitution if contact (u[k_L] - u[k_R] ≥ Δ)
-  const slaves = [];  // {slave, master, delta}
-  gapEntries.forEach((g, gi) => {
-    const kL = dofL(g.k), kR = dofR(g.k);
-    const diff = u1[kL] - u1[kR];
-    if (diff >= g.delta - 1e-12) {
-      // Contact: u_slave (kR) = u_master (kL) - delta
+  // ── Contacto (conjunto activo) ────────────────────────────────
+  // Se parte con todas las holguras abiertas y se itera: una holgura abierta que se
+  // superpone (u_izq − u_der ≥ Δ) se cierra; una cerrada que tracciona se abre; hasta que
+  // nada cambia. Antes había una sola pasada, y la primera resolvía un sistema singular
+  // (tramo suelto) que dependía del redondeo del LU: daba u de 10⁹ m o "singular".
+  // Cada holgura abierta lleva un resorte "débil" (1e-9 de la rigidez del elemento más
+  // blando) para que un tramo suelto sin carga no deje el sistema singular; si al final ese
+  // resorte transmite fuerza apreciable, la pieza está realmente suelta → inestable.
+  const kW = 1e-9 * Math.min(...EAe.map((ea, e) => ea / lee[e]));
+  const fRef = Math.max(1e-30, ...Fv.map(Math.abs));
+  const endA = bc[0]==='F' && gapA > 1e-15 ? { dof: dofR(0),      val: -gapA, delta: gapA, sgn: +1, label: 'Tope A' } : null;
+  const endB = bc[1]==='F' && gapB > 1e-15 ? { dof: dofL(ndof-1), val:  gapB, delta: gapB, sgn: -1, label: 'Tope B' } : null;
+  const rowDot = (i, u) => { let v = 0; K[i].forEach((kij, j) => { v += kij * u[j]; }); return v; };
+  const closedG = new Set();            // índices de gapEntries en contacto
+  let closedA = false, closedB = false, u_exp = null, uFirst = null, iter = 0;
+  for (; iter < 30; iter++) {
+    const Kc = K.map(row => new Map(row)), Fc = [...Fv], pres = [...pres1];
+    const addW = (a, b) => { eKAdd(Kc, a, a, kW); if (b >= 0) { eKAdd(Kc, b, b, kW); eKAdd(Kc, a, b, -kW); eKAdd(Kc, b, a, -kW); } };
+    const slaves = [];
+    gapEntries.forEach((g, gi) => {
+      const kL = dofL(g.k), kR = dofR(g.k);
+      if (!closedG.has(gi)) { addW(kL, kR); return; }
+      // Contacto: u_kR = u_kL − Δ. Columnas: se sustituye u_kR; filas: la ecuación de kR se
+      // suma a la de kL (equilibrio del nodo unido).
       for (let i = 0; i < ndof_exp; i++) {
-        Fv2[i] += K[i][kR] * g.delta;
-        K2[i][kL] += K[i][kR];
+        const v = Kc[i].get(kR); if (v === undefined) continue;
+        Fc[i] += v * g.delta; eKAdd(Kc, i, kL, v); Kc[i].delete(kR);
       }
+      Kc[kR].forEach((v, j) => eKAdd(Kc, kL, j, v));
+      Kc[kR] = new Map([[kR, 1]]);
+      Fc[kL] += Fc[kR]; Fc[kR] = 0;
+      pres.push({dof: kR, val: 0});
       slaves.push({slave: kR, master: kL, delta: g.delta});
-      pres2.push({dof: kR, val: 0});  // eliminated via master-slave
-      contactInfo.push({label:`Holgura ${gi+1}`, state:'CONTACTO', delta: g.delta, u_free: diff});
-    } else {
-      contactInfo.push({label:`Holgura ${gi+1}`, state:'libre', delta: g.delta, u_free: diff});
-    }
-  });
-
-  // ── Phase 2: re-solve if any contact occurred ─────────────────
-  let u_exp = u1;
-  if (pres2.length > pres1.length) {
-    const u2 = eSolveSystem(K2, Fv2, pres2, ndof_exp);
-    if (!u2) { aShowErr('Estructura inestable con contacto (sistema singular).'); return; }
-    slaves.forEach(s => { u2[s.slave] = u2[s.master] - s.delta; });
-    u_exp = u2;
+    });
+    [[endA, closedA], [endB, closedB]].forEach(([en, cl]) => { if (!en) return; if (cl) pres.push({dof: en.dof, val: en.val}); else addW(en.dof, -1); });
+    const uc = eSolveSystem(Kc, Fc, pres, ndof_exp);
+    if (!uc) { aShowErr('Estructura inestable (sistema singular). Revisá los apoyos y que las rigideces de los resortes sean mayores que 0.'); return; }
+    slaves.forEach(sl => { uc[sl.slave] = uc[sl.master] - sl.delta; });
+    if (!uFirst) uFirst = uc;
+    u_exp = uc;
+    let changed = false;
+    gapEntries.forEach((g, gi) => {
+      const kL = dofL(g.k), kR = dofR(g.k);
+      if (!closedG.has(gi)) { if (uc[kL] - uc[kR] >= g.delta - 1e-12) { closedG.add(gi); changed = true; } }
+      else if (rowDot(kR, uc) - Fv[kR] < -1e-9 * fRef) { closedG.delete(gi); changed = true; }   // el contacto tiraría: se abre
+    });
+    [[endA, 'A'], [endB, 'B']].forEach(([en, w]) => {
+      if (!en) return;
+      const cl = w === 'A' ? closedA : closedB;
+      let nv = cl;
+      if (!cl) nv = en.sgn * (uc[en.dof] - en.val) <= 1e-12;                     // llegó al tope
+      else nv = en.sgn * (rowDot(en.dof, uc) - Fv[en.dof]) >= -1e-9 * fRef;      // el tope sigue empujando
+      if (nv !== cl) { changed = true; if (w === 'A') closedA = nv; else closedB = nv; }
+    });
+    if (!changed) break;
   }
+  if (iter >= 30) { aShowErr('No se pudo determinar qué holguras se cierran (el cálculo de contacto no converge). Revisá las holguras.'); return; }
+  {
+    const open = [];
+    gapEntries.forEach((g, gi) => { if (!closedG.has(gi)) open.push({ a: dofL(g.k), b: dofR(g.k), name: 'holgura ' + (gi + 1) }); });
+    if (endA && !closedA) open.push({ a: endA.dof, b: -1, name: 'holgura del extremo A' });
+    if (endB && !closedB) open.push({ a: endB.dof, b: -1, name: 'holgura del extremo B' });
+    const loose = open.find(w => kW * Math.abs(u_exp[w.a] - (w.b >= 0 ? u_exp[w.b] : 0)) > 1e-6 * fRef);
+    if (loose) {
+      aShowErr(`Estructura inestable: con la ${loose.name} abierta, una parte de la barra queda suelta y las cargas no se equilibran. ` +
+               `Revisá las holguras, los apoyos y el sentido de las cargas.`);
+      return;
+    }
+  }
+  const contactInfo = [];
+  if (endB) contactInfo.push({label:'Tope B', state: closedB ? 'CONTACTO' : 'libre', delta: gapB, u_free: uFirst[endB.dof]});
+  if (endA) contactInfo.push({label:'Tope A', state: closedA ? 'CONTACTO' : 'libre', delta: gapA, u_free: uFirst[endA.dof]});
+  gapEntries.forEach((g, gi) => contactInfo.push({label:`Holgura ${gi+1}`, state: closedG.has(gi) ? 'CONTACTO' : 'libre', delta: g.delta,
+                                                  u_free: uFirst[dofL(g.k)] - uFirst[dofR(g.k)]}));
 
   // ── Map expanded DOFs → original nodes ───────────────────────
   const u = new Array(ndof).fill(0);
   for (let j = 0; j < ndof; j++) u[j] = u_exp[dofL(j)];
 
   // ── Post-process N, σ, ε ─────────────────────────────────────
-  const N_raw = EAe.map((ea, e) => ea*(u_exp[dofL(e+1)] - u_exp[dofR(e)])/le);
+  const N_raw = EAe.map((ea, e) => ea*(u_exp[dofL(e+1)] - u_exp[dofR(e)])/lee[e]);
 
   const N_thermal = new Array(nEl).fill(0);
   eLoads.forEach(l => {
@@ -874,27 +1071,56 @@ function eSolve() {
     const alpha = l.alpha||12e-6, DT = l.DT||0;
     const xa = l.xa||0, xb = l.xb||L;
     for (let e = 0; e < nEl; e++) {
-      const xe=e*le, xep1=(e+1)*le;
+      const xe=X[e], xep1=X[e+1];
       const x1=Math.max(xa,xe), x2=Math.min(xb,xep1);
       if (x2<=x1+1e-15) continue;
-      N_thermal[e] += EAe[e]*alpha*DT*(x2-x1)/le;
+      N_thermal[e] += EAe[e]*alpha*DT*(x2-x1)/lee[e];
     }
   });
   const N = N_raw.map((n, e) => n - N_thermal[e]);
 
   const Ae_arr = Array.from({length:nEl}, (_, e) => {
-    const xm = (e+0.5)*le;
+    const xm = (X[e]+X[e+1])/2;
     const s = eSegs.find(s=>xm>=s.xa-1e-9&&xm<=s.xb+1e-9)||eSegs[eSegs.length-1];
     return eGetAAtXm(s, xm);
   });
   const Eeff_arr = Array.from({length:nEl}, (_, e) => {
-    const xm = (e+0.5)*le;
+    const xm = (X[e]+X[e+1])/2;
     const s = eSegs.find(s=>xm>=s.xa-1e-9&&xm<=s.xb+1e-9)||eSegs[eSegs.length-1];
     const A = Ae_arr[e];
     return A > 1e-20 ? eGetEAAt(s, xm) / A : s.E;
   });
   const sig = N.map((n, e) => n / (Ae_arr[e] || 1e-12));
   const eps = sig.map((sv, e) => sv / (Eeff_arr[e] || 1e9));
+
+  // Valores exactos en los extremos de cada elemento (N_raw + f1 / N_raw − f2;
+  // la parte térmica ya queda descontada porque f1 = −fT y f2 = +fT).
+  const segOf = e => { const xm=(X[e]+X[e+1])/2; return eSegs.find(s=>xm>=s.xa-1e-9&&xm<=s.xb+1e-9)||eSegs[eSegs.length-1]; };
+  const NL = N_raw.map((n, e) => n + fe1[e]);
+  const NR = N_raw.map((n, e) => n - fe2[e]);
+  const AL = Array.from({length:nEl}, (_, e) => eGetAAtXm(segOf(e), X[e])   || 1e-12);
+  const AR = Array.from({length:nEl}, (_, e) => eGetAAtXm(segOf(e), X[e+1]) || 1e-12);
+  const ends = { NL, NR,
+    sL: NL.map((n, e) => n / AL[e]), sR: NR.map((n, e) => n / AR[e]) };
+  ends.eL = ends.sL.map((v, e) => v / (Eeff_arr[e] || 1e9));
+  ends.eR = ends.sR.map((v, e) => v / (Eeff_arr[e] || 1e9));
+
+  // u(x) para graficar e informar el máximo: dentro de cada elemento N es lineal
+  // (carga uniforme), así que u es cuadrática; si u' cambia de signo adentro se
+  // agrega ese punto (antes u máx salía en el nodo más cercano). En las uniones
+  // con holgura o resorte se dibujan los dos valores (salto de u).
+  const uPts = [];
+  for (let e = 0; e < nEl; e++) {
+    const ua = u_exp[dofR(e)], ub = u_exp[dofL(e+1)], le_ = lee[e];
+    if (e === 0 || dofR(e) !== dofL(e)) uPts.push({ x: X[e], y: ua });
+    const gL = (NL[e] + N_thermal[e]) / EAe[e], gR = (NR[e] + N_thermal[e]) / EAe[e];   // u' en los extremos
+    if (gL * gR < 0) {
+      const xi = le_ * gL / (gL - gR);
+      uPts.push({ x: X[e] + xi, y: ua + gL*xi - (gL - gR)*xi*xi/(2*le_) });
+    }
+    uPts.push({ x: X[e+1], y: ub });
+  }
+  ends.uPts = uPts;
 
   // ── Reactions ─────────────────────────────────────────────────
   const reacA = bc[0]==='F' ? -N_raw[0] - Fv[dofR(0)]
@@ -904,40 +1130,57 @@ function eSolve() {
               : bc[1]==='S' ? -(eGetKB()*u_exp[dofL(ndof-1)])
               : null;
 
-  eLastSolveData = { u, N, sig, eps, le, nEl, L, EAe, Ae_arr };
-  eShowResults(u, N, sig, eps, le, nEl, L, reacA, reacB, contactInfo);
+  // Resortes internos: alargamiento Δ = u_der − u_izq (+ se alarga, − se acorta) y fuerza F = k·Δ
+  const springInfo = sprEntries.map(sp => {
+    const d = u_exp[dofR(sp.k)] - u_exp[dofL(sp.k)];
+    return { i: sp.i, x: X[sp.k], k: sp.ks, delta: d, F: sp.ks * d };
+  });
+
+  eLastSolveData = { u, N, sig, eps, le, nEl, L, EAe, Ae_arr, X, springInfo, ends };
+  eShowResults(u, N, sig, eps, le, nEl, L, reacA, reacB, contactInfo, X, springInfo, ends);
 }
 
-function eShowResults(u, N, sig, eps, le, nEl, L, reacA, reacB, contactInfo) {
+function eShowResults(u, N, sig, eps, le, nEl, L, reacA, reacB, contactInfo, X, springInfo, ends) {
   document.getElementById('aEmptyState').style.display  = 'none';
   document.getElementById('aResContent').style.display  = '';
   document.getElementById('aEjesRes').style.display     = '';
   document.getElementById('aBarrasRes').style.display   = 'none';
 
-  const uMax  = Math.max(...u.map(Math.abs));
-  const NMax  = Math.max(...N.map(Math.abs));
-  const sMax  = Math.max(...sig.map(Math.abs));
-  const epsMax= Math.max(...eps.map(Math.abs));
+  const uMax  = ends && ends.uPts ? Math.max(...ends.uPts.map(p => Math.abs(p.y))) : Math.max(...u.map(Math.abs));
+  const absMax = (a, b) => Math.max(...a.map(Math.abs), ...(b || []).map(Math.abs));
+  const NMax  = ends ? absMax(ends.NL, ends.NR) : absMax(N);
+  const sMax  = ends ? absMax(ends.sL, ends.sR) : absMax(sig);
+  const epsMax= ends ? absMax(ends.eL, ends.eR) : absMax(eps);
 
   document.getElementById('eMrow').innerHTML = [
-    {l:'u máx', v:(uMax*1e3).toFixed(4), u:'mm'},
+    {l:'<span class="sym">u</span> máx', v:(uMax*1e3).toFixed(4), u:'mm'},
     {l:'N máx', v:aFfmt(NMax), u:aUnitForce},
-    {l:'σ máx', v:aStressFromSI(sMax).toFixed(3), u:aUnitStress},
-    {l:'ε máx', v:(epsMax*1e6).toFixed(2), u:'µε'},
+    {l:'<span class="sym">σ</span> máx', v:aStressFromSI(sMax).toFixed(3), u:aStressLbl()},
+    {l:'<span class="sym">ε</span> máx', v:(epsMax*1e6).toFixed(2), u:'µε'},
   ].map(m=>`<div class="met"><p class="ml">${m.l}</p><p class="mv">${m.v}<span class="mu"> ${m.u}</span></p></div>`).join('');
 
-  const xs  = Array.from({length:nEl+1},(_,i)=>+(i*le).toFixed(5));
-  const xsE = Array.from({length:nEl},  (_,i) => +((i+0.5)*le).toFixed(5));
+  const Xn  = X || Array.from({length:nEl+1},(_,i)=>i*le);
+  const xs  = Xn.map(x => +x.toFixed(5));
+  const xsE = Array.from({length:nEl}, (_,i) => +((Xn[i]+Xn[i+1])/2).toFixed(5));
 
-  const disp_u   = u.map(v=>v*1e3);
-  const disp_N   = N.map(v=>aFfromSI(v));
-  const disp_sig = sig.map(v=>aStressFromSI(v));
-  const disp_eps = eps.map(v=>v*1e6);
+  // Unidades en los títulos de los gráficos (antes quedaban fijos en "kN" y "MPa")
+  const elN = document.getElementById('elN');     if (elN)   elN.textContent   = aUnitForce;
+  const elS = document.getElementById('elSig');   if (elS)   elS.textContent   = aStressLbl();
 
-  eMkChart('ecU',   xs,  disp_u,   '#60b8f5', 'mm',        true,  false, 5);
-  eMkChart('ecN',   xsE, disp_N,   '#f5c842', aUnitForce,  true,  true,  3);
-  eMkChart('ecSig', xsE, disp_sig, '#f0a060', aUnitStress, true,  true,  3);
-  eMkChart('ecEps', xsE, disp_eps, '#50d4b8', 'µε',        true,  true,  2);
+  if (ends && ends.uPts) eMkChart('ecU', ends.uPts.map(p => +p.x.toFixed(6)), ends.uPts.map(p => p.y*1e3), '#60b8f5', 'mm', true, false, 5);
+  else                   eMkChart('ecU', xs, u.map(v=>v*1e3), '#60b8f5', 'mm', true, false, 5);
+  if (ends) {
+    // N, σ y ε como tramos rectos entre los extremos de cada elemento (con los saltos reales)
+    const xs2 = []; Xn.slice(0, nEl).forEach((x, e) => xs2.push(+x.toFixed(6), +Xn[e+1].toFixed(6)));
+    const pair = (a, b, f) => { const o = []; a.forEach((v, e) => o.push(f(v), f(b[e]))); return o; };
+    eMkChart('ecN',   xs2, pair(ends.NL, ends.NR, v=>aFfromSI(v)),     '#f5c842', aUnitForce,  true, false, 3);
+    eMkChart('ecSig', xs2, pair(ends.sL, ends.sR, v=>aStressFromSI(v)), '#f0a060', aStressLbl(), true, false, 3);
+    eMkChart('ecEps', xs2, pair(ends.eL, ends.eR, v=>v*1e6),           '#50d4b8', 'µε',        true, false, 2);
+  } else {
+    eMkChart('ecN',   xsE, N.map(v=>aFfromSI(v)),        '#f5c842', aUnitForce,  true,  true,  3);
+    eMkChart('ecSig', xsE, sig.map(v=>aStressFromSI(v)), '#f0a060', aStressLbl(), true,  true,  3);
+    eMkChart('ecEps', xsE, eps.map(v=>v*1e6),            '#50d4b8', 'µε',        true,  true,  2);
+  }
 
   // Reactions
   const fmtR = v => v===null?'libre':aFfromSI(v).toFixed(3)+' '+aUnitForce;
@@ -964,9 +1207,32 @@ function eShowResults(u, N, sig, eps, le, nEl, L, reacA, reacB, contactInfo) {
     } else {
       gapBox.style.display = 'none';
     }
+    if (springInfo && springInfo.length) {
+      gapBox.style.display = '';
+      gapBox.innerHTML += springInfo.map((r, n) => {
+        const dU = aLfromSI(r.delta);
+        const st = Math.abs(r.delta) < 1e-15 ? 'sin carga' : r.delta < 0 ? 'se acorta' : 'se alarga';
+        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 0">
+          <span style="font-size:9px;color:var(--txt3)">⌇ Resorte unión ${r.i+1} (x = ${aLfmt(r.x)} ${aUnitLen})</span>
+          <span style="font-family:var(--mono);font-size:9px;color:#f5c842">Δ = ${dU.toExponential(3)} ${aUnitLen} (${st})
+            <span style="color:var(--txt3);font-size:8px"> · F = ${aFfmt(r.F)} ${aUnitForce}</span>
+          </span>
+        </div>`;
+      }).join('');
+    }
   }
 
-  const totF = eLoads.reduce((s,l)=>s+aFtoSI(l.val||0),0);
+  // Resultante de cargas externas: puntual = val; distribuida = val·longitud;
+  // triangular = (va+vb)/2·longitud; temperatura = 0 (antes se sumaba solo val, y
+  // con cargas distribuidas el error de equilibrio salía enorme).
+  const totF = eLoads.reduce((s,l)=>{
+    const t = l.tipo || 'pun';
+    const len = aLfromSI((l.xb ?? L) - (l.xa || 0));
+    if (t === 'pun') return s + aFtoSI(l.val||0);
+    if (t === 'dis') return s + aFtoSI((l.val||0) * len);
+    if (t === 'tri') return s + aFtoSI(((l.va||0) + (l.vb||0)) / 2 * len);
+    return s;
+  },0);
   const totR = (reacA||0)+(reacB||0);
   const err  = totF+totR===0 ? 0 : Math.abs((totF+totR)/(Math.abs(totF)||1));
   document.getElementById('eEq').innerHTML =
@@ -1086,10 +1352,10 @@ function eDrawSegPreview(s) {
 function eDrawSectionAt(eIdx) {
   const cvs = document.getElementById('cvESection');
   if (!cvs || !eLastSolveData) return;
-  const { N, sig, le } = eLastSolveData;
+  const { N, sig, le, X } = eLastSolveData;
   const eN = eLastSolveData.N.length;
   const i   = Math.max(0, Math.min(eIdx, eN-1));
-  const xm  = (i + 0.5) * le;
+  const xm  = X ? (X[i] + X[i+1]) / 2 : (i + 0.5) * le;
 
   // Find segment (and interpolate for variable)
   const seg = eSegs.find(s => xm >= s.xa-1e-9 && xm <= s.xb+1e-9) || eSegs[eSegs.length-1];
@@ -1191,7 +1457,7 @@ function eDrawSectionAt(eIdx) {
     <div style="display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-family:var(--mono);font-size:10px">
       <span style="color:var(--txt3)">x</span><span>${xm.toFixed(4)} m</span>
       <span style="color:var(--txt3)">N</span><span style="color:${isTen?'#f09060':'#60a0f0'}">${aFfmt(Nval)} ${aUnitForce}</span>
-      <span style="color:var(--txt3)">σ</span><span style="color:${sCol}">${aStressFromSI(sv).toFixed(4)} ${aUnitStress}</span>
+      <span style="color:var(--txt3)">σ</span><span style="color:${sCol}">${aStressFromSI(sv).toFixed(4)} ${aStressLbl()}</span>
       <span style="color:var(--txt3)">A</span><span>${((eLastSolveData.Ae_arr?.[i] ?? eComputeA(sEff))*1e4).toFixed(4)} cm²</span>
       <span style="color:var(--txt3)">Estado</span><span style="color:${sCol}">${stateStr}</span>
     </div>`;
@@ -1293,8 +1559,7 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
   eCharts[id] = new Chart(cvs, {
     type: 'line',
     data: {
-      labels: xs,
-      datasets: [{ data: ys, borderColor: color, backgroundColor: color + '14',
+      datasets: [{ data: xs.map((x, i) => ({ x: +x, y: ys[i] })), borderColor: color, backgroundColor: color + '14',
         fill: fill, tension: 0, pointRadius: 0,
         pointHoverRadius: 4, pointHitRadius: 12, borderWidth: 1.5,
         stepped: stepped ? 'before' : false }]
@@ -1306,7 +1571,11 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
       onClick: (evt, _items, chartInstance) => {
         const points = chartInstance.getElementsAtEventForMode(evt, 'nearest', { intersect: false }, true);
         if (!points.length || !eLastSolveData) return;
-        const eIdx = Math.min(points[0].index, eLastSolveData.N.length - 1);
+        const xp = chartInstance.data.datasets[0].data[points[0].index].x;
+        const Xs = eLastSolveData.X;
+        let eIdx = 0;
+        if (Xs) { while (eIdx < eLastSolveData.N.length - 1 && Xs[eIdx+1] <= xp + 1e-12) eIdx++; }
+        else eIdx = Math.min(points[0].index, eLastSolveData.N.length - 1);
         eDrawSectionAt(eIdx);
       },
       onHover: (evt, active, ci) => {
@@ -1325,16 +1594,17 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
           titleFont: { family: 'DM Mono', size: 10 },
           bodyFont:  { family: 'DM Mono', size: 12 },
           callbacks: {
-            title: items => 'x = ' + parseFloat(items[0].label).toFixed(4) + ' m',
+            title: items => 'x = ' + parseFloat(aLfromSI(items[0].parsed.x).toFixed(4)) + ' ' + aUnitLen,
             label: c => 'y = ' + fmtVal(c.parsed.y, dec) + ' ' + unit
           }
         }
       },
       scales: {
         x: {
+          type: 'linear', min: +xs[0], max: +xs[xs.length-1],
           grid: { color: 'rgba(255,255,255,0.03)' },
           ticks: { color: '#505048', font: { family: 'DM Mono', size: 10 },
-            maxTicksLimit: 6, callback: function(v){ return parseFloat(this.getLabelForValue(v)).toFixed(3); } }
+            maxTicksLimit: 6, callback: v => parseFloat(aLfromSI(+v).toFixed(3)) }
         },
         y: yConfig
       }
@@ -1344,6 +1614,7 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
 
 // ── Ejes Diagram Canvas ────────────────────────────────────────
 function eDrawDiagram() {
+  eUpdateJointNotes();
   if (aCurSub !== 'ejes') return;
   const cvs = document.getElementById('cvAxial');
   if (!cvs) return;
@@ -1421,6 +1692,19 @@ function eDrawDiagram() {
   if (bc[1]==='F') drawWall(bX2,'right');
   else if(bc[1]==='S') drawSpringH(bX2,'right');
   else drawFree(bX2);
+
+  // Resortes en las uniones: zigzag amarillo sobre la junta, con k
+  for (let i = 0; i < eSegs.length - 1; i++) {
+    if (eIfTypeAt(i) !== 'spr' || !(eSprings[i] > 0)) continue;
+    const xj = toX(eSegs[i].xb), hw = 9, amp = 6, n = 6;
+    ctx.fillStyle = 'rgba(13,15,16,0.95)'; ctx.fillRect(xj-hw, sY-maxH/2-2, hw*2, maxH+4);
+    ctx.strokeStyle = 'rgba(245,200,66,0.95)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(xj-hw, sY);
+    for (let k = 0; k < n; k++) ctx.lineTo(xj-hw+3+(2*hw-6)*(k+0.5)/n, sY+(k%2?amp:-amp));
+    ctx.lineTo(xj+hw, sY); ctx.stroke();
+    ctx.font='9px DM Mono,monospace'; ctx.fillStyle='rgba(245,200,66,0.95)'; ctx.textAlign='center';
+    ctx.fillText('k = ' + fmtSciPreview(aFfromSI(eSprings[i]) * aLtoSI(1)), xj, sY+maxH/2+12);
+  }
 
   // Labels A / B
   ctx.font='9px DM Mono,monospace'; ctx.fillStyle='rgba(255,255,255,0.40)';
@@ -1616,7 +1900,7 @@ function bRenderBars() {
         <div class="f"><label>Nodo B</label><select onchange="bSetBar(${b.id},'nB',this.value)">${nodeOpts.replace(`value="${b.nB}"`,`value="${b.nB}" selected`)}</select></div>
       </div>
       <div class="r2">
-        ${sciField({label:`E (${aUnitE})`, value:+(b.E/_aE[aUnitE]).toFixed(3), min:0.001, onChangeFn:`bSetBar(${b.id},'E',__v__)`})}
+        ${sciField({label:`E (${aELbl()})`, value:+(b.E/_aE[aUnitE]).toFixed(3), min:0.001, onChangeFn:`bSetBar(${b.id},'E',__v__)`})}
         ${sciField({label:`A (${aUnitLen}²)`, value:+aAreaFromSI(b.A).toFixed(6), min:1e-9, onChangeFn:`bSetBar(${b.id},'A',__v__)`})}
       </div>
       <div class="r2">
@@ -1715,13 +1999,27 @@ function bSolve() {
   if(!bBars.length)    { aShowErr('Agrega al menos una barra.'); return; }
   if(!bSupports.length){ aShowErr('Agrega al menos un apoyo.'); return; }
 
+  // Apoyos y cargas: nudo existente, tipo conocido, valores numéricos.
+  for(let i=0;i<bSupports.length;i++){
+    const sp=bSupports[i];
+    if(!bNodes.some(n=>n.id===sp.nodeId)){ aShowErr(`Apoyo ${i+1}: el nudo ${sp.nodeId} no existe.`); return; }
+    if(!['pin','rollerH','rollerV'].includes(sp.type)){ aShowErr(`Apoyo ${i+1}: tipo de apoyo desconocido ("${sp.type}").`); return; }
+  }
+  for(let i=0;i<bLoads.length;i++){
+    const l=bLoads[i];
+    if(!bNodes.some(n=>n.id===l.nodeId)){ aShowErr(`Carga ${i+1}: el nudo ${l.nodeId} no existe.`); return; }
+    const e=vFinite(l,['Fx','Fy'],`Carga ${i+1}`); if(e){ aShowErr(e); return; }
+  }
+  for(let i=0;i<bNodes.length;i++){ const e=vFinite(bNodes[i],['x','y'],`Nudo ${bNodes[i].id}`); if(e){ aShowErr(e); return; } }
+  for(let i=0;i<bBars.length;i++){ const e=vFinite(bBars[i],['delta'],`Barra ${bBars[i].id}`); if(e){ aShowErr(e); return; } }
+
   // Validate bar geometry and section properties (avoid Inf/NaN in σ = N/A).
   for(const bar of bBars){
     const iA=bNodes.findIndex(n=>n.id===bar.nA), iB=bNodes.findIndex(n=>n.id===bar.nB);
     if(iA<0||iB<0){ aShowErr('Hay una barra que referencia un nodo inexistente.'); return; }
     if(bar.nA===bar.nB){ aShowErr('Hay una barra con el mismo nodo en ambos extremos.'); return; }
-    if(!(bar.E>0)){ aShowErr('Toda barra debe tener módulo E > 0.'); return; }
-    if(!(bar.A>0)){ aShowErr('Toda barra debe tener área A > 0.'); return; }
+    if(!(+bar.E>0)){ aShowErr(`Barra ${bar.id}: el módulo E debe ser un número mayor que 0.`); return; }
+    if(!(+bar.A>0)){ aShowErr(`Barra ${bar.id}: el área A debe ser un número mayor que 0.`); return; }
     if(Math.hypot(bNodes[iB].x-bNodes[iA].x, bNodes[iB].y-bNodes[iA].y) < 1e-9){
       aShowErr('Hay una barra de longitud nula (nodos coincidentes).'); return;
     }
@@ -1819,14 +2117,14 @@ function bShowResults(barForces, reactions, u) {
   const uMax=Math.max(...u.map(Math.abs));
   document.getElementById('bMrow').innerHTML=[
     {l:'N máx',v:aFfmt(Nmax),u:aUnitForce},
-    {l:'σ máx',v:aStressFromSI(sMax).toFixed(3),u:aUnitStress},
-    {l:'u máx',v:(uMax*1e3).toFixed(4),u:'mm'},
+    {l:'<span class="sym">σ</span> máx',v:aStressFromSI(sMax).toFixed(3),u:aStressLbl()},
+    {l:'<span class="sym">u</span> máx',v:(uMax*1e3).toFixed(4),u:'mm'},
   ].map(m=>`<div class="met"><p class="ml">${m.l}</p><p class="mv">${m.v}<span class="mu"> ${m.u}</span></p></div>`).join('');
 
   // Bar forces table
   document.getElementById('bBarTable').innerHTML=`
     <table style="width:100%;font-family:var(--mono);font-size:10px;border-collapse:collapse">
-      <thead><tr style="color:var(--txt3)"><th style="text-align:left;padding:4px 6px">Barra</th><th>N (${aUnitForce})</th><th>σ (${aUnitStress})</th><th>δ (mm)</th><th>Estado</th></tr></thead>
+      <thead><tr style="color:var(--txt3)"><th style="text-align:left;padding:4px 6px">Barra</th><th>N (${aUnitForce})</th><th>σ (${aStressLbl()})</th><th>δ (mm)</th><th>Estado</th></tr></thead>
       <tbody>${bBars.map((bar,i)=>{
         const f=barForces[i];
         const state=Math.abs(f.N)<1e-6*Math.max(1,Nmax)?'Nula':f.N>0?'<span style="color:var(--orange)">Tracción</span>':'<span style="color:var(--blue)">Compresión</span>';
@@ -2024,7 +2322,7 @@ function eExportCSV() {
   const header=['x [m]', `u [${aUnitLen}]`, `N [${aUnitForce}]`, `sigma [${aUnitStress}]`, 'eps'];
   const rows=[];
   for(let i=0;i<=d.nEl;i++){
-    const row=[(i*d.le).toFixed(6), aLfromSI(d.u[i]).toExponential(6)];
+    const row=[(d.X ? d.X[i] : i*d.le).toFixed(6), aLfromSI(d.u[i]).toExponential(6)];
     if(i<d.nEl) row.push(aFfromSI(d.N[i]).toFixed(6), aStressFromSI(d.sig[i]).toFixed(6), d.eps[i].toExponential(6));
     else        row.push('','','');
     rows.push(row);
@@ -2064,7 +2362,9 @@ function aExportPNG() {
 function aGetProjectData() {
   return {
     version:'3.5', module:'axial', sub:aCurSub,
-    ejes:{ segs:JSON.parse(JSON.stringify(eSegs)), loads:JSON.parse(JSON.stringify(eLoads)), eSid, eLid, bc:eIBC() },
+    ejes:{ segs:JSON.parse(JSON.stringify(eSegs)), loads:JSON.parse(JSON.stringify(eLoads)), eSid, eLid, bc:eIBC(),
+           gaps:[...eGaps], gapA:eGapA, gapB:eGapB, springs:[...eSprings], ifType:[...eIfType], kA:eKAsi, kB:eKBsi,
+           n: document.getElementById('eN')?.value || '20' },
     barras:{ nodes:JSON.parse(JSON.stringify(bNodes)), bars:JSON.parse(JSON.stringify(bBars)), supports:JSON.parse(JSON.stringify(bSupports)), loads:JSON.parse(JSON.stringify(bLoads)), bNid, bBid, bSpid, bLid2 },
     units:{ aUnitForce, aUnitLen, aUnitDim, aUnitE, aUnitStress },
   };
@@ -2073,18 +2373,29 @@ function aGetProjectData() {
 // Apply a parsed axial project to state + UI. Assumes data is an object.
 function aApplyProjectData(data) {
   const u=data.units||{};
-  if(u.aUnitForce)  aUnitForce =u.aUnitForce;
-  if(u.aUnitLen)    aUnitLen   =u.aUnitLen;
-  if(u.aUnitDim)    aUnitDim   =u.aUnitDim;
-  if(u.aUnitE)      aUnitE     =u.aUnitE;
-  if(u.aUnitStress) aUnitStress=u.aUnitStress;
+  // Unknown unit codes (hand-edited file or damaged link) keep the current unit.
+  if(isUnitKey(_aForce,u.aUnitForce))   aUnitForce =u.aUnitForce;
+  if(isUnitKey(_aLen,u.aUnitLen))       aUnitLen   =u.aUnitLen;
+  if(isUnitKey(_aDim,u.aUnitDim))       aUnitDim   =u.aUnitDim;
+  if(isUnitKey(_aE,u.aUnitE))           aUnitE     =u.aUnitE;
+  if(isUnitKey(_aStress,u.aUnitStress)) aUnitStress=u.aUnitStress;
   const ej=(data.ejes&&typeof data.ejes==='object')?data.ejes:{};
   eSegs.length=0; safeObjArray(ej,'segs').forEach(s=>eSegs.push(s));
   eLoads.length=0;safeObjArray(ej,'loads').forEach(l=>eLoads.push(l));
   eSid=ej.eSid||eSegs.reduce((m,s)=>Math.max(m,s.id||0),0);
   eLid=ej.eLid||eLoads.reduce((m,l)=>Math.max(m,l.id||0),0);
+  const nIf=Math.max(0,eSegs.length-1), num=v=>(typeof v==='number'&&isFinite(v)&&v>0)?v:0;
+  const arr=k=>Array.isArray(ej[k])?ej[k]:[];
+  eGaps.length=0;    for(let i=0;i<nIf;i++) eGaps.push(num(arr('gaps')[i]));
+  eSprings.length=0; for(let i=0;i<nIf;i++) eSprings.push(num(arr('springs')[i]));
+  eIfType.length=0;  for(let i=0;i<nIf;i++){ const t=arr('ifType')[i]; eIfType.push(t==='gap'||t==='spr'||t==='rig'?t:(eGaps[i]>0?'gap':'rig')); }
+  eGapA=num(ej.gapA); eGapB=num(ej.gapB);
+  const kOk=v=>(typeof v==='number'&&isFinite(v)&&v>=0)?v:null; eKAsi=kOk(ej.kA); eKBsi=kOk(ej.kB);
   const bcEl=document.getElementById('eBC');
-  if(bcEl&&ej.bc) bcEl.value=ej.bc;
+  setSelectIf(bcEl, ej.bc);
+  { const nEl=document.getElementById('eN'); if(nEl&&isNum(ej.n)) nEl.value=String(parseInt(ej.n)); }
+  coerceNums(eSegs, ['xa','xb','d','di','d2','di2','b','h','t','b2','h2','t2','bI','hI','E','E2']);
+  coerceNums(eLoads, ['x','xa','xb','val','va','vb','alpha','DT']);
   const br=(data.barras&&typeof data.barras==='object')?data.barras:{};
   bNodes.length=0;   safeObjArray(br,'nodes').forEach(n=>bNodes.push(n));
   bBars.length=0;    safeObjArray(br,'bars').forEach(b=>bBars.push(b));
@@ -2099,9 +2410,8 @@ function aApplyProjectData(data) {
 }
 
 function aShareLink() {
-  try {
-    copyShareLink(buildShareLink('astate', aGetProjectData()), 'aShareBtn');
-  } catch(e) { aShowErr('No se pudo copiar el enlace: ' + e.message); setTimeout(() => aShowErr(''), 4000); }
+  const err = e => { aShowErr('No se pudo copiar el enlace: ' + e.message); setTimeout(() => aShowErr(''), 4000); };
+  try { shareProject('axial', aGetProjectData(), 'aShareBtn', err); } catch(e) { err(e); }
 }
 
 function aSaveProject() {
@@ -2119,7 +2429,7 @@ function aLoadProject(file) {
       if(data===null||typeof data!=='object'||Array.isArray(data)){
         aShowErr('El archivo no contiene un proyecto válido.'); return;
       }
-      if(data.module&&data.module!=='axial'){aShowErr('Archivo de otro módulo ('+data.module+').'); return;}
+      { const mErr=moduleMismatch(data,'axial'); if(mErr){aShowErr(mErr); return;} }
       aApplyProjectData(data);
     } catch(err){ aShowErr('Error al cargar: '+err.message); }
   };

@@ -277,6 +277,7 @@ function fToggleSupDof(id, dof) {
 function fToggleSpring(id, dof, enabled) {
   const s = fSupports.find(s => s.id === id);
   if (!s) return;
+  fPushUndo();
   const defK = 1e6;  // 1 MN/m = 1000 kN/m (SI, N/m)
   if (dof === 'v') s.kV     = enabled ? defK : null;
   if (dof === 't') s.kTheta = enabled ? defK : null;
@@ -284,12 +285,23 @@ function fToggleSpring(id, dof, enabled) {
   drawBeamDiagram();
 }
 
+// k ≤ 0 o vacío se rechaza y queda el valor anterior. (Antes ponía el resorte en null y el
+// apoyo pasaba a ser rígido sin aviso: lo contrario de k = 0.) Para sacar el resorte se
+// desactiva la casilla del resorte.
 function fSetSpringK(id, dof, val) {
   const s = fSupports.find(s => s.id === id);
   if (!s) return;
   const k = parseFloat(val);
-  if (dof === 'v') s.kV     = (isNaN(k) || k <= 0) ? null : fSpringKVToSI(k);  // store SI (N/m)
-  if (dof === 't') s.kTheta = (isNaN(k) || k <= 0) ? null : fSpringKTToSI(k);  // store SI (N·m/rad)
+  if (!(isFinite(k) && k > 0)) {
+    fShowErr(`La rigidez del resorte ${dof === 'v' ? 'vertical' : 'de giro'} debe ser un número mayor que 0. ` +
+             'Para quitar el resorte, desactivá su casilla.');
+    setTimeout(() => fShowErr(''), 5000);
+    fRenderSupports();            // vuelve a mostrar el valor anterior
+    return;
+  }
+  fTrackEdit();
+  if (dof === 'v') s.kV     = fSpringKVToSI(k);   // store SI (N/m)
+  if (dof === 't') s.kTheta = fSpringKTToSI(k);   // store SI (N·m/rad)
   fRenderSupports();
   drawBeamDiagram();
 }
@@ -353,10 +365,11 @@ function fRenderSupports() {
             onchange="fSetSpringK(${s.id},'v',this.value)">
           <span style="font-size:9px;color:var(--txt3)">${kvUnit}</span>` : ''}
       </div>`;
-      // Settlement input — only for rigid (no spring) vertical constraint
-      if (s.kV == null) {
-        springRows += `<div style="display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap">
-          <span style="font-size:10px;color:var(--txt2);white-space:nowrap">&#x21A7; Asent. &delta;<sub>v</sub></span>
+      // Asentamiento (apoyo rígido) o desplazamiento de la base del resorte (tensor acortado,
+      // holgura que se cierra, error de montaje): la fuerza del resorte es k·(δ − v).
+      {
+        springRows += `<div style="display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap" title="${s.kV!=null?'Desplazamiento de la base del resorte (+ hacia arriba). Holgura que se cierra: negativo.':'Asentamiento del apoyo (+ hacia arriba)'}">
+          <span style="font-size:10px;color:var(--txt2);white-space:nowrap">&#x21A7; ${s.kV!=null?'Base':'Asent.'} &delta;<sub>v</sub></span>
           <input type="number" value="${fDeltaVFmt(s.deltaV||0)}" step="any"
               style="width:72px;font-size:10px;height:24px"
               onchange="fSetSettlement(${s.id},'v',this.value)">
@@ -376,10 +389,10 @@ function fRenderSupports() {
             onchange="fSetSpringK(${s.id},'t',this.value)">
           <span style="font-size:9px;color:var(--txt3)">${ktUnit}</span>` : ''}
       </div>`;
-      // Settlement input — only for rigid (no spring) rotational constraint
-      if (s.kTheta == null) {
+      // Giro impuesto (apoyo rígido) o giro de la base del resorte rotacional
+      {
         springRows += `<div style="display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap">
-          <span style="font-size:10px;color:var(--txt2);white-space:nowrap">&#x21BB; Asent. &delta;<sub>&theta;</sub></span>
+          <span style="font-size:10px;color:var(--txt2);white-space:nowrap">&#x21BB; ${s.kTheta!=null?'Base':'Asent.'} &delta;<sub>&theta;</sub></span>
           <input type="number" value="${fDeltaRFmt(s.deltaTheta||0)}" step="any"
               style="width:72px;font-size:10px;height:24px"
               onchange="fSetSettlement(${s.id},'t',this.value)">
@@ -434,7 +447,7 @@ function fGetL() {
   if (!fSegs.length) return 1.0;
   return fSegs[fSegs.length-1].xb;
 }
-function fGetN() { return parseInt(document.getElementById('fN').value) || 40; }
+function fGetN() { return clampN(document.getElementById('fN'), 40); }
 
 // Update the readonly L display
 function fUpdateLDisplay() {
@@ -616,7 +629,7 @@ function fLayerQAbove(lay, y_global, yc_global, n) {
   const y_top  = yc_lay + dims.h / 2;
   if (y_global >= y_top - 1e-12) return 0;           // layer entirely below cut
   if (y_global <= y_bot + 1e-12)                      // layer entirely above cut
-    return n * dims.A * (yc_lay - yc_global);
+    return n * dims.A * (fLayerCentroidY(lay) - yc_global);   // baricentro (≠ centro en una T)
 
   // Partial layer
   const y_loc = y_global - y_bot;                     // local y from layer bottom
@@ -797,6 +810,14 @@ function fCompositeShearScan(s) {
 // ── LAYER GEOMETRY HELPER ─────────────────────────────────────
 // Returns { w, h, A, yc_local, Ix_own, Iy_own }
 // w/h = bounding width/height; yc_local = centroid from layer bottom
+// y_center es el centro geométrico de la capa (la mitad de su altura); el baricentro de
+// una capa T no coincide con él. Antes se usaba y_center como baricentro: con una capa T,
+// el eje neutro y las tensiones de la sección compuesta salían mal.
+function fLayerCentroidY(lay) {
+  const dims = fLayerDims(lay);
+  return (lay.y_center || 0) - dims.h / 2 + dims.yc_local;
+}
+
 function fLayerDims(lay) {
   if (lay.type === 'rect') {
     const b = lay.b||0.05, h = lay.h||0.10;
@@ -899,8 +920,8 @@ function fCompositeSecProps(s) {
     const n    = (l.E || 1) / E_ref;
     const dims = fLayerDims(l);
     const A_l  = dims.A;
-    // y_center is the centroid of the layer in global coords
-    const yc_l = l.y_center || 0;
+    // baricentro de la capa (y_center es su centro geométrico; difieren en una T)
+    const yc_l = fLayerCentroidY(l);
     const A_l_tr = A_l * n;
     A_tr += A_l_tr;
     Q_tr += A_l_tr * yc_l;
@@ -1124,6 +1145,13 @@ function _fSecPropsCompute(s) {
     const Iy_web = hw * tw**3 / 12;
     const Iy = Iy_fl + Iy_web;
 
+    // Si el eje neutro cae en el ala (T achatada, alma fina), τ máx no está en el eje neutro
+    // sino en el alma, junto a la unión con el ala: ahí b = tw y Q = Q del ala. Se toma el
+    // mayor Q/b de los dos puntos. (Antes solo se miraba el eje neutro: con bf = 30, tf = 5,
+    // hw = 5, tw = 1 cm, τ máx salía 6,8 veces menor.)
+    const Qj = A_fl * Math.abs(type === 'Tsec' ? (hw + tf/2) - yc : yc - tf/2);
+    if (Qj / tw > Qmax / b_for_tau_max) { Qmax = Qj; b_for_tau_max = tw; }
+
     return { Ix, Iy, A, yc, Qmax, b_for_tau_max };
   }
 
@@ -1164,7 +1192,7 @@ function fGetEA_at(x) {
 function fGetN_at(x) {
   if (!fLastSolveData || !fLastSolveData.N_elem_arr) return 0;
   const { N_elem_arr, le, nEl } = fLastSolveData;
-  const e = Math.min(Math.max(Math.floor(x / le), 0), nEl - 1);
+  const e = fElemAt(x);
   return N_elem_arr[e] || 0;
 }
 
@@ -1272,12 +1300,12 @@ function fComputeRasante() {
   if (!card || !fLastSolveData) return;
   if (fRasYcut === null) { return; }
 
-  const { V_right, V_left, le, nEl } = fLastSolveData;
+  const { V_right, V_left, le, nEl, xN } = fLastSolveData;
   if (!V_right || !V_left) return;
 
   const q_elem = new Float64Array(nEl);
   for (let e = 0; e < nEl; e++) {
-    const xm  = (e + 0.5) * le;
+    const xm  = xN ? (xN[e] + xN[e + 1]) / 2 : (e + 0.5) * le;
     const seg  = fSegs.find(s => xm >= s.xa - 1e-9 && xm <= s.xb + 1e-9) || fSegs[fSegs.length-1];
     const { Q, I } = fGetQcut(seg, fRasYcut);
     const V_abs = Math.max(Math.abs(V_right[e]), Math.abs(V_left[e+1]));
@@ -1299,7 +1327,7 @@ function fComputeRasante() {
     infoEl.innerHTML = html;
   }
 
-  const xs_e   = Array.from({length: nEl}, (_, i) => ((i + 0.5) * le).toFixed(5));
+  const xs_e   = Array.from({length: nEl}, (_, i) => (xN ? (xN[i] + xN[i + 1]) / 2 : (i + 0.5) * le).toFixed(6));
   const disp_q = Array.from(q_elem).map(v => fForceFromSI(v));
   const decQ   = fForceFromSI(q_max) < 0.01 ? 6 : fForceFromSI(q_max) < 1 ? 4 : 3;
   fMkChart('fcRas', xs_e, disp_q, '#50d4b8', qLabel, true, decQ, false, 0, true);
@@ -2005,7 +2033,7 @@ function fRenderLoads() {
     } else {
       body=`<div class="r2">${xaInp(l.xa||0)}${xbInp(l.xb||0)}</div>
       <div class="r1"><div class="f"><label>expresi\u00f3n q(x) \u2014 en ${fFpLLabel()}, usa: x, L, PI</label>
-        <textarea onchange="fSetLoad(${l.id},'expr',this.value)">${l.expr||''}</textarea>
+        <textarea onchange="fSetLoad(${l.id},'expr',this.value)">${escHtml(l.expr||'')}</textarea>
       </div></div>
       <div style="font-family:var(--mono);font-size:9px;color:var(--txt3)">ej: -2000*(1-(x/L)) &nbsp; \u2193 positivo</div>`;
     }
@@ -2030,4 +2058,20 @@ function fQat(x, L) {
     }
   });
   return q;  // SI: N/m (force per length)
+}
+
+// ── Malla de la última solución: nodo más cercano y elemento que contiene x ──
+function fNodeNear(x) {
+  const d = fLastSolveData; if (!d) return 0;
+  if (!d.xN) return Math.min(Math.max(Math.round(x / d.le), 0), d.nEl);
+  const xN = d.xN; let lo = 0, hi = xN.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xN[m] <= x) lo = m; else hi = m; }
+  return Math.abs(xN[hi] - x) < Math.abs(xN[lo] - x) ? hi : lo;
+}
+function fElemAt(x) {
+  const d = fLastSolveData; if (!d) return 0;
+  if (!d.xN) return Math.min(Math.max(Math.floor(x / d.le), 0), d.nEl - 1);
+  const xN = d.xN; let lo = 0, hi = xN.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xN[m] <= x) lo = m; else hi = m; }
+  return Math.min(lo, d.nEl - 1);
 }
