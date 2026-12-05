@@ -24,25 +24,25 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
     added.add(idx);
     const val=data[idx];
     if(Math.abs(val)<threshold&&threshold>0)return;
-    annotations['pt'+idx]={type:'point',xValue:labels[idx],yValue:val,radius:4,backgroundColor:color,borderColor:'#0d0d0d',borderWidth:2,
-      label:{display:true,content:fmtVal(val,dec)+' '+yLbl,position:pos,backgroundColor:'#1b1b1b',borderColor:color+'60',borderWidth:1,borderRadius:3,color,font:{family:'DM Mono,monospace',size:10},padding:{x:5,y:3},xAdjust:0,yAdjust:up?-18:18}};
+    annotations['pt'+idx]={type:'point',xValue:labels[idx],yValue:val,radius:4,backgroundColor:color,borderColor:TH.c('bg'),borderWidth:2,
+      label:{display:true,content:fmtVal(val,dec)+' '+yLbl,position:pos,backgroundColor:TH.c('bg3'),borderColor:color+'60',borderWidth:1,borderRadius:3,color,font:{family:'Geist Mono,monospace',size:10},padding:{x:5,y:3},xAdjust:0,yAdjust:up?-18:18}};
   });
 
   const hasNeg=data.some(v=>v<-threshold), hasPos=data.some(v=>v>threshold);
-  if(hasNeg&&hasPos) annotations['zero']={type:'line',yMin:0,yMax:0,borderColor:'rgba(255,255,255,0.08)',borderWidth:1,borderDash:[4,3]};
+  if(hasNeg&&hasPos) annotations['zero']={type:'line',yMin:0,yMax:0,borderColor:TH.rgba('txt',0.08),borderWidth:1,borderDash:[4,3]};
 
   const selIdx = fSelectedPoints[id];
   if(selIdx!==undefined&&selIdx>=0&&selIdx<data.length){
     annotations['selLine']={type:'line',xMin:labels[selIdx],xMax:labels[selIdx],borderColor:color,borderWidth:1,borderDash:[3,3]};
-    annotations['selPt']={type:'point',xValue:labels[selIdx],yValue:data[selIdx],radius:5,backgroundColor:'#ffffff',borderColor:color,borderWidth:2};
-    annotations['selLbl']={type:'label',xValue:labels[selIdx],yValue:data[selIdx],backgroundColor:'#111',borderColor:color,borderWidth:1,color:'#f1eee8',borderRadius:6,padding:6,
-      content:[`x = ${parseFloat(labels[selIdx]).toFixed(4)} m`,`y = ${fmtVal(data[selIdx],dec)} ${yLbl}`],font:{family:'DM Mono,monospace',size:10},position:{x:'start',y:'top'},xAdjust:10,yAdjust:-10};
+    annotations['selPt']={type:'point',xValue:labels[selIdx],yValue:data[selIdx],radius:5,backgroundColor:TH.c('txt'),borderColor:color,borderWidth:2};
+    annotations['selLbl']={type:'label',xValue:labels[selIdx],yValue:data[selIdx],backgroundColor:TH.c('bg'),borderColor:color,borderWidth:1,color:TH.c('txt'),borderRadius:6,padding:6,
+      content:[`x = ${parseFloat(labels[selIdx]).toFixed(4)} m`,`y = ${fmtVal(data[selIdx],dec)} ${yLbl}`],font:{family:'Geist Mono,monospace',size:10},position:{x:'start',y:'top'},xAdjust:10,yAdjust:-10};
   }
 
   const yMin=Math.min(...data),yMax=Math.max(...data),yMid=(yMin+yMax)/2;
   const yAbs=Math.max(Math.abs(yMid),Math.abs(yMax),Math.abs(yMin));
   const relRange=yAbs>1e-30?(yMax-yMin)/yAbs:0;
-  const yConfig={grid:{color:'rgba(255,255,255,0.03)'},ticks:{color:'#505048',font:{family:'DM Mono,monospace',size:10},maxTicksLimit:5}};
+  const yConfig={grid:{color:TH.rgba('txt',0.03)},ticks:{color:TH.c('txt4'),font:{family:'Geist Mono,monospace',size:10},maxTicksLimit:5}};
   if(relRange<0.001&&yAbs>1e-30){const span=Math.max(yAbs*0.05,1e-6);yConfig.min=yMid-span;yConfig.max=yMid+span;yConfig.ticks.callback=v=>parseFloat(v.toPrecision(6));}
   if(reverseY) yConfig.reverse = true;
   if(includeZero){
@@ -72,10 +72,10 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
       },
       onHover:(event,active,ci)=>{ci.canvas.style.cursor=active.length?'crosshair':'default';},
       plugins:{legend:{display:false},annotation:{annotations},
-        tooltip:{enabled:true,backgroundColor:'#1b1b1b',borderColor:'rgba(255,255,255,0.07)',borderWidth:1,titleColor:'#8c8880',bodyColor:'#ede9e3',
-          titleFont:{family:'DM Mono',size:10},bodyFont:{family:'DM Mono',size:12},
+        tooltip:{enabled:true,backgroundColor:TH.c('bg3'),borderColor:TH.rgba('txt',0.07),borderWidth:1,titleColor:TH.c('txt3'),bodyColor:TH.c('txt'),
+          titleFont:{family:'Geist Mono',size:10},bodyFont:{family:'Geist Mono',size:12},
           callbacks:{title:items=>`x = ${items[0].parsed.x.toFixed(4)} m`,label:c=>`y = ${fmtVal(c.parsed.y,dec)} ${yLbl}`}}},
-      scales:{x:{type:'linear',min:+labels[0],max:+labels[labels.length-1],grid:{color:'rgba(255,255,255,0.03)'},ticks:{color:'#505048',font:{family:'DM Mono,monospace',size:10},maxTicksLimit:6,callback:v=>(+v).toFixed(3)}},y:yConfig}
+      scales:{x:{type:'linear',min:+labels[0],max:+labels[labels.length-1],grid:{color:TH.rgba('txt',0.03)},ticks:{color:TH.c('txt4'),font:{family:'Geist Mono,monospace',size:10},maxTicksLimit:6,callback:v=>(+v).toFixed(3)}},y:yConfig}
     }
   });
   fCharts[id] = chart;
@@ -101,10 +101,10 @@ function drawBeamDiagram() {
 
   // Draw beam body
   if (!fSegs.length) {
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillStyle = TH.rgba('txt',0.08);
     ctx.fillRect(bX1, bY - bH/2, bW, bH);
   } else {
-    const pal = ['#60b8f5','#f5c842','#50d4b8','#f0a060','#b090f5','#f07070'];
+    const pal = [TH.c('blue'),TH.c('acc'),TH.c('teal'),TH.c('orange'),TH.c('purple'),TH.c('red')];
     fSegs.forEach((s,i) => {
       const x1 = toX(s.xa), x2 = toX(s.xb);
       const col = pal[i%pal.length];
@@ -129,9 +129,9 @@ function drawBeamDiagram() {
     ctx.lineTo(x - hw, base);
     ctx.lineTo(x + hw, base);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(96,184,245,0.18)';
+    ctx.fillStyle = TH.rgba('blue',0.18);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(96,184,245,0.85)';
+    ctx.strokeStyle = TH.rgba('blue',0.85);
     ctx.lineWidth = 1.4;
     ctx.stroke();
 
@@ -139,7 +139,7 @@ function drawBeamDiagram() {
     ctx.beginPath();
     ctx.moveTo(x - hw - 3, base + 2);
     ctx.lineTo(x + hw + 3, base + 2);
-    ctx.strokeStyle = 'rgba(96,184,245,0.50)';
+    ctx.strokeStyle = TH.rgba('blue',0.50);
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
@@ -147,13 +147,13 @@ function drawBeamDiagram() {
   function drawFixedSupport(x, side) {
     const w = 9, hh = bH + 14;
     const rx = side === 'left' ? x - w : x;
-    ctx.fillStyle = 'rgba(96,184,245,0.18)';
+    ctx.fillStyle = TH.rgba('blue',0.18);
     ctx.fillRect(rx, bY - hh/2, w, hh);
-    ctx.strokeStyle = 'rgba(96,184,245,0.85)';
+    ctx.strokeStyle = TH.rgba('blue',0.85);
     ctx.lineWidth = 1.5;
     ctx.strokeRect(rx, bY - hh/2, w, hh);
     // hatching lines
-    ctx.strokeStyle = 'rgba(96,184,245,0.35)';
+    ctx.strokeStyle = TH.rgba('blue',0.35);
     ctx.lineWidth = 1;
     const step = 5;
     for (let yy = bY - hh/2 + step; yy < bY + hh/2; yy += step) {
@@ -171,11 +171,11 @@ function drawBeamDiagram() {
     const tip  = bY + bH / 2;
     const base = tip + 14;
     const hw   = 14;
-    ctx.strokeStyle = 'rgba(96,184,245,0.85)';
+    ctx.strokeStyle = TH.rgba('blue',0.85);
     ctx.lineWidth   = 1.8;
     ctx.beginPath(); ctx.moveTo(x, tip); ctx.lineTo(x, base); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x - hw, base); ctx.lineTo(x + hw, base); ctx.stroke();
-    ctx.strokeStyle = 'rgba(96,184,245,0.35)';
+    ctx.strokeStyle = TH.rgba('blue',0.35);
     ctx.lineWidth = 1;
     for (let xx = x - hw; xx <= x + hw + 1; xx += 5) {
       ctx.beginPath(); ctx.moveTo(xx, base); ctx.lineTo(xx - 4, base + 5); ctx.stroke();
@@ -188,15 +188,15 @@ function drawBeamDiagram() {
     const hw   = 11;
     const yTop = bY - bH / 2 - rail;
     const yBot = bY + bH / 2 + rail;
-    ctx.strokeStyle = 'rgba(96,184,245,0.55)';
+    ctx.strokeStyle = TH.rgba('blue',0.55);
     ctx.lineWidth   = 1.5;
     ctx.beginPath(); ctx.moveTo(x - hw, yTop); ctx.lineTo(x + hw, yTop); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x - hw, yBot); ctx.lineTo(x + hw, yBot); ctx.stroke();
     const wx = x + hw + 3;
-    ctx.strokeStyle = 'rgba(96,184,245,0.85)';
+    ctx.strokeStyle = TH.rgba('blue',0.85);
     ctx.lineWidth   = 2;
     ctx.beginPath(); ctx.moveTo(wx, yTop - 4); ctx.lineTo(wx, yBot + 4); ctx.stroke();
-    ctx.strokeStyle = 'rgba(96,184,245,0.35)';
+    ctx.strokeStyle = TH.rgba('blue',0.35);
     ctx.lineWidth = 1;
     for (let yy = yTop - 2; yy <= yBot + 5; yy += 5) {
       ctx.beginPath(); ctx.moveTo(wx, yy); ctx.lineTo(wx + 5, yy - 4); ctx.stroke();
@@ -207,7 +207,7 @@ function drawBeamDiagram() {
   function drawSpringV(x) {
     const tip  = bY + bH / 2;
     const nCoil = 4, coilH = 4, coilW = 6;
-    ctx.strokeStyle = 'rgba(240,160,96,0.90)';
+    ctx.strokeStyle = TH.rgba('orange',0.90);
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(x, tip);
@@ -222,7 +222,7 @@ function drawBeamDiagram() {
     // ground line
     const gY = yy + 3, hw = 8;
     ctx.beginPath(); ctx.moveTo(x - hw, gY); ctx.lineTo(x + hw, gY); ctx.stroke();
-    ctx.strokeStyle = 'rgba(240,160,96,0.35)';
+    ctx.strokeStyle = TH.rgba('orange',0.35);
     ctx.lineWidth = 1;
     for (let xx = x - hw; xx <= x + hw; xx += 4) {
       ctx.beginPath(); ctx.moveTo(xx, gY); ctx.lineTo(xx - 3, gY + 5); ctx.stroke();
@@ -235,7 +235,7 @@ function drawBeamDiagram() {
   function drawRotCoil(x, yConnect) {
     const r = 6;
     const cy = yConnect + r; // centro del círculo
-    ctx.strokeStyle = 'rgba(240,160,96,0.90)';
+    ctx.strokeStyle = TH.rgba('orange',0.90);
     ctx.lineWidth = 1.5;
     // Círculo exterior
     ctx.beginPath();
@@ -266,9 +266,9 @@ function drawBeamDiagram() {
     ctx.lineTo(x - hw, base);
     ctx.lineTo(x + hw, base);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(96,184,245,0.18)';
+    ctx.fillStyle = TH.rgba('blue',0.18);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(96,184,245,0.85)';
+    ctx.strokeStyle = TH.rgba('blue',0.85);
     ctx.lineWidth = 1.4;
     ctx.stroke();
     // Círculos pequeños (rodillos)
@@ -277,7 +277,7 @@ function drawBeamDiagram() {
     [-6, 0, 6].forEach(dx => {
       ctx.beginPath();
       ctx.arc(x + dx, cy, r, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(96,184,245,0.85)';
+      ctx.strokeStyle = TH.rgba('blue',0.85);
       ctx.lineWidth = 1.2;
       ctx.stroke();
     });
@@ -285,7 +285,7 @@ function drawBeamDiagram() {
     ctx.beginPath();
     ctx.moveTo(x - hw - 3, cy + r + 2);
     ctx.lineTo(x + hw + 3, cy + r + 2);
-    ctx.strokeStyle = 'rgba(96,184,245,0.50)';
+    ctx.strokeStyle = TH.rgba('blue',0.50);
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
@@ -293,12 +293,12 @@ function drawBeamDiagram() {
   // Triángulo de apoyo simple con punta en yTip (permite colocarlo debajo del resorte)
   function drawPinFromY(x, yTip) {
     const base = yTip + 14, hw = 10;
-    ctx.fillStyle = 'rgba(96,184,245,0.18)';
+    ctx.fillStyle = TH.rgba('blue',0.18);
     ctx.beginPath(); ctx.moveTo(x, yTip); ctx.lineTo(x - hw, base); ctx.lineTo(x + hw, base); ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = 'rgba(96,184,245,0.85)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.strokeStyle = TH.rgba('blue',0.85); ctx.lineWidth = 1.5; ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x - hw - 3, base + 2); ctx.lineTo(x + hw + 3, base + 2); ctx.stroke();
-    ctx.strokeStyle = 'rgba(96,184,245,0.35)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = TH.rgba('blue',0.35); ctx.lineWidth = 1;
     for (let xx = x - hw - 2; xx <= x + hw + 2; xx += 4) {
       ctx.beginPath(); ctx.moveTo(xx, base + 2); ctx.lineTo(xx + 3, base + 7); ctx.stroke();
     }
@@ -310,21 +310,21 @@ function drawBeamDiagram() {
     const yTop = bY - bH / 2 - rail;
     const yBot = bY + bH / 2 + rail;
     // Guías horizontales (libertad de deslizamiento horizontal)
-    ctx.strokeStyle = 'rgba(240,160,96,0.50)';
+    ctx.strokeStyle = TH.rgba('orange',0.50);
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(x - hw, yTop); ctx.lineTo(x + hw, yTop); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x - hw, yBot); ctx.lineTo(x + hw, yBot); ctx.stroke();
     // Vástago corto de la viga al resorte
-    ctx.strokeStyle = 'rgba(240,160,96,0.90)'; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = TH.rgba('orange',0.90); ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(x, yBot); ctx.lineTo(x, yBot + 1); ctx.stroke();
     // Símbolo de resorte rotacional
     const yCircBot = drawRotCoil(x, yBot + 1);
     // Placa de suelo
     const gY = yCircBot + 3, ghw = 8;
-    ctx.strokeStyle = 'rgba(240,160,96,0.90)'; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = TH.rgba('orange',0.90); ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(x, yCircBot); ctx.lineTo(x, gY); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x - ghw, gY); ctx.lineTo(x + ghw, gY); ctx.stroke();
-    ctx.strokeStyle = 'rgba(240,160,96,0.35)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = TH.rgba('orange',0.35); ctx.lineWidth = 1;
     for (let xx = x - ghw; xx <= x + ghw; xx += 4) {
       ctx.beginPath(); ctx.moveTo(xx, gY); ctx.lineTo(xx - 3, gY + 5); ctx.stroke();
     }
@@ -347,11 +347,11 @@ function drawBeamDiagram() {
     } else if (rigidV && hasSpringT) {
       // Traslación rígida + resorte rotacional: coil entre viga y triángulo
       const beamBot = bY + bH / 2;
-      ctx.strokeStyle = 'rgba(240,160,96,0.90)'; ctx.lineWidth = 1.5;
+      ctx.strokeStyle = TH.rgba('orange',0.90); ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(px, beamBot); ctx.lineTo(px, beamBot + 1); ctx.stroke();
       const yCircBot = drawRotCoil(px, beamBot + 1);
       // vástago corto al triángulo
-      ctx.strokeStyle = 'rgba(240,160,96,0.90)'; ctx.lineWidth = 1.5;
+      ctx.strokeStyle = TH.rgba('orange',0.90); ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(px, yCircBot); ctx.lineTo(px, yCircBot + 2); ctx.stroke();
       drawPinFromY(px, yCircBot + 2);
 
@@ -363,7 +363,7 @@ function drawBeamDiagram() {
       // Resorte vertical + resorte rotacional
       drawSpringV(px);
       // Coil encima del zigzag vertical (en la zona de la viga)
-      ctx.strokeStyle = 'rgba(240,160,96,0.90)'; ctx.lineWidth = 1.5;
+      ctx.strokeStyle = TH.rgba('orange',0.90); ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(px, bY - bH/2 - 14); ctx.lineTo(px, bY - bH/2 - 13); ctx.stroke();
       drawRotCoil(px, bY - bH/2 - 13);
 
@@ -388,8 +388,8 @@ function drawBeamDiagram() {
       const yTip  = yBase + 14;
       const arDir = dv > 0 ? 1 : -1;    // positivo = hacia abajo (hundimiento)
       ctx.save();
-      ctx.strokeStyle = 'rgba(255,180,60,0.90)';
-      ctx.fillStyle   = 'rgba(255,180,60,0.90)';
+      ctx.strokeStyle = TH.rgba('acc',0.90);
+      ctx.fillStyle   = TH.rgba('acc',0.90);
       ctx.lineWidth = 1.5;
       ctx.setLineDash([3, 2]);
       ctx.beginPath(); ctx.moveTo(px, yBase); ctx.lineTo(px, yTip - arDir * 6); ctx.stroke();
@@ -401,7 +401,7 @@ function drawBeamDiagram() {
       ctx.lineTo(px + 4, yTip - arDir * 7);
       ctx.closePath(); ctx.fill();
       // etiqueta
-      ctx.font = '9px DM Mono,monospace';
+      ctx.font = '9px Geist Mono,monospace';
       ctx.textAlign = 'center';
       ctx.fillText('\u03b4\u1d65=' + (dv > 0 ? '' : '-') + dvLbl, px, yTip + arDir * 10);
       ctx.restore();
@@ -410,8 +410,8 @@ function drawBeamDiagram() {
       const dtLbl = fDeltaRFmt(Math.abs(dt)) + ' ' + fDeltaRLabel();
       const yAnn = bY + bH / 2 + 50;
       ctx.save();
-      ctx.font = '9px DM Mono,monospace';
-      ctx.fillStyle = 'rgba(255,180,60,0.90)';
+      ctx.font = '9px Geist Mono,monospace';
+      ctx.fillStyle = TH.rgba('acc',0.90);
       ctx.textAlign = 'center';
       ctx.fillText('\u03b4\u03b8=' + (dt > 0 ? '+' : '') + (dt > 0 ? dtLbl : '-' + dtLbl), px, yAnn);
       ctx.restore();
@@ -419,15 +419,15 @@ function drawBeamDiagram() {
     // ↔ u=0 indicator on beam midline
     if (sup.restrictU) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(176,144,245,0.80)';
-      ctx.fillStyle   = 'rgba(176,144,245,0.80)';
+      ctx.strokeStyle = TH.rgba('purple',0.80);
+      ctx.fillStyle   = TH.rgba('purple',0.80);
       ctx.lineWidth = 1.5;
       // Short doubled horizontal bar at beam midline to signify u=0 wall
       ctx.beginPath(); ctx.moveTo(px - 8, bY - 8); ctx.lineTo(px - 8, bY + 8); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(px - 9, bY - 8); ctx.lineTo(px - 9, bY + 8); ctx.stroke();
       // Small horizontal double-headed arrow
       ctx.beginPath(); ctx.moveTo(px - 8, bY); ctx.lineTo(px + 5, bY); ctx.stroke();
-      ctx.font = '8px DM Mono,monospace'; ctx.textAlign = 'center';
+      ctx.font = '8px Geist Mono,monospace'; ctx.textAlign = 'center';
       ctx.fillText('u=0', px, bY + bH/2 + 13);
       ctx.restore();
     }
@@ -435,7 +435,7 @@ function drawBeamDiagram() {
 
   // Draw loads
   fLoads.forEach(l => {
-    ctx.strokeStyle='rgba(80,212,184,0.85)'; ctx.fillStyle='rgba(80,212,184,0.85)';
+    ctx.strokeStyle=TH.rgba('teal',0.85); ctx.fillStyle=TH.rgba('teal',0.85);
     if (l.tipo==='pun') {
       const x=toX(+l.x||0);
       // ↑+ convention: positive=upward → arrow from below (dir=+1); negative=downward → from above (dir=-1)
@@ -450,7 +450,7 @@ function drawBeamDiagram() {
       ctx.lineTo(x-4, surf + dir*AH);
       ctx.lineTo(x+4, surf + dir*AH);
       ctx.closePath(); ctx.fill();
-      ctx.font='9px DM Mono,monospace'; ctx.fillStyle='rgba(80,212,184,0.9)'; ctx.textAlign='center';
+      ctx.font='9px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('teal',0.9); ctx.textAlign='center';
       ctx.fillText(fmtSciPreview(+fForceFromSI(+l.val||0).toPrecision(4)) + ' ' + fForceLabel(), x, surf + dir*40);
 
     } else if (l.tipo==='mom') {
@@ -459,8 +459,8 @@ function drawBeamDiagram() {
       const surf = bY - bH/2;         // beam top surface
       const pos  = (+l.val || 0) >= 0; // ↺+ convention
 
-      ctx.strokeStyle = 'rgba(176,144,245,0.90)';
-      ctx.fillStyle   = 'rgba(176,144,245,0.90)';
+      ctx.strokeStyle = TH.rgba('purple',0.90);
+      ctx.fillStyle   = TH.rgba('purple',0.90);
       ctx.lineWidth   = 1.8;
 
       if (pos) {
@@ -488,8 +488,8 @@ function drawBeamDiagram() {
       }
 
       // Value label above arc
-      ctx.font = '9px DM Mono,monospace';
-      ctx.fillStyle = 'rgba(176,144,245,0.9)';
+      ctx.font = '9px Geist Mono,monospace';
+      ctx.fillStyle = TH.rgba('purple',0.9);
       ctx.textAlign = 'center';
       ctx.fillText(fmtSciPreview(+fMomentFromSI(Math.abs(+l.val || 0)).toPrecision(4)) + ' ' + fMomentLabel(), x, surf - R - 5);
 
@@ -504,11 +504,11 @@ function drawBeamDiagram() {
       const tailY = surf + dir * H_ARR;
 
       // Connecting line along tails
-      ctx.strokeStyle='rgba(80,212,184,0.75)'; ctx.lineWidth=1.5;
+      ctx.strokeStyle=TH.rgba('teal',0.75); ctx.lineWidth=1.5;
       ctx.beginPath(); ctx.moveTo(x1, tailY); ctx.lineTo(x2, tailY); ctx.stroke();
 
       // Arrows with arrowheads every 10px
-      ctx.strokeStyle='rgba(80,212,184,0.55)'; ctx.fillStyle='rgba(80,212,184,0.80)';
+      ctx.strokeStyle=TH.rgba('teal',0.55); ctx.fillStyle=TH.rgba('teal',0.80);
       ctx.lineWidth=1;
       for (let px=x1; px<=x2+0.5; px+=10) {
         ctx.beginPath(); ctx.moveTo(px, tailY); ctx.lineTo(px, surf); ctx.stroke();
@@ -521,7 +521,7 @@ function drawBeamDiagram() {
 
       // Value label beyond the connecting line
       const lbl = l.tipo==='pol' ? (l.expr||'q(x)') : fmtSciPreview(+fForceFromSI(+l.val||0).toPrecision(4)) + ' ' + fFpLLabel();
-      ctx.font='9px DM Mono,monospace'; ctx.fillStyle='rgba(80,212,184,0.9)'; ctx.textAlign='center';
+      ctx.font='9px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('teal',0.9); ctx.textAlign='center';
       ctx.fillText(lbl, (x1+x2)/2, tailY + dir*11);
 
     } else if (l.tipo==='tri') {
@@ -544,12 +544,12 @@ function drawBeamDiagram() {
       ctx.moveTo(x1, surf); ctx.lineTo(x1, tipA);
       ctx.lineTo(x2, tipB); ctx.lineTo(x2, surf);
       ctx.closePath();
-      ctx.fillStyle='rgba(80,212,184,0.12)'; ctx.fill();
-      ctx.strokeStyle='rgba(80,212,184,0.60)'; ctx.lineWidth=1; ctx.stroke();
+      ctx.fillStyle=TH.rgba('teal',0.12); ctx.fill();
+      ctx.strokeStyle=TH.rgba('teal',0.60); ctx.lineWidth=1; ctx.stroke();
 
       // Arrows with arrowheads at proportional heights
       const nArr = Math.max(3, Math.round((x2-x1)/10));
-      ctx.strokeStyle='rgba(80,212,184,0.50)'; ctx.fillStyle='rgba(80,212,184,0.70)';
+      ctx.strokeStyle=TH.rgba('teal',0.50); ctx.fillStyle=TH.rgba('teal',0.70);
       ctx.lineWidth=1;
       for (let i=0; i<=nArr; i++) {
         const frac = i / nArr;
@@ -571,12 +571,12 @@ function drawBeamDiagram() {
       const T_s = +l.T_sup || 0, T_i = +l.T_inf || 0;
       const dT  = T_s - T_i;
       // Colors: hot=orange-red, cold=blue
-      const hotC  = 'rgba(240,96,72,0.80)';
-      const coldC = 'rgba(72,160,240,0.80)';
-      const topC  = dT > 0 ? hotC : (dT < 0 ? coldC : 'rgba(160,160,160,0.5)');
-      const botC  = dT > 0 ? coldC : (dT < 0 ? hotC : 'rgba(160,160,160,0.5)');
-      const topCSolid = dT > 0 ? 'rgba(240,96,72,1)' : 'rgba(72,160,240,1)';
-      const botCSolid = dT > 0 ? 'rgba(72,160,240,1)' : 'rgba(240,96,72,1)';
+      const hotC  = TH.rgba('red',0.80);
+      const coldC = TH.rgba('blue',0.80);
+      const topC  = dT > 0 ? hotC : (dT < 0 ? coldC : TH.rgba('txt3',0.5));
+      const botC  = dT > 0 ? coldC : (dT < 0 ? hotC : TH.rgba('txt3',0.5));
+      const topCSolid = dT > 0 ? TH.rgba('red',1) : TH.rgba('blue',1);
+      const botCSolid = dT > 0 ? TH.rgba('blue',1) : TH.rgba('red',1);
       // Gradient fill on beam
       const grd = ctx.createLinearGradient(0, bY - bH/2, 0, bY + bH/2);
       grd.addColorStop(0, topC);
@@ -584,7 +584,7 @@ function drawBeamDiagram() {
       ctx.fillStyle = grd;
       ctx.fillRect(x1, bY - bH/2, x2 - x1, bH);
       // Border
-      ctx.strokeStyle = 'rgba(240,200,100,0.45)'; ctx.lineWidth = 1;
+      ctx.strokeStyle = TH.rgba('acc',0.45); ctx.lineWidth = 1;
       ctx.strokeRect(x1, bY - bH/2, x2 - x1, bH);
 
       // ── Labels outside the beam ───────────────────────────────
@@ -598,13 +598,13 @@ function drawBeamDiagram() {
       // Tick lines: beam fiber → label
       ctx.setLineDash([2, 3]);
       ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+      ctx.strokeStyle = TH.rgba('txt',0.25);
       ctx.beginPath(); ctx.moveTo(cx2, yTop); ctx.lineTo(cx2, ySupLabel + 3); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(cx2, yBot); ctx.lineTo(cx2, yInfLabel - 10); ctx.stroke();
       ctx.setLineDash([]);
 
       // T_sup label (above)
-      ctx.font = 'bold 11px DM Mono,monospace'; ctx.textAlign = 'center';
+      ctx.font = 'bold 11px Geist Mono,monospace'; ctx.textAlign = 'center';
       ctx.fillStyle = topCSolid;
       ctx.fillText('T_sup = ' + T_s.toFixed(0) + '\u00B0C', cx2, ySupLabel);
 
@@ -627,8 +627,8 @@ function drawBeamDiagram() {
       const AHlen = 28, AHtip = 7;
       const ax1 = x - dir * AHlen, ax2 = x;
       ctx.save();
-      ctx.strokeStyle = 'rgba(176,144,245,0.90)';
-      ctx.fillStyle   = 'rgba(176,144,245,0.90)';
+      ctx.strokeStyle = TH.rgba('purple',0.90);
+      ctx.fillStyle   = TH.rgba('purple',0.90);
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(ax1, bY); ctx.lineTo(ax2, bY); ctx.stroke();
       ctx.beginPath();
@@ -636,8 +636,8 @@ function drawBeamDiagram() {
       ctx.lineTo(ax2 - dir * AHtip, bY - AHtip * 0.5);
       ctx.lineTo(ax2 - dir * AHtip, bY + AHtip * 0.5);
       ctx.closePath(); ctx.fill();
-      ctx.font = '9px DM Mono,monospace';
-      ctx.fillStyle = 'rgba(176,144,245,0.95)';
+      ctx.font = '9px Geist Mono,monospace';
+      ctx.fillStyle = TH.rgba('purple',0.95);
       ctx.textAlign = dir >= 0 ? 'right' : 'left';
       ctx.fillText('N=' + fmtSciPreview(+fForceFromSI(val).toPrecision(4)) + ' ' + fForceLabel(), ax1 - dir * 2, bY - 5);
       ctx.restore();
@@ -666,7 +666,7 @@ function drawBeamDiagram() {
   }
   if(selXm!==null){
     const sx=toX(selXm);
-    ctx.strokeStyle='rgba(245,200,66,0.5)';ctx.lineWidth=1;ctx.setLineDash([3,3]);
+    ctx.strokeStyle=TH.rgba('acc',0.5);ctx.lineWidth=1;ctx.setLineDash([3,3]);
     ctx.beginPath();ctx.moveTo(sx,4);ctx.lineTo(sx,H-4);ctx.stroke();
     ctx.setLineDash([]);
     document.getElementById('fBeamBadge').textContent='x = '+selXm.toFixed(4)+' m';
@@ -677,7 +677,7 @@ function drawBeamDiagram() {
   }
 
   // x-axis labels
-  ctx.fillStyle='rgba(255,255,255,0.20)';ctx.font='9px DM Mono,monospace';ctx.textAlign='center';
+  ctx.fillStyle=TH.rgba('txt',0.20);ctx.font='9px Geist Mono,monospace';ctx.textAlign='center';
   ctx.fillText('0',bX1,H-4);ctx.fillText('L='+L.toFixed(3)+'m',bX2,H-4);
 }
 
@@ -710,14 +710,14 @@ function drawFlexSection(xPos) {
 
   // Background
   const bg = ctx.createLinearGradient(0,0,0,H);
-  bg.addColorStop(0,'rgba(30,35,45,0.8)');
-  bg.addColorStop(1,'rgba(18,22,30,0.8)');
+  bg.addColorStop(0,TH.rgba('bg3',0.8));
+  bg.addColorStop(1,TH.rgba('bg',0.8));
   ctx.fillStyle = bg;
   ctx.beginPath(); ctx.roundRect(0,0,W,H,8); ctx.fill();
 
   if (!xPos && xPos !== 0) {
-    ctx.fillStyle='rgba(255,255,255,0.15)';
-    ctx.font='12px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=TH.rgba('txt',0.15);
+    ctx.font='12px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText('Haz click en un gráfico para', W/2, H/2-8);
     ctx.fillText('ver la sección transversal', W/2, H/2+10);
     badge.textContent = '—';
@@ -783,23 +783,23 @@ function drawFlexSection(xPos) {
   const cx = zW / 2;
 
   // ── Zone dividers ─────────────────────────────────────────────
-  ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 1;
+  ctx.strokeStyle = TH.rgba('txt',0.07); ctx.lineWidth = 1;
   [zW, 2*zW].forEach(x => {
     ctx.beginPath(); ctx.moveTo(x, 2); ctx.lineTo(x, H-2); ctx.stroke();
   });
 
   // Zone labels
   const lblY = padTop - 6;
-  ctx.font = '9px DM Mono,monospace'; ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(255,255,255,0.30)';
+  ctx.font = '9px Geist Mono,monospace'; ctx.textAlign = 'center';
+  ctx.fillStyle = TH.rgba('txt',0.30);
   ctx.fillText('sección transversal', zW/2, lblY);
-  ctx.fillStyle = 'rgba(96,184,245,0.65)';
+  ctx.fillStyle = TH.rgba('blue',0.65);
   ctx.fillText('σ(y) · esfuerzo normal', zW + zW/2, lblY);
-  ctx.fillStyle = 'rgba(240,160,96,0.65)';
+  ctx.fillStyle = TH.rgba('orange',0.65);
   ctx.fillText('τ(y) · esfuerzo tangencial', 2*zW + zW/2, lblY);
 
   // ── Draw section geometry (zone 0) ────────────────────────────
-  const secColor = '#f0a060';
+  const secColor = TH.c('orange');
 
   function drawRectSec(y_bot_m, h_m, w_m, label, labelSide) {
     const px = cx - w_m*sc/2;
@@ -810,7 +810,7 @@ function drawFlexSection(xPos) {
     ctx.lineWidth   = 1.5;
     ctx.fillRect(px,py,pw,ph); ctx.strokeRect(px,py,pw,ph);
     if (label) {
-      ctx.fillStyle='rgba(240,160,96,0.55)'; ctx.font='9px DM Mono,monospace';
+      ctx.fillStyle=TH.rgba('orange',0.55); ctx.font='9px Geist Mono,monospace';
       ctx.textAlign = labelSide==='left' ? 'right' : 'left';
       ctx.fillText(label, labelSide==='left' ? px-4 : px+pw+4, py+ph/2+3);
     }
@@ -822,10 +822,10 @@ function drawFlexSection(xPos) {
     ctx.beginPath(); ctx.arc(cx,pcy,r,0,Math.PI*2);
     ctx.fillStyle=secColor+'22'; ctx.fill();
     ctx.strokeStyle=secColor+'cc'; ctx.lineWidth=1.5; ctx.stroke();
-    ctx.strokeStyle='rgba(240,160,96,0.4)'; ctx.lineWidth=0.8; ctx.setLineDash([3,3]);
+    ctx.strokeStyle=TH.rgba('orange',0.4); ctx.lineWidth=0.8; ctx.setLineDash([3,3]);
     ctx.beginPath(); ctx.moveTo(cx-r-8,pcy); ctx.lineTo(cx+r+8,pcy); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle='rgba(240,160,96,0.7)'; ctx.font='10px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=TH.rgba('orange',0.7); ctx.font='10px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText('⌀ '+(((seg.d||0.05)*100).toFixed(1))+' cm', cx, Math.min(pcy+r+16, H-6));
 
   } else if (seg.secType==='circH') {
@@ -840,20 +840,20 @@ function drawFlexSection(xPos) {
     ctx.beginPath(); ctx.arc(cx,pcy,ro_px,0,Math.PI*2); ctx.stroke();
     ctx.beginPath(); ctx.arc(cx,pcy,ri_px,0,Math.PI*2); ctx.stroke();
     // Neutral axis
-    ctx.strokeStyle='rgba(240,160,96,0.4)'; ctx.lineWidth=0.8; ctx.setLineDash([3,3]);
+    ctx.strokeStyle=TH.rgba('orange',0.4); ctx.lineWidth=0.8; ctx.setLineDash([3,3]);
     ctx.beginPath(); ctx.moveTo(cx-ro_px-8,pcy); ctx.lineTo(cx+ro_px+8,pcy); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle='rgba(240,160,96,0.7)'; ctx.font='9px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=TH.rgba('orange',0.7); ctx.font='9px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText('⌀'+(Ro*2*100).toFixed(1)+' t='+(t_m*100).toFixed(1)+' cm', cx, Math.min(pcy+ro_px+14,H-6));
     // Thickness annotation
     ctx.strokeStyle=secColor+'90'; ctx.lineWidth=1;
     ctx.beginPath(); ctx.moveTo(cx+ri_px,pcy); ctx.lineTo(cx+ro_px,pcy); ctx.stroke();
-    ctx.fillStyle=secColor+'bb'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='left';
+    ctx.fillStyle=secColor+'bb'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='left';
     ctx.fillText('t', cx+ro_px+4, pcy+3);
 
   } else if (seg.secType==='rect') {
     drawRectSec(0, seg.h||0.10, seg.b||0.05, null, null);
-    ctx.fillStyle='rgba(240,160,96,0.55)'; ctx.font='9px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=TH.rgba('orange',0.55); ctx.font='9px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText('b='+(((seg.b||0.05)*100).toFixed(1))+'cm', cx, Math.min(yBot+14, H-4));
     ctx.textAlign='right';
     ctx.fillText('h='+(((seg.h||0.10)*100).toFixed(1))+'cm', cx-secW/2-5, toY((seg.h||0.10)/2)+3);
@@ -864,7 +864,7 @@ function drawFlexSection(xPos) {
     const t_px=t_m*sc;
     const ox=cx-B*sc/2, ow=B*sc, oh=Hh*sc, oy_top=toY(Hh);
     // Draw 4 wall strips
-    ctx.fillStyle=secColor+'28'; ctx.strokeStyle='rgba(0,0,0,0)'; ctx.lineWidth=0;
+    ctx.fillStyle=secColor+'28'; ctx.strokeStyle=TH.rgba('field',0); ctx.lineWidth=0;
     ctx.fillRect(ox,           oy_top,        ow,    t_px);         // top flange
     ctx.fillRect(ox,           oy_top+oh-t_px, ow,   t_px);         // bottom flange
     ctx.fillRect(ox,           oy_top+t_px,   t_px,  oh-2*t_px);    // left web
@@ -876,11 +876,11 @@ function drawFlexSection(xPos) {
     ctx.strokeStyle=secColor+'55'; ctx.lineWidth=1;
     ctx.strokeRect(ox+t_px, oy_top+t_px, ow-2*t_px, oh-2*t_px);
     // Dimension labels
-    ctx.fillStyle='rgba(240,160,96,0.65)'; ctx.font='9px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=TH.rgba('orange',0.65); ctx.font='9px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText('B='+(B*100).toFixed(1)+' H='+(Hh*100).toFixed(1)+' t='+(t_m*100).toFixed(1)+' cm',
                  cx, Math.min(yBot+14, H-4));
     // Inner dims
-    ctx.fillStyle='rgba(240,160,96,0.35)'; ctx.font='8px DM Mono,monospace';
+    ctx.fillStyle=TH.rgba('orange',0.35); ctx.font='8px Geist Mono,monospace';
     ctx.fillText((bi*100).toFixed(1)+'×'+(hi*100).toFixed(1), cx, toY(Hh/2)+3);
 
   } else if (seg.secType==='Isym') {
@@ -888,7 +888,7 @@ function drawFlexSection(xPos) {
     drawRectSec(0,     tf, bf, 'ala',  'left');
     drawRectSec(tf,    hw, tw, 'alma', 'left');
     drawRectSec(tf+hw, tf, bf, 'ala',  'left');
-    ctx.fillStyle='rgba(240,160,96,0.45)'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='left';
+    ctx.fillStyle=TH.rgba('orange',0.45); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='left';
     const rx = Math.min(cx+secW/2+4, zW-2);
     ctx.fillText('bf='+((bf*100).toFixed(1))+'cm', rx, toY(tf+hw+tf/2)+3);
     ctx.fillText('hw='+((hw*100).toFixed(1))+'cm', rx, toY(tf+hw/2)+3);
@@ -898,7 +898,7 @@ function drawFlexSection(xPos) {
     const tf=seg.tf||0.01, hw=seg.hw||0.10, bf=seg.bf||0.10, tw=seg.tw||0.008;
     drawRectSec(0,  hw, tw, 'alma', 'left');
     drawRectSec(hw, tf, bf, 'ala',  'left');
-    ctx.fillStyle='rgba(240,160,96,0.45)'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='left';
+    ctx.fillStyle=TH.rgba('orange',0.45); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='left';
     const rx=Math.min(cx+secW/2+4, zW-2);
     ctx.fillText('bf='+((bf*100).toFixed(1))+'cm', rx, toY(hw+tf/2)+3);
     ctx.fillText('hw='+((hw*100).toFixed(1))+'cm', rx, toY(hw/2)+3);
@@ -907,13 +907,13 @@ function drawFlexSection(xPos) {
     const tf=seg.tf||0.01, hw=seg.hw||0.10, bf=seg.bf||0.10, tw=seg.tw||0.008;
     drawRectSec(0,  tf, bf, 'ala',  'left');
     drawRectSec(tf, hw, tw, 'alma', 'left');
-    ctx.fillStyle='rgba(240,160,96,0.45)'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='left';
+    ctx.fillStyle=TH.rgba('orange',0.45); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='left';
     const rx=Math.min(cx+secW/2+4, zW-2);
     ctx.fillText('bf='+((bf*100).toFixed(1))+'cm', rx, toY(tf/2)+3);
     ctx.fillText('hw='+((hw*100).toFixed(1))+'cm', rx, toY(tf+hw/2)+3);
 
   } else if (seg.secType==='composite') {
-    const layerColors = ['#60b8f5','#f5c842','#50d4b8','#f0a060','#b090f5','#f07070'];
+    const layerColors = [TH.c('blue'),TH.c('acc'),TH.c('teal'),TH.c('orange'),TH.c('purple'),TH.c('red')];
     const layers = seg.layers || [];
     const bounds = fCompositeBounds(layers);
     const yRef   = bounds.yMin;
@@ -934,14 +934,14 @@ function drawFlexSection(xPos) {
         const pw=dims.w*sc, ph=dims.h*sc;
         const pxL=px_c-pw/2, pyT=toYc(yc_lay+dims.h/2);
         compBlock(pxL,pyT,pw,ph,col);
-        ctx.fillStyle=col+'dd'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+        ctx.fillStyle=col+'dd'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
         ctx.fillText(((dims.w*100).toFixed(0))+'×'+((dims.h*100).toFixed(0)), pxL+pw/2, pyT+ph/2+3);
         ctx.fillText(lbl, pxL+pw/2, pyT+9);
       } else if (lay.type === 'circ') {
         const r=dims.w/2*sc;
         ctx.beginPath(); ctx.arc(px_c, toYc(yc_lay), r, 0, Math.PI*2);
         ctx.fillStyle=col+'22'; ctx.fill(); ctx.strokeStyle=col+'cc'; ctx.lineWidth=1.5; ctx.stroke();
-        ctx.fillStyle=col+'dd'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+        ctx.fillStyle=col+'dd'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
         ctx.fillText('⌀'+((dims.w*100).toFixed(0))+'·'+lbl, px_c, toYc(yc_lay)+r+11);
       } else if (lay.type === 'Isym') {
         const {bf,tf,hw,tw}={bf:lay.bf||0.10,tf:lay.tf||0.01,hw:lay.hw||0.10,tw:lay.tw||0.008};
@@ -949,21 +949,21 @@ function drawFlexSection(xPos) {
         compBlock(px_c-bf*sc/2, toYc(y0+tf),      bf*sc, tf*sc, col);
         compBlock(px_c-tw*sc/2, toYc(y0+tf+hw),   tw*sc, hw*sc, col);
         compBlock(px_c-bf*sc/2, toYc(y0+2*tf+hw), bf*sc, tf*sc, col);
-        ctx.fillStyle=col+'cc'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+        ctx.fillStyle=col+'cc'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
         ctx.fillText('I·'+lbl, px_c, toYc(y0+tf+hw/2)+3);
       } else if (lay.type === 'Tsec') {
         const {bf,tf,hw,tw}={bf:lay.bf||0.10,tf:lay.tf||0.01,hw:lay.hw||0.10,tw:lay.tw||0.008};
         const y0=yc_lay-dims.h/2;
         compBlock(px_c-tw*sc/2, toYc(y0+hw),    tw*sc, hw*sc, col);
         compBlock(px_c-bf*sc/2, toYc(y0+hw+tf), bf*sc, tf*sc, col);
-        ctx.fillStyle=col+'cc'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+        ctx.fillStyle=col+'cc'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
         ctx.fillText('T↑·'+lbl, px_c, toYc(y0+hw/2)+3);
       } else if (lay.type === 'Tinv') {
         const {bf,tf,hw,tw}={bf:lay.bf||0.10,tf:lay.tf||0.01,hw:lay.hw||0.10,tw:lay.tw||0.008};
         const y0=yc_lay-dims.h/2;
         compBlock(px_c-bf*sc/2, toYc(y0+tf),    bf*sc, tf*sc, col);
         compBlock(px_c-tw*sc/2, toYc(y0+tf+hw), tw*sc, hw*sc, col);
-        ctx.fillStyle=col+'cc'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+        ctx.fillStyle=col+'cc'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
         ctx.fillText('T↓·'+lbl, px_c, toYc(y0+tf+hw/2)+3);
       }
     });
@@ -971,12 +971,12 @@ function drawFlexSection(xPos) {
 
   // ── Centroid dashed line (zone 0 only) ────────────────────────
   const yc_px = toY(props.yc);
-  ctx.strokeStyle='rgba(245,200,66,0.55)'; ctx.lineWidth=1; ctx.setLineDash([5,4]);
+  ctx.strokeStyle=TH.rgba('acc',0.55); ctx.lineWidth=1; ctx.setLineDash([5,4]);
   ctx.beginPath();
   ctx.moveTo(Math.max(cx - secW/2 - 10, 2), yc_px);
   ctx.lineTo(Math.min(cx + secW/2 + 10, zW - 4), yc_px);
   ctx.stroke(); ctx.setLineDash([]);
-  ctx.fillStyle='rgba(245,200,66,0.75)'; ctx.font='9px DM Mono,monospace'; ctx.textAlign='center';
+  ctx.fillStyle=TH.rgba('acc',0.75); ctx.font='9px Geist Mono,monospace'; ctx.textAlign='center';
   ctx.fillText('ȳ='+(props.yc*100).toFixed(2)+'cm (filo inf.)', cx, yc_px - 5);
 
   // ── σ(y) zone (zone 1) ────────────────────────────────────────
@@ -1015,11 +1015,11 @@ function drawFlexSection(xPos) {
   const sigRange  = zW / 2 - padSide;   // max half-width
 
   // Axis line (zero-stress line)
-  ctx.strokeStyle='rgba(255,255,255,0.18)'; ctx.lineWidth=0.8;
+  ctx.strokeStyle=TH.rgba('txt',0.18); ctx.lineWidth=0.8;
   ctx.beginPath(); ctx.moveTo(sigAxisX, yTop_px - 8); ctx.lineTo(sigAxisX, yBot + 8); ctx.stroke();
 
   // Top / bottom edge ticks
-  ctx.strokeStyle='rgba(255,255,255,0.15)'; ctx.lineWidth=0.6;
+  ctx.strokeStyle=TH.rgba('txt',0.15); ctx.lineWidth=0.6;
   [yTop_px, yBot].forEach(py => {
     ctx.beginPath(); ctx.moveTo(sigAxisX-4, py); ctx.lineTo(sigAxisX+4, py); ctx.stroke();
   });
@@ -1027,10 +1027,10 @@ function drawFlexSection(xPos) {
   // N/A reference line (dashed) when axial load is present
   if (N_SI !== 0) {
     const sigma_N_px = sigAxisX + (sigma_N / sig_max_abs) * sigRange;
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 0.8; ctx.setLineDash([3,3]);
+    ctx.strokeStyle = TH.rgba('txt',0.28); ctx.lineWidth = 0.8; ctx.setLineDash([3,3]);
     ctx.beginPath(); ctx.moveTo(sigma_N_px, yTop_px - 6); ctx.lineTo(sigma_N_px, yBot + 6); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.font = '8px DM Mono,monospace'; ctx.textAlign = 'center';
+    ctx.fillStyle = TH.rgba('txt',0.35); ctx.font = '8px Geist Mono,monospace'; ctx.textAlign = 'center';
     ctx.fillText('N/A', sigma_N_px, yTop_px - 8);
   }
 
@@ -1053,7 +1053,7 @@ function drawFlexSection(xPos) {
       ctx.moveTo(sigAxisX, cy_b); ctx.lineTo(cx_b, cy_b);
       ctx.lineTo(cx_t, cy_t); ctx.lineTo(sigAxisX, cy_t);
       ctx.closePath();
-      ctx.fillStyle = avgSig >= 0 ? 'rgba(240,100,100,0.18)' : 'rgba(96,184,245,0.18)';
+      ctx.fillStyle = avgSig >= 0 ? TH.rgba('red',0.18) : TH.rgba('blue',0.18);
       ctx.fill();
       ctx.strokeStyle = avgSig >= 0 ? '#f07070dd' : '#60b8f5dd';
       ctx.lineWidth = 1.5;
@@ -1061,7 +1061,7 @@ function drawFlexSection(xPos) {
       if (sig_b * sig_t < 0) {  // zero crossing inside this layer
         const t_frac = -sig_b / (sig_t - sig_b);
         const cy_0 = cy_b + (cy_t - cy_b) * t_frac;
-        ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 1; ctx.setLineDash([4,3]);
+        ctx.strokeStyle = TH.rgba('txt',0.4); ctx.lineWidth = 1; ctx.setLineDash([4,3]);
         ctx.beginPath(); ctx.moveTo(sigAxisX-sigRange-4, cy_0); ctx.lineTo(sigAxisX+sigRange+4, cy_0); ctx.stroke();
         ctx.setLineDash([]);
       }
@@ -1074,12 +1074,12 @@ function drawFlexSection(xPos) {
     ctx.beginPath();
     ctx.moveTo(sigAxisX, yTop_px); ctx.lineTo(sig_top_px, yTop_px); ctx.lineTo(sigAxisX, na_y);
     ctx.closePath();
-    ctx.fillStyle = upperIsPos ? 'rgba(240,100,100,0.18)' : 'rgba(96,184,245,0.18)'; ctx.fill();
+    ctx.fillStyle = upperIsPos ? TH.rgba('red',0.18) : TH.rgba('blue',0.18); ctx.fill();
     ctx.beginPath();
     ctx.moveTo(sigAxisX, na_y); ctx.lineTo(sig_bot_px, yBot); ctx.lineTo(sigAxisX, yBot);
     ctx.closePath();
-    ctx.fillStyle = upperIsPos ? 'rgba(96,184,245,0.18)' : 'rgba(240,100,100,0.18)'; ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 1; ctx.setLineDash([4,3]);
+    ctx.fillStyle = upperIsPos ? TH.rgba('blue',0.18) : TH.rgba('red',0.18); ctx.fill();
+    ctx.strokeStyle = TH.rgba('txt',0.4); ctx.lineWidth = 1; ctx.setLineDash([4,3]);
     ctx.beginPath(); ctx.moveTo(sigAxisX - sigRange - 4, na_y); ctx.lineTo(sigAxisX + sigRange + 4, na_y); ctx.stroke();
     ctx.setLineDash([]);
     ctx.strokeStyle = upperIsPos ? '#f07070dd' : '#60b8f5dd'; ctx.lineWidth = 1.5;
@@ -1090,7 +1090,7 @@ function drawFlexSection(xPos) {
     ctx.lineTo(sig_bot_px, yBot); ctx.lineTo(sigAxisX, yBot);
     ctx.closePath();
     const isPos = sig_top_SI >= 0;
-    ctx.fillStyle = isPos ? 'rgba(240,100,100,0.18)' : 'rgba(96,184,245,0.18)'; ctx.fill();
+    ctx.fillStyle = isPos ? TH.rgba('red',0.18) : TH.rgba('blue',0.18); ctx.fill();
     ctx.strokeStyle = isPos ? '#f07070dd' : '#60b8f5dd'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(sig_top_px, yTop_px); ctx.lineTo(sig_bot_px, yBot); ctx.stroke();
   }
@@ -1098,12 +1098,12 @@ function drawFlexSection(xPos) {
   // σ labels — clipped to stay inside zone 1
   const sig_top_u = fStressFromSI(sig_top_SI);
   const sig_bot_u = fStressFromSI(sig_bot_SI);
-  ctx.font='9px DM Mono,monospace';
-  ctx.fillStyle = sig_top_SI > 0 ? '#f09090' : '#90b8f5';
+  ctx.font='9px Geist Mono,monospace';
+  ctx.fillStyle = sig_top_SI > 0 ? TH.c('red') : TH.c('blue');
   ctx.textAlign = sig_top_px >= sigAxisX ? 'left' : 'right';
   ctx.fillText(sig_top_u.toFixed(2)+' '+fStressLabel(),
     sig_top_px + (sig_top_px>=sigAxisX ? 3 : -3), yTop_px + 10);
-  ctx.fillStyle = sig_bot_SI < 0 ? '#f09090' : '#90b8f5';
+  ctx.fillStyle = sig_bot_SI < 0 ? TH.c('red') : TH.c('blue');
   ctx.textAlign = sig_bot_px >= sigAxisX ? 'left' : 'right';
   ctx.fillText(sig_bot_u.toFixed(2)+' '+fStressLabel(),
     sig_bot_px + (sig_bot_px>=sigAxisX ? 3 : -3), yBot - 4);
@@ -1121,11 +1121,11 @@ function drawFlexSection(xPos) {
   const tauScale  = tau_max_SI_diag > 1e-12 ? tau_max_SI_diag : 1;
 
   // Axis line
-  ctx.strokeStyle='rgba(255,255,255,0.18)'; ctx.lineWidth=0.8;
+  ctx.strokeStyle=TH.rgba('txt',0.18); ctx.lineWidth=0.8;
   ctx.beginPath(); ctx.moveTo(tauAxisX, yTop_px - 8); ctx.lineTo(tauAxisX, yBot + 8); ctx.stroke();
 
   // Top / bottom edge ticks
-  ctx.strokeStyle='rgba(255,255,255,0.15)'; ctx.lineWidth=0.6;
+  ctx.strokeStyle=TH.rgba('txt',0.15); ctx.lineWidth=0.6;
   [yTop_px, yBot].forEach(py => {
     ctx.beginPath(); ctx.moveTo(tauAxisX-4, py); ctx.lineTo(tauAxisX+4, py); ctx.stroke();
   });
@@ -1142,7 +1142,7 @@ function drawFlexSection(xPos) {
         const yc_l = lay.y_center || 0;
         [yc_l - dims.h/2, yc_l + dims.h/2].forEach(yb => {
           const py = toYc_d(yb);
-          ctx.strokeStyle='rgba(255,255,255,0.12)'; ctx.lineWidth=0.6; ctx.setLineDash([3,3]);
+          ctx.strokeStyle=TH.rgba('txt',0.12); ctx.lineWidth=0.6; ctx.setLineDash([3,3]);
           ctx.beginPath(); ctx.moveTo(tauAxisX, py); ctx.lineTo(tauAxisX+tauRange+4, py); ctx.stroke();
           ctx.setLineDash([]);
         });
@@ -1154,7 +1154,7 @@ function drawFlexSection(xPos) {
     pts.forEach(([px, py]) => ctx.lineTo(px, py));
     ctx.lineTo(tauAxisX, pts[pts.length-1][1]);
     ctx.closePath();
-    ctx.fillStyle='rgba(240,160,96,0.15)'; ctx.fill();
+    ctx.fillStyle=TH.rgba('orange',0.15); ctx.fill();
 
     ctx.strokeStyle='#f0a060cc'; ctx.lineWidth=1.5;
     ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
@@ -1170,7 +1170,7 @@ function drawFlexSection(xPos) {
       if (scan.QoB_arr[i] > maxQoB) { maxQoB = scan.QoB_arr[i]; y_at_max = yg; }
     });
     const tau_max_u = fStressFromSI(tau_max_SI_diag);
-    ctx.fillStyle='#f0a060'; ctx.font='9px DM Mono,monospace'; ctx.textAlign='left';
+    ctx.fillStyle=TH.c('orange'); ctx.font='9px Geist Mono,monospace'; ctx.textAlign='left';
     const tauLblX = Math.min(tauAxisX + tauRange + 2, W - 60);
     ctx.fillText(tau_max_u.toFixed(2)+' '+fStressLabel(), tauLblX, toYc_d(y_at_max) + 3);
   }
@@ -1212,7 +1212,7 @@ function drawFlexSection(xPos) {
   ];
 
   info.innerHTML = rows.map(([k,v,c])=>`
-    <div style="display:flex;gap:4px;align-items:baseline;padding:2px 7px;border-radius:5px;background:rgba(255,255,255,0.03);white-space:nowrap">
+    <div style="display:flex;gap:4px;align-items:baseline;padding:2px 7px;border-radius:5px;background:rgba(var(--txt-rgb),0.03);white-space:nowrap">
       <span style="color:var(--txt3);font-size:10px">${k}</span>
       <span style="color:${c};font-weight:600;font-size:11px">${v}</span>
     </div>`).join('');
@@ -1267,17 +1267,17 @@ function fAttachSecHover() {
     if (!tip) {
       tip = document.createElement('div');
       tip.id = 'fSecTip';
-      tip.style.cssText = 'position:absolute;pointer-events:none;background:rgba(15,18,26,0.95);border:1px solid rgba(240,160,96,0.4);border-radius:7px;padding:6px 10px;font-family:var(--mono);font-size:11px;z-index:100;white-space:nowrap;box-shadow:0 4px 16px rgba(0,0,0,0.5)';
+      tip.style.cssText = 'position:absolute;pointer-events:none;background:rgba(var(--bg-rgb),0.95);border:1px solid rgba(var(--orange-rgb),0.4);border-radius:7px;padding:6px 10px;font-family:var(--mono);font-size:11px;z-index:100;white-space:nowrap;box-shadow:0 4px 16px rgba(var(--field-rgb),0.5)';
       document.body.appendChild(tip);
     }
-    const sigColor = sigma_SI > 0 ? '#f09090' : '#90b8f5';
+    const sigColor = sigma_SI > 0 ? TH.c('red') : TH.c('blue');
     const yc_dist  = (y_from_centroid*100).toFixed(2);
     tip.innerHTML =
-      `<span style="color:var(--txt3)">y = </span><span style="color:#f0a060">${(yf*100).toFixed(2)} cm</span>` +
+      `<span style="color:var(--txt3)">y = </span><span style="color:var(--orange)">${(yf*100).toFixed(2)} cm</span>` +
       ` <span style="color:var(--txt3)">· Δy = </span><span style="color:var(--txt2)">${yc_dist} cm</span><br>` +
       `<span style="color:var(--txt3)">σ = </span><span style="color:${sigColor};font-weight:700">${sigma_u.toFixed(3)} ${fStressLabel()}</span>` +
       ` &nbsp;·&nbsp; ` +
-      `<span style="color:var(--txt3)">τ = </span><span style="color:#f0a060;font-weight:700">${tau_u.toFixed(3)} ${fStressLabel()}</span>`;
+      `<span style="color:var(--txt3)">τ = </span><span style="color:var(--orange);font-weight:700">${tau_u.toFixed(3)} ${fStressLabel()}</span>`;
 
     let tx = e.clientX + 14, ty = e.clientY - 20;
     if (tx + 240 > window.innerWidth) tx = e.clientX - 250;
@@ -1335,20 +1335,20 @@ function drawFlexSectionCrosshair(yf) {
 
   ctx.save();
   // Horizontal crosshair across all 3 zones
-  ctx.strokeStyle = 'rgba(245,200,66,0.55)';
+  ctx.strokeStyle = TH.rgba('acc',0.55);
   ctx.lineWidth = 1; ctx.setLineDash([3,3]);
   ctx.beginPath(); ctx.moveTo(0, y_px); ctx.lineTo(W, y_px); ctx.stroke();
   ctx.setLineDash([]);
 
   // Dot on σ curve (zone 1)
   ctx.beginPath(); ctx.arc(sig_px, y_px, 4, 0, Math.PI*2);
-  ctx.fillStyle = sigma_SI > 0 ? '#f07070' : '#60b8f5';
-  ctx.fill(); ctx.strokeStyle='#fff'; ctx.lineWidth=1; ctx.stroke();
+  ctx.fillStyle = sigma_SI > 0 ? TH.c('red') : TH.c('blue');
+  ctx.fill(); ctx.strokeStyle=TH.c('txt'); ctx.lineWidth=1; ctx.stroke();
 
   // Dot on τ curve (zone 2)
   ctx.beginPath(); ctx.arc(tau_px, y_px, 4, 0, Math.PI*2);
-  ctx.fillStyle = '#f0a060';
-  ctx.fill(); ctx.strokeStyle='#fff'; ctx.lineWidth=1; ctx.stroke();
+  ctx.fillStyle = TH.c('orange');
+  ctx.fill(); ctx.strokeStyle=TH.c('txt'); ctx.lineWidth=1; ctx.stroke();
 
   ctx.restore();
 }
@@ -1481,8 +1481,8 @@ function fExportPNG() {
   exportResultsPNG({
     title: 'MM1 Libre v3.6 — Flexión Simple FEM',
     subtitle: `L = ${fSpanFmt(L)} ${fUnitSpan}  ·  ${fSegs.length} segmento(s)  ·  ${fLoads.length} carga(s)  ·  ${fSupports.length} apoyo(s)`,
-    accent: '#60b8f5',
-    headerTint: 'rgba(96,184,245,0.08)',
+    accent: TH.c('blue'),
+    headerTint: TH.rgba('blue',0.08),
     diagramId: 'cvBeam', diagramH: 160,
     chartIds: ['fcQ','fcV2','fcV','fcTheta','fcM','fcTau','fcSig','fcN','fcRas'], charts: fCharts,
     metrics: { rowId: 'fMrow', itemSel: '.mc', lblSel: '.mc-lbl', valSel: '.mc-val', spacing: 145 },

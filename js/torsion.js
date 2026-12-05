@@ -366,7 +366,7 @@ function renderSegs() {
       compPanel = `
       <div class="comp-panel">
         <p class="comp-title">
-          <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="5" stroke="#69b1f0" stroke-width="1.2"/><circle cx="6" cy="6" r="2.5" fill="#69b1f0" opacity=".5"/></svg>
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="5" stroke="var(--blue)" stroke-width="1.2"/><circle cx="6" cy="6" r="2.5" fill="var(--blue)" opacity=".5"/></svg>
           Sección compuesta — 2 materiales
         </p>
         <div>
@@ -443,7 +443,7 @@ function drawSegBar(cvId) {
 
   const L = +iL() || 0.312;
   const maxD = Math.max(...segs.map(s => Math.max(s.d, s.d2 !== undefined ? s.d2 : s.d)));
-  const pal = ['#f5c842','#60b8f5','#f0a060','#50d4b8','#b090f5','#f07070'];
+  const pal = [TH.c('acc'),TH.c('blue'),TH.c('orange'),TH.c('teal'),TH.c('purple'),TH.c('red')];
 
   segs.forEach((s,i) => {
     const x1 = s.xa / L * W;
@@ -470,7 +470,7 @@ function drawSegBar(cvId) {
 
     if (x2 - x1 > 32) {
       ctx.fillStyle = col + 'cc';
-      ctx.font = '9px DM Mono,monospace';
+      ctx.font = '9px Geist Mono,monospace';
       ctx.textAlign = 'center';
       const di = s.di || 0;
       const di2 = (s.di2 !== undefined) ? s.di2 : di;
@@ -499,11 +499,11 @@ function drawSegBar(cvId) {
       ctx.closePath();
       if (s.composite) {
         // Show core as purple-tinted fill
-        ctx.fillStyle = 'rgba(168,141,240,0.22)';
+        ctx.fillStyle = TH.rgba('purple',0.22);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(168,141,240,0.5)';
+        ctx.strokeStyle = TH.rgba('purple',0.5);
       } else {
-        ctx.fillStyle = 'rgba(16,17,18,0.90)';
+        ctx.fillStyle = TH.rgba('bg',0.90);
         ctx.fill();
         ctx.strokeStyle = col + '40';
       }
@@ -513,7 +513,7 @@ function drawSegBar(cvId) {
 
   });  // end segs.forEach
 
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.strokeStyle = TH.rgba('txt',0.08);
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(0,H/2);
@@ -803,18 +803,18 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
       yValue: val,
       radius: 4,
       backgroundColor: color,
-      borderColor: '#0d0d0d',
+      borderColor: TH.c('bg'),
       borderWidth: 2,
       label: {
         display: true,
         content: lbl + ' ' + yLbl,
         position: pos,
-        backgroundColor: '#1b1b1b',
+        backgroundColor: TH.c('bg3'),
         borderColor: color + '60',
         borderWidth: 1,
         borderRadius: 3,
         color: color,
-        font: { family: 'DM Mono, monospace', size: 10 },
+        font: { family: 'Geist Mono, monospace', size: 10 },
         padding: { x: 5, y: 3 },
         xAdjust: 0,
         yAdjust: isMax ? -18 : 18,
@@ -858,7 +858,7 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
       type: 'line',
       yMin: 0,
       yMax: 0,
-      borderColor: 'rgba(255,255,255,0.08)',
+      borderColor: TH.rgba('txt',0.08),
       borderWidth: 1,
       borderDash: [4,3]
     };
@@ -883,7 +883,7 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
       xValue: xSel,
       yValue: ySel,
       radius: 5,
-      backgroundColor: '#ffffff',
+      backgroundColor: TH.c('txt'),
       borderColor: color,
       borderWidth: 2
     };
@@ -892,10 +892,10 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
       type: 'label',
       xValue: xSel,
       yValue: ySel,
-      backgroundColor: '#111',
+      backgroundColor: TH.c('bg'),
       borderColor: color,
       borderWidth: 1,
-      color: '#f1eee8',
+      color: TH.c('txt'),
       borderRadius: 6,
       padding: 6,
       content: [
@@ -903,7 +903,7 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
         `y = ${fmtVal(ySel, dec)} ${yLbl}`
       ],
       font: {
-        family: 'DM Mono, monospace',
+        family: 'Geist Mono, monospace',
         size: 10
       },
       position: {
@@ -926,7 +926,7 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
         fill: true,
         tension: 0,
         pointRadius: () => tDiscPointR(id),
-        pointBackgroundColor: '#14171a',
+        pointBackgroundColor: TH.c('bg2'),
         pointBorderColor: color,
         pointBorderWidth: 1.4,
         pointHoverRadius: 4,
@@ -976,13 +976,13 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
         annotation: { annotations },
         tooltip: {
           enabled: true,
-          backgroundColor: '#1b1b1b',
-          borderColor: 'rgba(255,255,255,0.07)',
+          backgroundColor: TH.c('bg3'),
+          borderColor: TH.rgba('txt',0.07),
           borderWidth: 1,
-          titleColor: '#8c8880',
-          bodyColor: '#ede9e3',
-          titleFont: { family: 'DM Mono', size: 10 },
-          bodyFont: { family: 'DM Mono', size: 12 },
+          titleColor: TH.c('txt3'),
+          bodyColor: TH.c('txt'),
+          titleFont: { family: 'Geist Mono', size: 10 },
+          bodyFont: { family: 'Geist Mono', size: 12 },
           callbacks: {
             title: (items) => `x = ${items[0].parsed.x.toFixed(4)} m`,
             label: (c) => `y = ${fmtVal(c.parsed.y, dec)} ${yLbl}`
@@ -992,10 +992,10 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
       scales: {
         x: {
           type: 'linear', min: +labels[0], max: +labels[labels.length - 1],
-          grid: { color: 'rgba(255,255,255,0.03)' },
+          grid: { color: TH.rgba('txt',0.03) },
           ticks: {
-            color: '#505048',
-            font: { family: 'DM Mono', size: 10 },
+            color: TH.c('txt4'),
+            font: { family: 'Geist Mono', size: 10 },
             maxTicksLimit: 6,
             callback: v => (+v).toFixed(3)
           }
@@ -1012,10 +1012,10 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
           const relRange = yAbs > 1e-30 ? yRange / yAbs : 0;
 
           const yConfig = {
-            grid: { color: 'rgba(255,255,255,0.03)' },
+            grid: { color: TH.rgba('txt',0.03) },
             ticks: {
-              color: '#505048',
-              font: { family: 'DM Mono', size: 10 },
+              color: TH.c('txt4'),
+              font: { family: 'Geist Mono', size: 10 },
               maxTicksLimit: 5
             }
           };
@@ -1324,11 +1324,11 @@ function solve() {
   const decTau = disp_tauMax < 0.01 ? 6 : disp_tauMax < 1 ? 4 : 3;
   const decGJ  = disp_GJ.reduce((m,v) => Math.max(m,Math.abs(v)),0) < 0.01 ? 5 : 2;
 
-  mkChart('cQ',   xsE, disp_qVis, '#50d4b8', u.unitMomentPerLen, false, 2);
-  mkChart('cT',   xsP, dTp,       '#f5c842', u.unitMoment,       false, decT);
-  mkChart('cPhi', xs,  disp_phi,  '#60b8f5', 'mrad',             false, 4);
-  mkChart('cTau', xsP, dTauP,     '#f0a060', u.unitStress,       false, decTau);
-  mkChart('cGJ',  xsE, disp_GJ,  '#b090f5',  u.unitGJ,          true,  decGJ);
+  mkChart('cQ',   xsE, disp_qVis, TH.c('teal'), u.unitMomentPerLen, false, 2);
+  mkChart('cT',   xsP, dTp,       TH.c('blue'), u.unitMoment,       false, decT);
+  mkChart('cPhi', xs,  disp_phi,  TH.c('green'), 'mrad',             false, 4);
+  mkChart('cTau', xsP, dTauP,     TH.c('red'), u.unitStress,       false, decTau);
+  mkChart('cGJ',  xsE, disp_GJ,  TH.c('purple'),  u.unitGJ,          true,  decGJ);
 
   // Update chart title units in DOM
   updateChartUnitLabels();
@@ -1379,7 +1379,7 @@ function solve() {
   setTimeout(() => {
     drawSectionPanelForElem(tauIdx);
     // Also re-render cTau to show the selected point
-    mkChart('cTau', xsP, dTauP, '#f0a060', u.unitStress, false, decTau);
+    mkChart('cTau', xsP, dTauP, TH.c('red'), u.unitStress, false, decTau);
   }, 80);
 }
 
@@ -1446,7 +1446,7 @@ function drawSectionPanel(elemIdx) {
   const riPx   = Math.max(ri * pxPerM, 0);  // 0 is valid — just no inner circle drawn
 
   // Segment palette
-  const pal    = ['#f5c842','#60b8f5','#f0a060','#50d4b8','#b090f5','#f07070'];
+  const pal    = [TH.c('acc'),TH.c('blue'),TH.c('orange'),TH.c('teal'),TH.c('purple'),TH.c('red')];
   const segIdx = segs.indexOf(s);
   const segCol = pal[Math.max(0, segIdx) % pal.length];
 
@@ -1455,18 +1455,18 @@ function drawSectionPanel(elemIdx) {
     // Outer circle (annulus — blue)
     ctx.beginPath();
     ctx.arc(cx, cy, roPx, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(105,177,240,0.22)';
+    ctx.fillStyle = TH.rgba('blue',0.22);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(105,177,240,0.65)';
+    ctx.strokeStyle = TH.rgba('blue',0.65);
     ctx.lineWidth = 1.5;
     ctx.stroke();
     // Core circle (green)
     if (riPx > 1) {
     ctx.beginPath();
     ctx.arc(cx, cy, riPx, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(245,200,66,0.22)';
+    ctx.fillStyle = TH.rgba('acc',0.22);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(245,200,66,0.65)';
+    ctx.strokeStyle = TH.rgba('acc',0.65);
     ctx.lineWidth = 1.2;
     ctx.stroke();
     }
@@ -1481,9 +1481,9 @@ function drawSectionPanel(elemIdx) {
     if (isHollow && riPx > 1) {
       ctx.beginPath();
       ctx.arc(cx, cy, riPx, 0, Math.PI * 2);
-      ctx.fillStyle = '#0d0f10';
+      ctx.fillStyle = TH.c('bg');
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.strokeStyle = TH.rgba('txt',0.22);
       ctx.lineWidth = 1;
       ctx.stroke();
     }
@@ -1491,7 +1491,7 @@ function drawSectionPanel(elemIdx) {
 
   // Crosshair
   ctx.save();
-  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.strokeStyle = TH.rgba('txt',0.10);
   ctx.lineWidth = 0.8;
   ctx.setLineDash([3, 4]);
   ctx.beginPath(); ctx.moveTo(cx - roPx, cy); ctx.lineTo(cx + roPx, cy); ctx.stroke();
@@ -1500,27 +1500,27 @@ function drawSectionPanel(elemIdx) {
   ctx.restore();
 
   // Radius dimension line
-  ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+  ctx.strokeStyle = TH.rgba('txt',0.18);
   ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + roPx, cy); ctx.stroke();
 
   // Labels
-  ctx.font = 'bold 9px DM Mono,monospace';
+  ctx.font = 'bold 9px Geist Mono,monospace';
   ctx.textAlign = 'center';
   ctx.fillStyle = segCol + 'cc';
   ctx.fillText('R=' + (ro*1000).toFixed(1) + 'mm', cx + roPx/2, cy - 6);
   if (ri > 0 && riPx > 1) {
-    ctx.fillStyle = isComposite ? 'rgba(245,200,66,0.75)' : 'rgba(255,255,255,0.40)';
+    ctx.fillStyle = isComposite ? TH.rgba('acc',0.75) : TH.rgba('txt',0.40);
     ctx.fillText('r=' + (ri*1000).toFixed(1) + 'mm', cx, cy - riPx/2 - 6);
   }
   const typeStr = isComposite ? 'Compuesta' : isHollow ? 'Hueca' : 'Maciza';
-  ctx.font = '8px DM Mono,monospace';
+  ctx.font = '8px Geist Mono,monospace';
   ctx.textAlign = 'left';
-  ctx.fillStyle = 'rgba(255,255,255,0.25)';
+  ctx.fillStyle = TH.rgba('txt',0.25);
   ctx.fillText(typeStr, 5, H - 5);
 
   // Divider
-  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  ctx.strokeStyle = TH.rgba('txt',0.07);
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(secW, PAD);
@@ -1556,7 +1556,7 @@ function drawSectionPanel(elemIdx) {
   }
 
   // Subtle grid
-  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.strokeStyle = TH.rgba('txt',0.04);
   ctx.lineWidth = 1;
   for (let i = 1; i <= 4; i++) {
     const yg = dB - (i / 4) * dH;
@@ -1564,19 +1564,19 @@ function drawSectionPanel(elemIdx) {
   }
 
   // Axes
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.strokeStyle = TH.rgba('txt',0.22);
   ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(dL, dB); ctx.lineTo(dR + 4, dB); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(dL, dT - 4); ctx.lineTo(dL, dB); ctx.stroke();
 
   // Axis arrowheads
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.fillStyle = TH.rgba('txt',0.22);
   ctx.beginPath(); ctx.moveTo(dR+4,dB-3); ctx.lineTo(dR+8,dB); ctx.lineTo(dR+4,dB+3); ctx.fill();
   ctx.beginPath(); ctx.moveTo(dL-3,dT-4); ctx.lineTo(dL,dT-8); ctx.lineTo(dL+3,dT-4); ctx.fill();
 
   // Axis labels
-  ctx.font = '8px DM Mono,monospace';
-  ctx.fillStyle = 'rgba(255,255,255,0.30)';
+  ctx.font = '8px Geist Mono,monospace';
+  ctx.fillStyle = TH.rgba('txt',0.30);
   ctx.textAlign = 'center';
   ctx.fillText('r', dR + 10, dB + 2);
   ctx.fillText('0', dL, dB + 12);
@@ -1586,7 +1586,7 @@ function drawSectionPanel(elemIdx) {
 
   // ri marker
   if (ri > 0) {
-    const riColor = isComposite ? 'rgba(245,200,66,0.50)' : 'rgba(255,255,255,0.25)';
+    const riColor = isComposite ? TH.rgba('acc',0.50) : TH.rgba('txt',0.25);
     ctx.setLineDash([2, 3]);
     ctx.strokeStyle = riColor;
     ctx.lineWidth = 1;
@@ -1605,7 +1605,7 @@ function drawSectionPanel(elemIdx) {
       ctx.beginPath();
       ctx.moveTo(px(0), py(0));
       ctx.lineTo(px(ri), py(tauRiCore));
-      ctx.strokeStyle = 'rgba(245,200,66,0.90)';
+      ctx.strokeStyle = TH.rgba('acc',0.90);
       ctx.lineWidth = 2.2;
       ctx.stroke();
 
@@ -1615,7 +1615,7 @@ function drawSectionPanel(elemIdx) {
       ctx.lineTo(px(ri), py(tauRiCore));
       ctx.lineTo(px(ri), dB);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(245,200,66,0.09)';
+      ctx.fillStyle = TH.rgba('acc',0.09);
       ctx.fill();
 
       // Annulus: ri → ro, linear starting at tauAt(ri+ε)
@@ -1623,7 +1623,7 @@ function drawSectionPanel(elemIdx) {
       ctx.beginPath();
       ctx.moveTo(px(ri), py(tauRiAnn));
       ctx.lineTo(px(ro), py(tau_max));
-      ctx.strokeStyle = 'rgba(240,107,107,0.90)';
+      ctx.strokeStyle = TH.rgba('red',0.90);
       ctx.lineWidth = 2.2;
       ctx.stroke();
 
@@ -1633,11 +1633,11 @@ function drawSectionPanel(elemIdx) {
       ctx.lineTo(px(ro), py(tau_max));
       ctx.lineTo(px(ro), dB);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(240,107,107,0.09)';
+      ctx.fillStyle = TH.rgba('red',0.09);
       ctx.fill();
 
       // Jump marker at ri
-      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.strokeStyle = TH.rgba('txt',0.35);
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(px(ri), py(tauRiCore));
@@ -1648,7 +1648,7 @@ function drawSectionPanel(elemIdx) {
       [py(tauRiCore), py(tauRiAnn)].forEach((yy, i) => {
         ctx.beginPath();
         ctx.arc(px(ri), yy, 3, 0, Math.PI*2);
-        ctx.fillStyle = i === 0 ? 'rgba(245,200,66,0.8)' : 'rgba(240,107,107,0.8)';
+        ctx.fillStyle = i === 0 ? TH.rgba('acc',0.8) : TH.rgba('red',0.8);
         ctx.fill();
       });
 
@@ -1658,7 +1658,7 @@ function drawSectionPanel(elemIdx) {
       ctx.beginPath();
       ctx.moveTo(px(ri), py(tauRi));
       ctx.lineTo(px(ro), py(tau_max));
-      ctx.strokeStyle = 'rgba(240,107,107,0.90)';
+      ctx.strokeStyle = TH.rgba('red',0.90);
       ctx.lineWidth = 2.2;
       ctx.stroke();
 
@@ -1668,12 +1668,12 @@ function drawSectionPanel(elemIdx) {
       ctx.lineTo(px(ro), py(tau_max));
       ctx.lineTo(px(ro), dB);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(240,107,107,0.10)';
+      ctx.fillStyle = TH.rgba('red',0.10);
       ctx.fill();
 
       // Dashed zero for r < ri
       ctx.setLineDash([3, 3]);
-      ctx.strokeStyle = 'rgba(240,107,107,0.20)';
+      ctx.strokeStyle = TH.rgba('red',0.20);
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(px(0), dB); ctx.lineTo(px(ri), dB); ctx.stroke();
       ctx.setLineDash([]);
@@ -1681,7 +1681,7 @@ function drawSectionPanel(elemIdx) {
       // Dot at ri
       ctx.beginPath();
       ctx.arc(px(ri), py(tauRi), 3, 0, Math.PI*2);
-      ctx.fillStyle = 'rgba(240,107,107,0.8)';
+      ctx.fillStyle = TH.rgba('red',0.8);
       ctx.fill();
 
     } else {
@@ -1689,7 +1689,7 @@ function drawSectionPanel(elemIdx) {
       ctx.beginPath();
       ctx.moveTo(px(0), py(0));
       ctx.lineTo(px(ro), py(tau_max));
-      ctx.strokeStyle = 'rgba(240,107,107,0.90)';
+      ctx.strokeStyle = TH.rgba('red',0.90);
       ctx.lineWidth = 2.2;
       ctx.stroke();
 
@@ -1699,14 +1699,14 @@ function drawSectionPanel(elemIdx) {
       ctx.lineTo(px(ro), py(tau_max));
       ctx.lineTo(px(ro), dB);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(240,107,107,0.10)';
+      ctx.fillStyle = TH.rgba('red',0.10);
       ctx.fill();
     }
 
     // τ_max label — use tau_max_plot so it always points to the top of the axis
     const tauMaxDisp = si2u_stress(tau_max_plot);
-    ctx.font = 'bold 9px DM Mono,monospace';
-    ctx.fillStyle = 'rgba(240,107,107,0.90)';
+    ctx.font = 'bold 9px Geist Mono,monospace';
+    ctx.fillStyle = TH.rgba('red',0.90);
     ctx.textAlign = 'right';
     ctx.fillText(fmtSciPreview(tauMaxDisp) + ' ' + u.unitStress, dR, dT + 10);
 
@@ -1715,28 +1715,28 @@ function drawSectionPanel(elemIdx) {
       if (isComposite) {
         // Annulus side
         const tauRiAnnDisp = si2u_stress(tauAt(ri * 1.0001));
-        ctx.font = '8px DM Mono,monospace';
-        ctx.fillStyle = 'rgba(240,107,107,0.70)';
+        ctx.font = '8px Geist Mono,monospace';
+        ctx.fillStyle = TH.rgba('red',0.70);
         ctx.textAlign = 'left';
         ctx.fillText(fmtSciPreview(tauRiAnnDisp), px(ri) + 3, py(tauAt(ri * 1.0001)) - 3);
         // Nucleus side (may be above annulus)
         const tauRiCoreDisp = si2u_stress(tauAt(ri * 0.9999));
-        ctx.fillStyle = 'rgba(245,200,66,0.80)';
+        ctx.fillStyle = TH.rgba('acc',0.80);
         ctx.textAlign = 'right';
         ctx.fillText(fmtSciPreview(tauRiCoreDisp), px(ri) - 3, py(tauAt(ri * 0.9999)) - 3);
       } else {
         const tauRiVal  = tauAt(ri);
         const tauRiDisp = si2u_stress(tauRiVal);
-        ctx.font = '8px DM Mono,monospace';
-        ctx.fillStyle = 'rgba(240,107,107,0.70)';
+        ctx.font = '8px Geist Mono,monospace';
+        ctx.fillStyle = TH.rgba('red',0.70);
         ctx.textAlign = 'left';
         ctx.fillText(fmtSciPreview(tauRiDisp), px(ri) + 3, py(tauRiVal) - 3);
       }
     }
   } else {
     // T = 0 — note
-    ctx.font = '9px DM Mono,monospace';
-    ctx.fillStyle = 'rgba(255,255,255,0.20)';
+    ctx.font = '9px Geist Mono,monospace';
+    ctx.fillStyle = TH.rgba('txt',0.20);
     ctx.textAlign = 'center';
     ctx.fillText('T = 0 en este x', dL + dW/2, dB - dH/2);
   }
@@ -1755,7 +1755,7 @@ function drawSectionPanel(elemIdx) {
     mkChip('D_e =', (de*1000).toFixed(2) + ' mm',      segCol),
   ];
   if (ri > 0) chips.push(mkChip(isComposite ? 'D_int =' : 'D_i =', (di*1000).toFixed(2) + ' mm', 'var(--txt2)'));
-  chips.push(mkChip('T =',     fmtSciPreview(T_disp) + ' ' + u.unitMoment,     'var(--acc)'));
+  chips.push(mkChip('T =',     fmtSciPreview(T_disp) + ' ' + u.unitMoment,     'var(--blue)'));
   chips.push(mkChip('τ_max =', fmtSciPreview(tau_ro_disp) + ' ' + u.unitStress,'var(--red)'));
   if (isHollow) {
     const v = si2u_stress(tauAt(ri));
@@ -1792,7 +1792,7 @@ function drawSectionPanelEmpty() {
   const cx = W * 0.21, cy = H / 2, r = Math.min(cx - 14, cy - 12);
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  ctx.strokeStyle = TH.rgba('txt',0.07);
   ctx.lineWidth = 1.5;
   ctx.setLineDash([4, 5]);
   ctx.stroke();
@@ -1800,16 +1800,16 @@ function drawSectionPanelEmpty() {
 
   // Right: faint axes + diagonal hint of a curve
   const dL = W * 0.42 + 36, dR = W - 14, dB = H - 22, dT = 22;
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.strokeStyle = TH.rgba('txt',0.08);
   ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(dL, dB); ctx.lineTo(dR, dB); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(dL, dT); ctx.lineTo(dL, dB); ctx.stroke();
-  ctx.strokeStyle = 'rgba(240,107,107,0.12)';
+  ctx.strokeStyle = TH.rgba('red',0.12);
   ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(dL, dB); ctx.lineTo(dR, dT + 8); ctx.stroke();
 
-  ctx.fillStyle = 'rgba(255,255,255,0.13)';
-  ctx.font = '10px DM Mono, monospace';
+  ctx.fillStyle = TH.rgba('txt',0.13);
+  ctx.font = '10px Geist Mono, monospace';
   ctx.textAlign = 'center';
   ctx.fillText('Haz click en cualquier gráfico', W / 2, H / 2 + 4);
 }
@@ -1973,7 +1973,7 @@ function stpDrawMarker(r_m, tau_SI, inVoid) {
   ctx.save();
 
   // Vertical hairline
-  ctx.strokeStyle = 'rgba(255,255,255,0.30)';
+  ctx.strokeStyle = TH.rgba('txt',0.30);
   ctx.lineWidth = 1;
   ctx.setLineDash([3, 3]);
   ctx.beginPath(); ctx.moveTo(xPx, dT); ctx.lineTo(xPx, dB); ctx.stroke();
@@ -1981,7 +1981,7 @@ function stpDrawMarker(r_m, tau_SI, inVoid) {
 
   if (!inVoid) {
     // Horizontal hairline to y axis
-    ctx.strokeStyle = 'rgba(240,107,107,0.30)';
+    ctx.strokeStyle = TH.rgba('red',0.30);
     ctx.lineWidth = 1;
     ctx.setLineDash([2, 4]);
     ctx.beginPath(); ctx.moveTo(dL, yPx); ctx.lineTo(xPx, yPx); ctx.stroke();
@@ -1990,9 +1990,9 @@ function stpDrawMarker(r_m, tau_SI, inVoid) {
     // Marker dot
     ctx.beginPath();
     ctx.arc(xPx, yPx, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#f07070';
+    ctx.fillStyle = TH.c('red');
     ctx.fill();
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = TH.c('txt');
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
@@ -2008,7 +2008,7 @@ function drawSegBarData(cvs, xsE, dE, L) {
   ctx.clearRect(0,0,W,H);
 
   const maxD = Math.max(...dE, 0.001);
-  const pal = ['#f5c842','#60b8f5','#f0a060','#50d4b8','#b090f5','#f07070'];
+  const pal = [TH.c('acc'),TH.c('blue'),TH.c('orange'),TH.c('teal'),TH.c('purple'),TH.c('red')];
   const n = xsE.length;
 
   xsE.forEach((x,i) => {
@@ -2030,15 +2030,15 @@ function drawSegBarData(cvs, xsE, dE, L) {
       const hi = Math.max(0, di / maxD * (H - 6));
       const yi = (H - hi) / 2;
       if (seg.composite) {
-        ctx.fillStyle = 'rgba(168,141,240,0.20)';
+        ctx.fillStyle = TH.rgba('purple',0.20);
       } else {
-        ctx.fillStyle = '#0d0f10';
+        ctx.fillStyle = TH.c('bg');
       }
       ctx.fillRect(x1, yi, x2-x1, hi);
     }
   });
 
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.strokeStyle = TH.rgba('txt',0.08);
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(0,H/2);
@@ -2063,11 +2063,11 @@ function drawShaftDiagram() {
   const bX1 = PAD, bX2 = W - PAD;
   const bW  = bX2 - bX1;
   const toX = x => bX1 + (x / L) * bW;
-  const pal = ['#f5c842','#60b8f5','#f0a060','#50d4b8','#b090f5','#f07070'];
+  const pal = [TH.c('acc'),TH.c('blue'),TH.c('orange'),TH.c('teal'),TH.c('purple'),TH.c('red')];
 
   // ── Shaft body ──────────────────────────────────────────────
   if (!segs.length) {
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillStyle = TH.rgba('txt',0.06);
     ctx.fillRect(bX1, sY - sH/2, bW, sH);
   } else {
     segs.forEach((s, i) => {
@@ -2083,7 +2083,7 @@ function drawShaftDiagram() {
 
   // centerline dashed
   ctx.save();
-  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.strokeStyle = TH.rgba('txt',0.10);
   ctx.lineWidth = 0.8;
   ctx.setLineDash([4, 3]);
   ctx.beginPath(); ctx.moveTo(bX1, sY); ctx.lineTo(bX2, sY); ctx.stroke();
@@ -2103,12 +2103,12 @@ function drawShaftDiagram() {
   function drawFixed(x, side) {
     const w = 9, hh = sH + 14;
     const rx = side === 'left' ? x - w : x;
-    ctx.fillStyle = 'rgba(96,184,245,0.16)';
+    ctx.fillStyle = TH.rgba('blue',0.16);
     ctx.fillRect(rx, sY - hh/2, w, hh);
-    ctx.strokeStyle = 'rgba(96,184,245,0.80)';
+    ctx.strokeStyle = TH.rgba('blue',0.80);
     ctx.lineWidth = 1.4;
     ctx.strokeRect(rx, sY - hh/2, w, hh);
-    ctx.strokeStyle = 'rgba(96,184,245,0.30)';
+    ctx.strokeStyle = TH.rgba('blue',0.30);
     ctx.lineWidth = 1;
     for (let yy = sY - hh/2 + 5; yy < sY + hh/2; yy += 5) {
       const ex = side === 'left' ? rx : rx + w;
@@ -2118,7 +2118,7 @@ function drawShaftDiagram() {
   }
 
   function drawFreeEnd(x) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.strokeStyle = TH.rgba('txt',0.22);
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(x, sY - sH/2 - 3); ctx.lineTo(x, sY + sH/2 + 3); ctx.stroke();
   }
@@ -2126,7 +2126,7 @@ function drawShaftDiagram() {
   function drawTorsionalSpring(x, side) {
     const nCoil = 4, amp = 6, step = 6;
     const dir   = side === 'left' ? -1 : 1;
-    ctx.strokeStyle = 'rgba(240,160,96,0.90)';
+    ctx.strokeStyle = TH.rgba('orange',0.90);
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     let cx = x;
@@ -2141,9 +2141,9 @@ function drawShaftDiagram() {
     // Ground wall
     const gX = cx;
     const hw = 9;
-    ctx.strokeStyle = 'rgba(240,160,96,0.90)'; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = TH.rgba('orange',0.90); ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(gX, sY - hw); ctx.lineTo(gX, sY + hw); ctx.stroke();
-    ctx.strokeStyle = 'rgba(240,160,96,0.30)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = TH.rgba('orange',0.30); ctx.lineWidth = 1;
     for (let yy = sY - hw; yy <= sY + hw; yy += 5) {
       ctx.beginPath(); ctx.moveTo(gX, yy); ctx.lineTo(gX + dir * 4, yy + 3); ctx.stroke();
     }
@@ -2158,15 +2158,15 @@ function drawShaftDiagram() {
   else if (rightSpring) drawTorsionalSpring(bX2, 'right');
 
   // End labels A / B
-  ctx.font = '9px DM Mono,monospace';
-  ctx.fillStyle = 'rgba(255,255,255,0.40)';
+  ctx.font = '9px Geist Mono,monospace';
+  ctx.fillStyle = TH.rgba('txt',0.40);
   ctx.textAlign = 'center';
   ctx.fillText('A', bX1 - (leftFixed ? 18 : leftSpring ? 22 : 6), sY + 4);
   ctx.fillText('B', bX2 + (rightFixed ? 18 : rightSpring ? 22 : 6), sY + 4);
 
   // ── Loads ────────────────────────────────────────────────────
-  const arcCol = 'rgba(245,200,66,0.90)';
-  const arcFnt = 'rgba(245,200,66,0.52)';
+  const arcCol = TH.rgba('acc',0.90);
+  const arcFnt = TH.rgba('acc',0.52);
 
   // Draws a torque ring that wraps around the shaft in 3D perspective.
   // Front half (right side of ellipse): solid.  Back half (left side): dashed.
@@ -2224,7 +2224,7 @@ function drawShaftDiagram() {
       const val = +l.val || 0;
       const ry  = sH / 2 + 7;
       drawTorqueRing(px, ry, val >= 0, arcCol);
-      ctx.font = '9px DM Mono,monospace';
+      ctx.font = '9px Geist Mono,monospace';
       ctx.fillStyle = arcCol;
       ctx.textAlign = 'center';
       ctx.fillText(fmtSciPreview(Math.abs(val)), px, sY - ry - 5);
@@ -2239,11 +2239,11 @@ function drawShaftDiagram() {
         drawTorqueRing(px, ry, val >= 0, arcFnt);
       // Envelope lines connecting ring tops and bottoms
       const lineTop = sY - ry, lineBot = sY + ry;
-      ctx.strokeStyle = 'rgba(245,200,66,0.30)';
+      ctx.strokeStyle = TH.rgba('acc',0.30);
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x1, lineTop); ctx.lineTo(x2, lineTop); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(x1, lineBot); ctx.lineTo(x2, lineBot); ctx.stroke();
-      ctx.font = '9px DM Mono,monospace';
+      ctx.font = '9px Geist Mono,monospace';
       ctx.fillStyle = arcCol;
       ctx.textAlign = 'center';
       ctx.fillText(fmtSciPreview(Math.abs(val)), (x1 + x2) / 2, lineTop - 5);
@@ -2275,11 +2275,11 @@ function drawShaftDiagram() {
       for (let px = x1 + sp / 2; px <= x2 - sp / 4; px += sp)
         drawTorqueRing(px, ry, midVal >= 0, arcFnt);
       const lineTop = sY - ry;
-      ctx.strokeStyle = 'rgba(245,200,66,0.30)';
+      ctx.strokeStyle = TH.rgba('acc',0.30);
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x1, lineTop); ctx.lineTo(x2, lineTop); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(x1, sY + ry); ctx.lineTo(x2, sY + ry); ctx.stroke();
-      ctx.font = '9px DM Mono,monospace';
+      ctx.font = '9px Geist Mono,monospace';
       ctx.fillStyle = arcCol;
       ctx.textAlign = 'center';
       ctx.fillText(l.expr || 't(x)', (x1 + x2) / 2, lineTop - 5);
@@ -2287,9 +2287,9 @@ function drawShaftDiagram() {
   });
 
   // ── x-axis ticks ─────────────────────────────────────────────
-  ctx.font = '8px DM Mono,monospace';
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.font = '8px Geist Mono,monospace';
+  ctx.fillStyle = TH.rgba('txt',0.22);
+  ctx.strokeStyle = TH.rgba('txt',0.08);
   ctx.lineWidth = 0.5;
   const nTicks = Math.min(6, Math.floor(bW / 60));
   for (let i = 0; i <= nTicks; i++) {
@@ -2447,16 +2447,16 @@ function tDiscDecorate(id, chart) {
   if (fi >= 0) chart.data.datasets.splice(fi, 1);
   if (on && tFineOn && (id === 'cT' || id === 'cPhi' || id === 'cTau')) {
     const pts = tFineSeries(id);
-    if (pts) chart.data.datasets.push({ _fine: true, label: 'malla fina', data: pts, borderColor: '#b5b1a8', borderWidth: 1.3,
+    if (pts) chart.data.datasets.push({ _fine: true, label: 'malla fina', data: pts, borderColor: TH.c('txt2'), borderWidth: 1.3,
       borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 0, pointHitRadius: 0, fill: false, tension: 0 });
   }
   if (!on) return;
   const { xN } = lastSolveData;
   tDiscForced(xN).forEach((_, i) => {
-    anns['discN' + i] = { type: 'line', xMin: xN[i], xMax: xN[i], borderColor: 'rgba(245,200,66,0.35)', borderWidth: 1, drawTime: 'beforeDatasetsDraw' };
+    anns['discN' + i] = { type: 'line', xMin: xN[i], xMax: xN[i], borderColor: TH.rgba('acc',0.35), borderWidth: 1, drawTime: 'beforeDatasetsDraw' };
   });
   if (tDiscSel !== null && tDiscSel < nEl) {
-    anns['discSel'] = { type: 'box', xMin: xN[tDiscSel], xMax: xN[tDiscSel + 1], backgroundColor: 'rgba(245,200,66,0.12)', borderWidth: 0, drawTime: 'beforeDatasetsDraw' };
+    anns['discSel'] = { type: 'box', xMin: xN[tDiscSel], xMax: xN[tDiscSel + 1], backgroundColor: TH.rgba('acc',0.12), borderWidth: 0, drawTime: 'beforeDatasetsDraw' };
   }
 }
 
@@ -2492,10 +2492,10 @@ function tDiscDrawMesh() {
   const R = d => Math.max(3, d / dmax * Rmax);
   const yN = 14, yb = 26 + Rmax + 4, ye = yb + Rmax + 17, yf = ye + 15, H = yf + 34;
   const o = [];
-  const T = (x, y, s, fill, size, w, anchor) => o.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" fill="${fill}" font-family="DM Mono,monospace" font-size="${size}" font-weight="${w || 400}" text-anchor="${anchor || 'middle'}">${s}</text>`);
+  const T = (x, y, s, fill, size, w, anchor) => o.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" fill="${fill}" font-family="Geist Mono,monospace" font-size="${size}" font-weight="${w || 400}" text-anchor="${anchor || 'middle'}">${s}</text>`);
   // elemento seleccionado: banda
   const sel = tDiscSel;
-  if (sel !== null && sel < nEl) o.push(`<rect x="${sx(xN[sel]).toFixed(1)}" y="${yN + 4}" width="${(sx(xN[sel + 1]) - sx(xN[sel])).toFixed(1)}" height="${(ye + 6 - yN - 4).toFixed(1)}" fill="rgba(245,200,66,0.12)"/>`);
+  if (sel !== null && sel < nEl) o.push(`<rect x="${sx(xN[sel]).toFixed(1)}" y="${yN + 4}" width="${(sx(xN[sel + 1]) - sx(xN[sel])).toFixed(1)}" height="${(ye + 6 - yN - 4).toFixed(1)}" fill="rgba(var(--acc-rgb),0.12)"/>`);
   // elementos (cilindro de Ø equivalente en tramos de sección variable maciza)
   let hayEq = false;
   for (let e = 0; e < nEl; e++) {
@@ -2509,48 +2509,48 @@ function tDiscDrawMesh() {
     }
     const xa = sx(xN[e]), xb = sx(xN[e + 1]);
     const d = `M${xa.toFixed(1)},${(yb - Ra).toFixed(1)} L${xb.toFixed(1)},${(yb - Rb).toFixed(1)} L${xb.toFixed(1)},${(yb + Rb).toFixed(1)} L${xa.toFixed(1)},${(yb + Ra).toFixed(1)} Z`;
-    o.push(`<path d="${d}" fill="${e % 2 ? '#34404a' : '#1d2226'}" stroke="${e === sel ? '#f5c842' : '#aab6c2'}" stroke-width="${e === sel ? 2 : 1}" style="cursor:pointer" onclick="tDiscSelect(${e})"><title>Elemento ${e + 1} · nodos ${e + 1}–${e + 2}</title></path>`);
+    o.push(`<path d="${d}" fill="${e % 2 ? TH.c('beamfill2') : TH.c('beamfill')}" stroke="${e === sel ? TH.c('acc') : TH.c('beam')}" stroke-width="${e === sel ? 2 : 1}" style="cursor:pointer" onclick="tDiscSelect(${e})"><title>Elemento ${e + 1} · nodos ${e + 1}–${e + 2}</title></path>`);
   }
   if (hayEq) {   // contorno real del cono a trazos
     for (let e = 0; e < nEl; e++) {
       const g = segOf[e]; if (tGetSecType(g.s) !== 'variable') continue;
       const xa = sx(xN[e]), xb = sx(xN[e + 1]);
-      o.push(`<path d="M${xa.toFixed(1)},${(yb - R(g.Di)).toFixed(1)} L${xb.toFixed(1)},${(yb - R(g.Dj)).toFixed(1)} M${xa.toFixed(1)},${(yb + R(g.Di)).toFixed(1)} L${xb.toFixed(1)},${(yb + R(g.Dj)).toFixed(1)}" stroke="#ece9e2" stroke-width="1" stroke-dasharray="5 3" opacity=".7" fill="none" pointer-events="none"/>`);
+      o.push(`<path d="M${xa.toFixed(1)},${(yb - R(g.Di)).toFixed(1)} L${xb.toFixed(1)},${(yb - R(g.Dj)).toFixed(1)} M${xa.toFixed(1)},${(yb + R(g.Di)).toFixed(1)} L${xb.toFixed(1)},${(yb + R(g.Dj)).toFixed(1)}" stroke="var(--txt)" stroke-width="1" stroke-dasharray="5 3" opacity=".7" fill="none" pointer-events="none"/>`);
     }
   }
-  o.push(`<line x1="${X0 - 6}" y1="${yb}" x2="${X1 + 6}" y2="${yb}" stroke="#8e8a82" stroke-width=".8" stroke-dasharray="12 3 2 3" pointer-events="none"/>`);
+  o.push(`<line x1="${X0 - 6}" y1="${yb}" x2="${X1 + 6}" y2="${yb}" stroke="var(--txt3)" stroke-width=".8" stroke-dasharray="12 3 2 3" pointer-events="none"/>`);
   // nodos
   const minDx = Math.min(...Array.from({ length: nEl }, (_, e) => sx(xN[e + 1]) - sx(xN[e])));
   const stepN = Math.max(1, Math.ceil(18 / Math.max(minDx, 0.1)));
   for (let i = 0; i <= nEl; i++) {
     const X = sx(xN[i]), f = forced.has(i);
-    if (f || minDx >= 3) o.push(`<line x1="${X.toFixed(1)}" y1="${yN + 6}" x2="${X.toFixed(1)}" y2="${ye - 10}" stroke="${f ? '#f5c842' : '#8e8a82'}" stroke-width="${f ? 1.2 : .7}" ${f ? '' : 'stroke-dasharray="2 2"'} pointer-events="none"/>`);
-    if (f || minDx >= 5) o.push(`<circle cx="${X.toFixed(1)}" cy="${yb}" r="${f ? 2.8 : 2}" fill="${f ? '#f5c842' : '#b5b1a8'}" pointer-events="none"/>`);
-    if (f || i % stepN === 0 || (sel !== null && (i === sel || i === sel + 1))) T(X, yN, String(i + 1), f ? '#f5c842' : '#8e8a82', 10.5, f ? 600 : 400);
+    if (f || minDx >= 3) o.push(`<line x1="${X.toFixed(1)}" y1="${yN + 6}" x2="${X.toFixed(1)}" y2="${ye - 10}" stroke="${f ? TH.c('acc') : TH.c('txt3')}" stroke-width="${f ? 1.2 : .7}" ${f ? '' : 'stroke-dasharray="2 2"'} pointer-events="none"/>`);
+    if (f || minDx >= 5) o.push(`<circle cx="${X.toFixed(1)}" cy="${yb}" r="${f ? 2.8 : 2}" fill="${f ? TH.c('acc') : TH.c('txt2')}" pointer-events="none"/>`);
+    if (f || i % stepN === 0 || (sel !== null && (i === sel || i === sel + 1))) T(X, yN, String(i + 1), f ? TH.c('acc') : TH.c('txt3'), 10.5, f ? 600 : 400);
   }
   // números de elemento
   for (let e = 0; e < nEl; e++) {
     const Xm = (sx(xN[e]) + sx(xN[e + 1])) / 2;
     if (e === sel) {
       const w = 8 + 6.5 * String(e + 1).length;
-      o.push(`<rect x="${(Xm - w / 2).toFixed(1)}" y="${ye - 11}" width="${w}" height="15" rx="3" fill="#f5c842"/>`);
+      o.push(`<rect x="${(Xm - w / 2).toFixed(1)}" y="${ye - 11}" width="${w}" height="15" rx="3" fill="var(--acc)"/>`);
       T(Xm, ye, String(e + 1), '#121517', 10.5, 600);
     } else if ((e + 1) % stepN === 0 || stepN === 1) {
-      if (sel === null || Math.abs(e - sel) * minDx > 16) T(Xm, ye, String(e + 1), '#b5b1a8', 10.5);
+      if (sel === null || Math.abs(e - sel) * minDx > 16) T(Xm, ye, String(e + 1), TH.c('txt2'), 10.5);
     }
   }
   // nodos obligatorios: rombo + motivo (dos filas si no entran)
   let lastEnd = [-1e9, -1e9];
   [...forced.keys()].sort((a, b) => a - b).forEach(i => {
     const X = sx(xN[i]);
-    o.push(`<path d="M${X.toFixed(1)},${yf - 9} l4.5,4.5 l-4.5,4.5 l-4.5,-4.5 Z" fill="#f5c842"/>`);
+    o.push(`<path d="M${X.toFixed(1)},${yf - 9} l4.5,4.5 l-4.5,4.5 l-4.5,-4.5 Z" fill="var(--acc)"/>`);
     const lab = forced.get(i).map(a => a.lab).join(' · ');
     const w = lab.length * 6.6;
     const x0 = X - w / 2;
     const row = x0 >= lastEnd[0] + 4 ? 0 : x0 >= lastEnd[1] + 4 ? 1 : 0;
     const anchor = X - w / 2 < 2 ? 'start' : X + w / 2 > W - 2 ? 'end' : 'middle';
     const xl = anchor === 'start' ? X - 4 : anchor === 'end' ? X + 4 : X;
-    T(xl, yf + 12 + row * 12, lab, '#f5c842', 10.5, 500, anchor);
+    T(xl, yf + 12 + row * 12, lab, TH.c('acc'), 10.5, 500, anchor);
     lastEnd[row] = X + w / 2;
   });
   host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Malla de ${nEl} elementos y ${nEl + 1} nodos" style="display:block;max-width:100%">${o.join('')}</svg>`;
@@ -2588,9 +2588,9 @@ function tDiscDrawElem() {
     <table class="tdisc-ij">
       <thead><tr><th></th><th>nodo ${e + 1} (i)${motivo(e)}</th><th>nodo ${e + 2} (j)${motivo(e + 1)}</th><th></th></tr></thead>
       <tbody>
-        ${par('T', 'var(--acc)', si2u_moment(TL[e]), si2u_moment(TR[e]), u.unitMoment)}
-        ${par('|τ|', 'var(--orange)', si2u_stress(tauL[e]), si2u_stress(tauR[e]), u.unitStress + ' · r ext.')}
-        ${par('φ', 'var(--blue)', phi[e] * 1000, phi[e + 1] * 1000, 'mrad')}
+        ${par('T', 'var(--blue)', si2u_moment(TL[e]), si2u_moment(TR[e]), u.unitMoment)}
+        ${par('|τ|', 'var(--red)', si2u_stress(tauL[e]), si2u_stress(tauR[e]), u.unitStress + ' · r ext.')}
+        ${par('φ', 'var(--green)', phi[e] * 1000, phi[e + 1] * 1000, 'mrad')}
       </tbody>
     </table>`;
 }
@@ -2639,7 +2639,7 @@ function tDiscShaftOverlay(ctx, toX, sY, sH) {
     const f = forced.has(i);
     if (!f && dxMin < 3) continue;
     const X = toX(xN[i]);
-    ctx.strokeStyle = f ? 'rgba(245,200,66,0.85)' : 'rgba(255,255,255,0.30)';
+    ctx.strokeStyle = f ? TH.rgba('acc',0.85) : TH.rgba('txt',0.30);
     ctx.lineWidth = f ? 1.2 : 0.7;
     ctx.setLineDash(f ? [] : [2, 2]);
     ctx.beginPath(); ctx.moveTo(X, sY - sH / 2 - 5); ctx.lineTo(X, sY + sH / 2 + 5); ctx.stroke();
@@ -2647,9 +2647,9 @@ function tDiscShaftOverlay(ctx, toX, sY, sH) {
   ctx.setLineDash([]);
   if (tDiscSel !== null && tDiscSel < nEl) {
     const xa = toX(xN[tDiscSel]), xb = toX(xN[tDiscSel + 1]);
-    ctx.fillStyle = 'rgba(245,200,66,0.14)';
+    ctx.fillStyle = TH.rgba('acc',0.14);
     ctx.fillRect(xa, sY - sH / 2 - 3, xb - xa, sH + 6);
-    ctx.strokeStyle = '#f5c842'; ctx.lineWidth = 1.6;
+    ctx.strokeStyle = TH.c('acc'); ctx.lineWidth = 1.6;
     ctx.strokeRect(xa, sY - sH / 2 - 3, xb - xa, sH + 6);
   }
   ctx.restore();
@@ -2795,8 +2795,8 @@ function tConvPlot(rows, ref, nCur) {
   const W = 400, H = 240, x0 = 54, x1 = W - 14, y0 = 16, y1 = H - 42;
   const pts = rows.slice(0, -1);
   const series = [
-    { key: 'phiMax', col: '#60b8f5', lab: 'φ máx' },
-    { key: 'tauMax', col: '#f0a060', lab: '|τ| máx' },
+    { key: 'phiMax', col: TH.c('green'), lab: 'φ máx' },
+    { key: 'tauMax', col: TH.c('red'), lab: '|τ| máx' },
   ];
   const errs = [];
   series.forEach(s => pts.forEach(r => { const e = Math.abs(_tRel(r[s.key], ref[s.key])); if (e > 1e-7 && isFinite(e)) errs.push(e); }));
@@ -2807,24 +2807,24 @@ function tConvPlot(rows, ref, nCur) {
   const ly = e => y1 - (y1 - y0) * (Math.log10(e) - emin) / Math.max(1, emax - emin);
   const o = [];
   for (let k = emin; k <= emax; k++) {
-    o.push(`<line x1="${x0}" y1="${ly(10 ** k).toFixed(1)}" x2="${x1}" y2="${ly(10 ** k).toFixed(1)}" stroke="#2a2f33"/>`);
+    o.push(`<line x1="${x0}" y1="${ly(10 ** k).toFixed(1)}" x2="${x1}" y2="${ly(10 ** k).toFixed(1)}" stroke="var(--brdsolid)"/>`);
     const lab = k >= 0 ? (10 ** k) + ' %' : (10 ** k).toFixed(-k).replace('.', ',') + ' %';
-    o.push(`<text x="${x0 - 6}" y="${(ly(10 ** k) + 4).toFixed(1)}" fill="#8e8a82" font-size="10.5" text-anchor="end" font-family="DM Mono,monospace">${lab}</text>`);
+    o.push(`<text x="${x0 - 6}" y="${(ly(10 ** k) + 4).toFixed(1)}" fill="var(--txt3)" font-size="10.5" text-anchor="end" font-family="Geist Mono,monospace">${lab}</text>`);
   }
   pts.forEach(r => {
-    o.push(`<line x1="${lx(r.n).toFixed(1)}" y1="${y1}" x2="${lx(r.n).toFixed(1)}" y2="${y1 + 4}" stroke="#8e8a82"/>`);
-    o.push(`<text x="${lx(r.n).toFixed(1)}" y="${y1 + 16}" fill="#8e8a82" font-size="10.5" text-anchor="middle" font-family="DM Mono,monospace">${r.n}</text>`);
+    o.push(`<line x1="${lx(r.n).toFixed(1)}" y1="${y1}" x2="${lx(r.n).toFixed(1)}" y2="${y1 + 4}" stroke="var(--txt3)"/>`);
+    o.push(`<text x="${lx(r.n).toFixed(1)}" y="${y1 + 16}" fill="var(--txt3)" font-size="10.5" text-anchor="middle" font-family="Geist Mono,monospace">${r.n}</text>`);
   });
-  o.push(`<text x="${(x0 + x1) / 2}" y="${H - 6}" fill="#8e8a82" font-size="10.5" text-anchor="middle">elementos por segmento (escala log)</text>`);
+  o.push(`<text x="${(x0 + x1) / 2}" y="${H - 6}" fill="var(--txt3)" font-size="10.5" text-anchor="middle">elementos por segmento (escala log)</text>`);
   // referencia de pendiente −2 desde el primer punto de φ con error
   const p0 = pts.find(r => Math.abs(_tRel(r.phiMax, ref.phiMax)) > 1e-7);
   if (p0) {
     const e0 = Math.abs(_tRel(p0.phiMax, ref.phiMax));
     const nEnd = nmax, eEnd = e0 * (p0.n / nEnd) ** 2;
     if (eEnd > 10 ** emin) {
-      o.push(`<line x1="${lx(p0.n).toFixed(1)}" y1="${(ly(e0) - 12).toFixed(1)}" x2="${lx(nEnd).toFixed(1)}" y2="${(ly(eEnd) - 12).toFixed(1)}" stroke="#8e8a82" stroke-dasharray="4 3"/>`);
+      o.push(`<line x1="${lx(p0.n).toFixed(1)}" y1="${(ly(e0) - 12).toFixed(1)}" x2="${lx(nEnd).toFixed(1)}" y2="${(ly(eEnd) - 12).toFixed(1)}" stroke="var(--txt3)" stroke-dasharray="4 3"/>`);
       const nM = Math.sqrt(p0.n * nEnd), eM = e0 * (p0.n / nM) ** 2;
-      o.push(`<text x="${(lx(nM) + 6).toFixed(1)}" y="${(ly(eM) - 20).toFixed(1)}" fill="#8e8a82" font-size="10.5" text-anchor="start">pendiente −2</text>`);
+      o.push(`<text x="${(lx(nM) + 6).toFixed(1)}" y="${(ly(eM) - 20).toFixed(1)}" fill="var(--txt3)" font-size="10.5" text-anchor="start">pendiente −2</text>`);
     }
   }
   series.forEach(s => {
@@ -2837,9 +2837,9 @@ function tConvPlot(rows, ref, nCur) {
       if (a.e > 1e-7 && b.e > 1e-7 && isFinite(a.e) && isFinite(b.e))
         o.push(`<line x1="${lx(a.n).toFixed(1)}" y1="${ly(a.e).toFixed(1)}" x2="${lx(b.n).toFixed(1)}" y2="${ly(b.e).toFixed(1)}" stroke="${s.col}" stroke-width="1.8"/>`);
     }
-    ps.forEach(p => o.push(`<circle cx="${lx(p.n).toFixed(1)}" cy="${ly(p.e).toFixed(1)}" r="${p.n === nCur ? 5 : 3}" fill="${p.n === nCur ? '#f5c842' : '#14171a'}" stroke="${p.n === nCur ? '#f5c842' : s.col}" stroke-width="1.6"><title>${s.lab}, n = ${p.n}: ${_tPct(p.e)}</title></circle>`));
+    ps.forEach(p => o.push(`<circle cx="${lx(p.n).toFixed(1)}" cy="${ly(p.e).toFixed(1)}" r="${p.n === nCur ? 5 : 3}" fill="${p.n === nCur ? TH.c('acc') : TH.c('bg2')}" stroke="${p.n === nCur ? TH.c('acc') : s.col}" stroke-width="1.6"><title>${s.lab}, n = ${p.n}: ${_tPct(p.e)}</title></circle>`));
   });
-  const leg = series.map((s, i) => `<g transform="translate(${x1 - 150 + i * 78},${y0 + 2})"><line x1="0" y1="0" x2="16" y2="0" stroke="${s.col}" stroke-width="2"/><text x="20" y="4" fill="#b5b1a8" font-size="10.5">${s.lab}</text></g>`).join('');
+  const leg = series.map((s, i) => `<g transform="translate(${x1 - 150 + i * 78},${y0 + 2})"><line x1="0" y1="0" x2="16" y2="0" stroke="${s.col}" stroke-width="2"/><text x="20" y="4" fill="var(--txt2)" font-size="10.5">${s.lab}</text></g>`).join('');
   const hayCero = series.some(s => pts.some(r => Math.abs(_tRel(r[s.key], ref[s.key])) <= 1e-7));
   return `<figcaption class="tdisc-note" style="margin:0 0 4px">Error respecto de la malla más fina${hayCero ? ' · sin punto = error 0 (exacto)' : ''}</figcaption>
     <svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;display:block" role="img" aria-label="Error de φ máx y |τ| máx según los elementos por segmento, en escala logarítmica">${o.join('')}${leg}</svg>`;
@@ -2962,7 +2962,7 @@ function tExportPNG() {
   exportResultsPNG({
     title: 'MM1 Libre v3.6 — Torsión FEM',
     subtitle: `L = ${L.toFixed(4)} m  ·  ${segs.length} segmento(s)  ·  ${loads.length} carga(s)  ·  BC: ${iBC()}`,
-    accent: '#f5c842',
+    accent: TH.c('acc'),
     diagramId: 'cvShaft', diagramH: 120,
     chartIds: ['cQ','cT','cPhi','cTau','cGJ'], charts,
     metrics: { rowId: 'mrow', itemSel: '.met', lblSel: '.ml', valSel: '.mv', spacing: 160 },

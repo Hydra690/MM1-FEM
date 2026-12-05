@@ -44,13 +44,47 @@ function switchModule(mod) {
   document.getElementById('modBtnTorsion').className = 'mod-btn' + (mod === 'torsion' ? ' active' : '');
   document.getElementById('modBtnFlexion').className = 'mod-btn' + (mod === 'flexion' ? ' active-blue' : '');
   document.getElementById('modBtnAxial').className   = 'mod-btn' + (mod === 'axial'   ? ' active-teal' : '');
-  if (mod === 'flexion') {
+  if (_themeStale[mod]) {               // el modo cambió mientras este módulo estaba oculto
+    _themeStale[mod] = false;
+    setTimeout(() => redrawModule(mod), 60);
+  } else if (mod === 'flexion') {
     setTimeout(() => { fDrawSegBar(); drawBeamDiagram(); }, 60);
   } else if (mod === 'torsion') {
     setTimeout(() => { drawSegBar('cvSeg'); drawShaftDiagram(); }, 60);
   } else if (mod === 'axial') {
     setTimeout(() => aOnResize(), 60);
   }
+}
+
+// ── TEMA (noche / día) ────────────────────────────────────────
+// Los colores de canvas y gráficos se leen al dibujar (TH.c / TH.rgba),
+// así que al cambiar de modo se vuelve a dibujar el módulo visible; los
+// ocultos quedan marcados y se redibujan al abrirlos. Volver a calcular
+// no cambia ningún resultado: solo repinta con la paleta nueva.
+const _themeStale = { torsion: false, flexion: false, axial: false };
+function redrawModule(mod) {
+  try {
+    if (mod === 'torsion') {
+      drawSegBar('cvSeg'); drawShaftDiagram();
+      if (lastSolveData) solve(); else drawSectionPanelEmpty();
+    } else if (mod === 'flexion') {
+      fDrawSegBar(); drawBeamDiagram();
+      if (fLastSolveData) fSolve();
+    } else if (mod === 'axial') {
+      aOnResize();
+      if (aCurSub === 'ejes' ? eLastSolveData : bLastSolveData) aSolve();
+    }
+  } catch (e) { console.error(e); }
+}
+window.addEventListener('mm1-theme', () => {
+  for (const m in _themeStale) _themeStale[m] = (m !== currentModule);
+  redrawModule(currentModule);
+});
+TH.refreshButton();
+// Los canvas dibujan texto con Geist Mono: al terminar de cargar la letra se
+// repinta el módulo visible para no dejar texto con la letra de reemplazo.
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => { for (const m in _themeStale) _themeStale[m] = (m !== currentModule); redrawModule(currentModule); });
 }
 
 fInit();

@@ -208,7 +208,7 @@ function fRenderUnitPanel() {
     const btns = units.map(u =>
       `<button class="sec-type-btn${current===u?' on':''}" onclick="${fn}('${u}')" style="font-size:10px;padding:3px 7px;white-space:nowrap">${lbl?lbl(u):u}</button>`
     ).join('');
-    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04)">
+    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 0;border-bottom:1px solid rgba(var(--txt-rgb),0.04)">
       <span style="font-size:9px;color:var(--txt3);white-space:nowrap;flex-shrink:0">${label}</span>
       <div style="display:flex;gap:3px;flex-wrap:nowrap">${btns}</div></div>`;
   }
@@ -228,7 +228,7 @@ function fRenderUnitPanel() {
     </div>` : '';
   el.innerHTML = `<div style="border:1px solid var(--brd);border-radius:9px;margin-bottom:8px;overflow:hidden">
     <button onclick="_fUnitOpen=!_fUnitOpen;fRenderUnitPanel()"
-      style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:rgba(255,255,255,0.02);border:none;cursor:pointer;font-family:var(--mono);font-size:9px;color:var(--txt3);letter-spacing:.08em;text-transform:uppercase">
+      style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:rgba(var(--txt-rgb),0.02);border:none;cursor:pointer;font-family:var(--mono);font-size:9px;color:var(--txt3);letter-spacing:.08em;text-transform:uppercase">
       <span>⚙ Unidades &nbsp;·&nbsp; <span style="color:var(--acc)">${curLbl}</span></span>
       <span style="font-size:11px;transition:transform .2s;display:inline-block;transform:rotate(${_fUnitOpen?'180deg':'0deg'})">\u25be</span>
     </button>
@@ -1330,7 +1330,7 @@ function fComputeRasante() {
   const xs_e   = Array.from({length: nEl}, (_, i) => (xN ? (xN[i] + xN[i + 1]) / 2 : (i + 0.5) * le).toFixed(6));
   const disp_q = Array.from(q_elem).map(v => fForceFromSI(v));
   const decQ   = fForceFromSI(q_max) < 0.01 ? 6 : fForceFromSI(q_max) < 1 ? 4 : 3;
-  fMkChart('fcRas', xs_e, disp_q, '#50d4b8', qLabel, true, decQ, false, 0, true);
+  fMkChart('fcRas', xs_e, disp_q, TH.c('teal'), qLabel, true, decQ, false, 0, true);
 }
 
 // Total section height (m) at position x — needed for thermal curvature κ_T = α·ΔT/h
@@ -1480,11 +1480,11 @@ function fRenderSegs() {
             if (overlapX && overlapY) msgs.push(`Solapamiento capas ${ai+1}–${bi2+1}`);
           }
         }
-        if (msgs.length) warnHTML = `<div style="margin-bottom:8px;padding:6px 8px;background:rgba(240,112,112,0.08);border:1px solid rgba(240,112,112,0.3);border-radius:6px;font-family:var(--mono);font-size:9px;color:#f07070">⚠ ${msgs.join(' · ')}</div>`;
+        if (msgs.length) warnHTML = `<div style="margin-bottom:8px;padding:6px 8px;background:rgba(var(--red-rgb),0.08);border:1px solid rgba(var(--red-rgb),0.3);border-radius:6px;font-family:var(--mono);font-size:9px;color:var(--red)">⚠ ${msgs.join(' · ')}</div>`;
       }
 
       // ── Layer cards ───────────────────────────────────────────
-      const layerColors = ['#60b8f5','#f5c842','#50d4b8','#f0a060','#b090f5','#f07070'];
+      const layerColors = [TH.c('blue'),TH.c('acc'),TH.c('teal'),TH.c('orange'),TH.c('purple'),TH.c('red')];
       const compLayersHTML = (s.layers || []).map((lay, li) => {
         const n_ratio = ((lay.E || 1) / E_ref).toFixed(3);
         const E_disp  = fEFmt(lay.E || 200e9);
@@ -1517,7 +1517,7 @@ function fRenderSegs() {
                  onchange="fSetCompositeLayerField(${s.id},${lay.id},'tw',fLenToSI(this.value));fRenderSegs()"></div>
              </div>`;
 
-        return `<div class="card" style="margin-bottom:6px;background:linear-gradient(180deg,rgba(176,144,245,0.03),rgba(176,144,245,0.01));border-left:3px solid ${col}60;border-color:rgba(176,144,245,0.2)">
+        return `<div class="card" style="margin-bottom:6px;background:linear-gradient(180deg,rgba(var(--purple-rgb),0.03),rgba(var(--purple-rgb),0.01));border-left:3px solid ${col}60;border-color:rgba(var(--purple-rgb),0.2)">
           <div class="card-head">
             <span style="font-family:var(--mono);font-size:10px;color:var(--txt2)">
               <strong style="color:${col}">${li+1}.</strong> ${typeLbl}
@@ -1545,7 +1545,7 @@ function fRenderSegs() {
       }).join('');
 
       dimRow = `
-      <div class="card" style="background:linear-gradient(180deg,rgba(176,144,245,0.04),rgba(176,144,245,0.01));border-color:rgba(176,144,245,0.25)">
+      <div class="card" style="background:linear-gradient(180deg,rgba(var(--purple-rgb),0.04),rgba(var(--purple-rgb),0.01));border-color:rgba(var(--purple-rgb),0.25)">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
           <p class="sec-t" style="color:var(--purple);margin:0">Sección compuesta</p>
           <button class="btn btn-g" onclick="fCompositeAutoArrangeAndRender(${s.id})" style="font-size:10px;padding:3px 8px" title="Apila las figuras tocándose, centradas en x=0">⟳ Auto-acomodar</button>
@@ -1601,11 +1601,11 @@ function fRenderSegs() {
 
     const isComp = s.secType === 'composite';
     const compHeader = isComp && props.E_ref
-      ? `<div style="font-family:var(--mono);font-size:9px;color:var(--purple);margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid rgba(176,144,245,0.15)">
+      ? `<div style="font-family:var(--mono);font-size:9px;color:var(--purple);margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid rgba(var(--purple-rgb),0.15)">
            Método n · E_ref = ${(props.E_ref/1e9).toFixed(2)} GPa (capa 1) · Sección transformada
          </div>` : '';
     const IxLabel = isComp ? 'Ix_tr =' : 'Ix =';
-    const propsPanel = `<div style="background:rgba(245,200,66,0.05);border:1px solid rgba(245,200,66,0.15);border-radius:8px;padding:8px 10px;margin-top:6px">
+    const propsPanel = `<div style="background:rgba(var(--acc-rgb),0.05);border:1px solid rgba(var(--acc-rgb),0.15);border-radius:8px;padding:8px 10px;margin-top:6px">
       <p style="font-family:var(--mono);font-size:9px;color:var(--txt3);letter-spacing:.09em;text-transform:uppercase;margin-bottom:6px">Propiedades de sección</p>
       ${compHeader}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-family:var(--mono);font-size:10px">
@@ -1703,7 +1703,7 @@ function drawSegSecPreview(s) {
   ctx.clearRect(0,0,W,H);
 
   // Background
-  ctx.fillStyle='rgba(25,30,40,0.7)';
+  ctx.fillStyle=TH.rgba('bg',0.7);
   ctx.beginPath(); ctx.roundRect(0,0,W,H,6); ctx.fill();
 
   const props = fSecProps(s);
@@ -1730,14 +1730,14 @@ function drawSegSecPreview(s) {
   const yBot = pad + drawH/2 + secH/2;
   const toY = yf => yBot - yf*sc;
 
-  const col = '#60b8f5';
+  const col = TH.c('blue');
 
   function rr(y_bot, h_m, w_m, lbl, side) {
     const px=cx-w_m*sc/2, py=toY(y_bot+h_m), pw=w_m*sc, ph=h_m*sc;
     ctx.fillStyle=col+'20'; ctx.strokeStyle=col+'bb'; ctx.lineWidth=1.2;
     ctx.fillRect(px,py,pw,ph); ctx.strokeRect(px,py,pw,ph);
     if (lbl) {
-      ctx.fillStyle='rgba(96,184,245,0.6)'; ctx.font='8px DM Mono,monospace';
+      ctx.fillStyle=TH.rgba('blue',0.6); ctx.font='8px Geist Mono,monospace';
       ctx.textAlign = side==='l'?'right':'left';
       ctx.fillText(lbl, side==='l'?px-3:px+pw+3, py+ph/2+3);
     }
@@ -1747,7 +1747,7 @@ function drawSegSecPreview(s) {
     const r=(s.d||0.05)/2*sc, pcy=toY((s.d||0.05)/2);
     ctx.beginPath(); ctx.arc(cx,pcy,r,0,Math.PI*2);
     ctx.fillStyle=col+'20'; ctx.fill(); ctx.strokeStyle=col+'bb'; ctx.lineWidth=1.2; ctx.stroke();
-    ctx.fillStyle='rgba(96,184,245,0.5)'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=TH.rgba('blue',0.5); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText('⌀'+((H_tot*100).toFixed(1))+'cm', cx, pcy+r+11);
 
   } else if (s.secType==='circH') {
@@ -1761,12 +1761,12 @@ function drawSegSecPreview(s) {
     ctx.beginPath(); ctx.arc(cx,pcy,ro,0,Math.PI*2);
     ctx.strokeStyle=col+'bb'; ctx.lineWidth=1.2; ctx.stroke();
     ctx.beginPath(); ctx.arc(cx,pcy,ri,0,Math.PI*2); ctx.stroke();
-    ctx.fillStyle='rgba(96,184,245,0.5)'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=TH.rgba('blue',0.5); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText('⌀'+((H_tot*100).toFixed(1))+' t='+((s.t||0.005)*100).toFixed(1)+'cm', cx, pcy+ro+11);
 
   } else if (s.secType==='rect') {
     rr(0, s.h||0.10, s.b||0.05, null, null);
-    ctx.fillStyle='rgba(96,184,245,0.5)'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=TH.rgba('blue',0.5); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText(((s.b||0.05)*100).toFixed(1)+' × '+((s.h||0.10)*100).toFixed(1)+' cm', cx, yBot+11);
 
   } else if (s.secType==='rectH') {
@@ -1785,7 +1785,7 @@ function drawSegSecPreview(s) {
     // Inner void outline
     ctx.strokeStyle=col+'55';
     ctx.strokeRect(ox+t_px, oy+t_px, ow-2*t_px, oh-2*t_px);
-    ctx.fillStyle='rgba(96,184,245,0.5)'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=TH.rgba('blue',0.5); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText(((B*100).toFixed(1))+'×'+((Hh*100).toFixed(1))+' t='+((t*100).toFixed(1))+'cm', cx, yBot+11);
 
   } else if (s.secType==='Isym') {
@@ -1804,7 +1804,7 @@ function drawSegSecPreview(s) {
     rr(0,  tf, bf, 'ala',  'l');
     rr(tf, hw, tw, 'alma', 'l');
   } else if (s.secType==='composite') {
-    const layerColors = ['#60b8f5','#f5c842','#50d4b8','#f0a060','#b090f5','#f07070'];
+    const layerColors = [TH.c('blue'),TH.c('acc'),TH.c('teal'),TH.c('orange'),TH.c('purple'),TH.c('red')];
     const layers = s.layers || [];
     // bounds for coordinate mapping
     const bounds = fCompositeBounds(layers);
@@ -1853,15 +1853,15 @@ function drawSegSecPreview(s) {
 
   // Centroid line
   const yc_px = toY(props.yc);
-  ctx.strokeStyle='rgba(245,200,66,0.5)'; ctx.lineWidth=0.8; ctx.setLineDash([3,3]);
+  ctx.strokeStyle=TH.rgba('acc',0.5); ctx.lineWidth=0.8; ctx.setLineDash([3,3]);
   ctx.beginPath(); ctx.moveTo(cx-secW/2-5,yc_px); ctx.lineTo(cx+secW/2+5,yc_px); ctx.stroke();
   ctx.setLineDash([]);
-  ctx.fillStyle='rgba(245,200,66,0.6)'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='left';
+  ctx.fillStyle=TH.rgba('acc',0.6); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='left';
   ctx.fillText('ȳ', cx+secW/2+7, yc_px+3);
 
   // Type label bottom-right
   const typeLbl = {rect:'Rect.',circ:'Circ.',Isym:'I',Tsec:'T↑',Tinv:'T↓',composite:'Comp.'}[s.secType]||'';
-  ctx.fillStyle='rgba(255,255,255,0.20)'; ctx.font='9px DM Mono,monospace'; ctx.textAlign='right';
+  ctx.fillStyle=TH.rgba('txt',0.20); ctx.font='9px Geist Mono,monospace'; ctx.textAlign='right';
   ctx.fillText(typeLbl, W-6, H-6);
 }
 
@@ -1879,7 +1879,7 @@ function fDrawSegBar() {
   if (!fSegs.length) return;
 
   const L   = fGetL() || 1;
-  const pal = ['#60b8f5','#f5c842','#50d4b8','#f0a060','#b090f5','#f07070'];
+  const pal = [TH.c('blue'),TH.c('acc'),TH.c('teal'),TH.c('orange'),TH.c('purple'),TH.c('red')];
 
   // Beam height: proportional to section total height, longitudinal view
   function secTotH(s) {
@@ -1911,7 +1911,7 @@ function fDrawSegBar() {
     if (x2 - x1 > 18) {
       const typeLbl = {rect:'▭',circ:'◯',Isym:'I',Tsec:'T↑',Tinv:'T↓'}[s.secType] || '▭';
       ctx.fillStyle = col + 'cc';
-      ctx.font = '8px DM Mono,monospace';
+      ctx.font = '8px Geist Mono,monospace';
       ctx.textAlign = 'left';
       ctx.fillText(typeLbl, x1 + 4, y + 9);
     }
@@ -1924,14 +1924,14 @@ function fDrawSegBar() {
       else if (s.secType==='Tsec'||s.secType==='Tinv') lbl = 'T ' + ((s.bf||0.10)*100).toFixed(0) + '×' + (secTotH(s)*100).toFixed(0);
       else                         lbl = ((s.b||0.05)*100).toFixed(0) + '×' + ((s.h||0.10)*100).toFixed(0);
       ctx.fillStyle = col + 'cc';
-      ctx.font = '8px DM Mono,monospace';
+      ctx.font = '8px Geist Mono,monospace';
       ctx.textAlign = 'center';
       ctx.fillText(lbl, (x1 + x2) / 2, yC + 4);
     }
 
     // Segment divider line
     if (i > 0) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+      ctx.strokeStyle = TH.rgba('txt',0.15);
       ctx.lineWidth = 1;
       ctx.setLineDash([2, 2]);
       ctx.beginPath(); ctx.moveTo(x1, y - 2); ctx.lineTo(x1, y + hh + 2); ctx.stroke();
@@ -1940,13 +1940,13 @@ function fDrawSegBar() {
   });
 
   // x-axis baseline
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.strokeStyle = TH.rgba('txt',0.08);
   ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(0, yC); ctx.lineTo(W, yC); ctx.stroke();
 
   // x = 0 and x = L labels
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
-  ctx.font = '8px DM Mono,monospace';
+  ctx.fillStyle = TH.rgba('txt',0.22);
+  ctx.font = '8px Geist Mono,monospace';
   ctx.textAlign = 'left';  ctx.fillText('0', 2, H - 3);
   ctx.textAlign = 'right'; ctx.fillText('L=' + L.toFixed(2) + 'm', W - 2, H - 3);
 }

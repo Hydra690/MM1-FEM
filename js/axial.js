@@ -48,7 +48,7 @@ function aRenderUnitPanel() {
   const el = document.getElementById('aUnitPanel');
   if (!el) return;
   function row(lbl, opts, cur, fn) {
-    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04)">
+    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 0;border-bottom:1px solid rgba(var(--txt-rgb),0.04)">
       <span style="font-size:9px;color:var(--txt3);white-space:nowrap;flex-shrink:0">${lbl}</span>
       <div style="display:flex;gap:3px;flex-wrap:nowrap">${opts.map(([v,l])=>
         `<button class="sec-type-btn${cur===v?' on':''}" onclick="${fn}('${v}')" style="font-size:10px;padding:3px 7px">${l}</button>`
@@ -64,7 +64,7 @@ function aRenderUnitPanel() {
   const cur = `${aUnitForce} · ${aUnitLen} · ${aUnitDim} · ${aELbl()} · ${aStressLbl()}`;
   el.innerHTML = `<div style="border:1px solid var(--brd);border-radius:9px;margin-bottom:8px;overflow:hidden">
     <button onclick="_aUnitOpen=!_aUnitOpen;aRenderUnitPanel()"
-      style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:rgba(255,255,255,0.02);border:none;cursor:pointer;font-family:var(--mono);font-size:9px;color:var(--txt3);letter-spacing:.08em;text-transform:uppercase">
+      style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:rgba(var(--txt-rgb),0.02);border:none;cursor:pointer;font-family:var(--mono);font-size:9px;color:var(--txt3);letter-spacing:.08em;text-transform:uppercase">
       <span>⚙ Unidades &nbsp;·&nbsp; <span style="color:var(--acc)">${cur}</span></span>
       <span style="font-size:11px;transform:rotate(${_aUnitOpen?180:0}deg);display:inline-block">▾</span>
     </button>${body}</div>`;
@@ -555,7 +555,7 @@ function eRenderSegs() {
     const EA_eff = eComputeEA(s);
     const Eeff_GPa = (EA_eff / eComputeA(s) / 1e9).toFixed(2);
     const props = `
-    <div style="background:rgba(245,200,66,0.05);border:1px solid rgba(245,200,66,0.15);border-radius:8px;padding:7px 10px;margin-top:6px">
+    <div style="background:rgba(var(--acc-rgb),0.05);border:1px solid rgba(var(--acc-rgb),0.15);border-radius:8px;padding:7px 10px;margin-top:6px">
       <p style="font-family:var(--mono);font-size:9px;color:var(--txt3);letter-spacing:.08em;text-transform:uppercase;margin-bottom:5px">Propiedades</p>
       <div style="display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-family:var(--mono);font-size:10px">
         <span style="color:var(--txt3)">A =</span><span style="color:var(--acc)">${A_cm2} cm²</span>
@@ -593,27 +593,27 @@ function eRenderSegs() {
       const gapVal = aLfromSI(eGaps[i] || 0).toFixed(4);
       const kVal = eSprings[i] > 0 ? +(aFfromSI(eSprings[i]) * aLtoSI(1)).toPrecision(6) : '';
       const act = typ !== 'rig';
-      const colT = typ === 'spr' ? '#f5c842' : '#60b8f5';
+      const colT = typ === 'spr' ? TH.c('acc') : TH.c('blue');
       const opt = (v, t) => `<option value="${v}"${typ===v?' selected':''}>${t}</option>`;
       const inp = typ === 'gap'
         ? `<span style="font-size:9px;color:var(--txt3)">Δ (${aUnitLen})</span>
            <input type="number" value="${gapVal}" step="0.0001" min="0" aria-label="Holgura de la unión ${i+1}"
-             style="width:80px;font-family:var(--mono);font-size:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.15);border-radius:4px;padding:3px 6px;color:${colT}"
+             style="width:80px;font-family:var(--mono);font-size:10px;background:rgba(var(--field-rgb),0.3);border:1px solid rgba(var(--txt-rgb),0.15);border-radius:4px;padding:3px 6px;color:${colT}"
              onchange="eSetGap(${i},this.value);eRenderSegs()">`
         : typ === 'spr'
         ? `<span style="font-size:9px;color:var(--txt3)">k (${aUnitForce}/${aUnitLen})</span>
            <input type="text" value="${kVal}" aria-label="Rigidez del resorte de la unión ${i+1}"
-             style="width:90px;font-family:var(--mono);font-size:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.15);border-radius:4px;padding:3px 6px;color:${colT}"
+             style="width:90px;font-family:var(--mono);font-size:10px;background:rgba(var(--field-rgb),0.3);border:1px solid rgba(var(--txt-rgb),0.15);border-radius:4px;padding:3px 6px;color:${colT}"
              onchange="eSetSpring(${i},this.value);eRenderSegs()">`
         : '';
       return card + `
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 10px;margin:2px 0;
-          background:${act?(typ==='spr'?'rgba(245,200,66,0.07)':'rgba(96,184,245,0.07)'):'rgba(255,255,255,0.02)'};
-          border-radius:7px;border:1px dashed ${act?(typ==='spr'?'rgba(245,200,66,0.45)':'rgba(96,184,245,0.4)'):'rgba(255,255,255,0.1)'}">
+          background:${act?(typ==='spr'?TH.rgba('acc',0.07):TH.rgba('blue',0.07)):TH.rgba('txt',0.02)};
+          border-radius:7px;border:1px dashed ${act?(typ==='spr'?TH.rgba('acc',0.45):TH.rgba('blue',0.4)):TH.rgba('txt',0.1)}">
           <span style="font-size:10px">${typ==='spr'?'⌇':'↔'}</span>
           <span style="font-size:9px;color:var(--txt3)">Unión ${i+1}</span>
           <select aria-label="Tipo de unión ${i+1}" onchange="eSetIfType(${i},this.value)"
-            style="font-size:10px;background:rgba(0,0,0,0.3);border:1px solid rgba(255,255,255,0.15);border-radius:4px;padding:2px 4px;color:var(--txt2)">
+            style="font-size:10px;background:rgba(var(--field-rgb),0.3);border:1px solid rgba(var(--txt-rgb),0.15);border-radius:4px;padding:2px 4px;color:var(--txt2)">
             ${opt('rig','Rígida')}${opt('gap','Holgura Δ')}${opt('spr','Resorte k')}
           </select>
           <span style="flex:1"></span>${inp}
@@ -1167,19 +1167,19 @@ function eShowResults(u, N, sig, eps, le, nEl, L, reacA, reacB, contactInfo, X, 
   const elN = document.getElementById('elN');     if (elN)   elN.textContent   = aUnitForce;
   const elS = document.getElementById('elSig');   if (elS)   elS.textContent   = aStressLbl();
 
-  if (ends && ends.uPts) eMkChart('ecU', ends.uPts.map(p => +p.x.toFixed(6)), ends.uPts.map(p => p.y*1e3), '#60b8f5', 'mm', true, false, 5);
-  else                   eMkChart('ecU', xs, u.map(v=>v*1e3), '#60b8f5', 'mm', true, false, 5);
+  if (ends && ends.uPts) eMkChart('ecU', ends.uPts.map(p => +p.x.toFixed(6)), ends.uPts.map(p => p.y*1e3), TH.c('purple'), 'mm', true, false, 5);
+  else                   eMkChart('ecU', xs, u.map(v=>v*1e3), TH.c('purple'), 'mm', true, false, 5);
   if (ends) {
     // N, σ y ε como tramos rectos entre los extremos de cada elemento (con los saltos reales)
     const xs2 = []; Xn.slice(0, nEl).forEach((x, e) => xs2.push(+x.toFixed(6), +Xn[e+1].toFixed(6)));
     const pair = (a, b, f) => { const o = []; a.forEach((v, e) => o.push(f(v), f(b[e]))); return o; };
-    eMkChart('ecN',   xs2, pair(ends.NL, ends.NR, v=>aFfromSI(v)),     '#f5c842', aUnitForce,  true, false, 3);
-    eMkChart('ecSig', xs2, pair(ends.sL, ends.sR, v=>aStressFromSI(v)), '#f0a060', aStressLbl(), true, false, 3);
-    eMkChart('ecEps', xs2, pair(ends.eL, ends.eR, v=>v*1e6),           '#50d4b8', 'µε',        true, false, 2);
+    eMkChart('ecN',   xs2, pair(ends.NL, ends.NR, v=>aFfromSI(v)),     TH.c('blue'), aUnitForce,  true, false, 3);
+    eMkChart('ecSig', xs2, pair(ends.sL, ends.sR, v=>aStressFromSI(v)), TH.c('red'), aStressLbl(), true, false, 3);
+    eMkChart('ecEps', xs2, pair(ends.eL, ends.eR, v=>v*1e6),           TH.c('teal'), 'µε',        true, false, 2);
   } else {
-    eMkChart('ecN',   xsE, N.map(v=>aFfromSI(v)),        '#f5c842', aUnitForce,  true,  true,  3);
-    eMkChart('ecSig', xsE, sig.map(v=>aStressFromSI(v)), '#f0a060', aStressLbl(), true,  true,  3);
-    eMkChart('ecEps', xsE, eps.map(v=>v*1e6),            '#50d4b8', 'µε',        true,  true,  2);
+    eMkChart('ecN',   xsE, N.map(v=>aFfromSI(v)),        TH.c('blue'), aUnitForce,  true,  true,  3);
+    eMkChart('ecSig', xsE, sig.map(v=>aStressFromSI(v)), TH.c('red'), aStressLbl(), true,  true,  3);
+    eMkChart('ecEps', xsE, eps.map(v=>v*1e6),            TH.c('teal'), 'µε',        true,  true,  2);
   }
 
   // Reactions
@@ -1195,7 +1195,7 @@ function eShowResults(u, N, sig, eps, le, nEl, L, reacA, reacB, contactInfo, X, 
       gapBox.style.display = '';
       gapBox.innerHTML = contactInfo.map(c => {
         const inContact = c.state === 'CONTACTO';
-        const col = inContact ? '#f5c842' : '#60b8f5';
+        const col = inContact ? TH.c('acc') : TH.c('blue');
         const icon = inContact ? '⚡' : '↔';
         return `<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 0">
           <span style="font-size:9px;color:var(--txt3)">${icon} ${c.label}</span>
@@ -1214,7 +1214,7 @@ function eShowResults(u, N, sig, eps, le, nEl, L, reacA, reacB, contactInfo, X, 
         const st = Math.abs(r.delta) < 1e-15 ? 'sin carga' : r.delta < 0 ? 'se acorta' : 'se alarga';
         return `<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 0">
           <span style="font-size:9px;color:var(--txt3)">⌇ Resorte unión ${r.i+1} (x = ${aLfmt(r.x)} ${aUnitLen})</span>
-          <span style="font-family:var(--mono);font-size:9px;color:#f5c842">Δ = ${dU.toExponential(3)} ${aUnitLen} (${st})
+          <span style="font-family:var(--mono);font-size:9px;color:var(--acc)">Δ = ${dU.toExponential(3)} ${aUnitLen} (${st})
             <span style="color:var(--txt3);font-size:8px"> · F = ${aFfmt(r.F)} ${aUnitForce}</span>
           </span>
         </div>`;
@@ -1238,7 +1238,7 @@ function eShowResults(u, N, sig, eps, le, nEl, L, reacA, reacB, contactInfo, X, 
   document.getElementById('eEq').innerHTML =
     `<div class="ir"><span class="ik">ΣF ext</span><span class="iv">${aFfmt(totF)} ${aUnitForce}</span></div>
      <div class="ir"><span class="ik">ΣR</span><span class="iv">${aFfmt(-totR)} ${aUnitForce}</span></div>
-     <div class="ir"><span class="ik">Error</span><span class="iv" style="color:${err<1e-4?'#50d4b8':'#f07070'}">${(err*100).toFixed(4)}%</span></div>`;
+     <div class="ir"><span class="ik">Error</span><span class="iv" style="color:${err<1e-4?TH.c('teal'):TH.c('red')}">${(err*100).toFixed(4)}%</span></div>`;
 }
 
 // ── Section preview (flexion-quality) ────────────────────────
@@ -1254,11 +1254,11 @@ function eDrawSegPreview(s) {
   ctx.clearRect(0, 0, W, H);
 
   // Background
-  ctx.fillStyle = 'rgba(25,30,40,0.7)';
+  ctx.fillStyle = TH.rgba('bg',0.7);
   ctx.beginPath(); ctx.roundRect(0, 0, W, H, 6); ctx.fill();
 
   const st = eGetSecType(s);
-  const col = '#50d4b8';  // teal for axial
+  const col = TH.c('teal');  // teal for axial
 
   // Compute bounding box of the section
   let H_tot, B_tot;
@@ -1283,11 +1283,11 @@ function eDrawSegPreview(s) {
     const pcy = toY((s.d||0.05)/2);
     fillStroke(col+'22', col+'bb');
     ctx.beginPath(); ctx.arc(cx, pcy, r, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle=col+'88'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=col+'88'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText('⌀'+((s.d||0.05)*100).toFixed(1)+'cm', cx, pcy+r+11);
     if (st==='compCirc' && (s.di||0)>0) {
       const ri = (s.di||0)/2*sc;
-      ctx.fillStyle='rgba(245,200,66,0.20)'; ctx.strokeStyle='rgba(245,200,66,0.80)'; ctx.lineWidth=1.2;
+      ctx.fillStyle=TH.rgba('acc',0.20); ctx.strokeStyle=TH.rgba('acc',0.80); ctx.lineWidth=1.2;
       ctx.beginPath(); ctx.arc(cx, pcy, Math.max(2,ri), 0, Math.PI*2); ctx.fill(); ctx.stroke();
     }
   } else if (st==='circH') {
@@ -1299,7 +1299,7 @@ function eDrawSegPreview(s) {
     ctx.strokeStyle=col+'bb'; ctx.lineWidth=1.2;
     ctx.beginPath(); ctx.arc(cx,pcy,ro,0,Math.PI*2); ctx.stroke();
     ctx.beginPath(); ctx.arc(cx,pcy,ri,0,Math.PI*2); ctx.stroke();
-    ctx.fillStyle=col+'88'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=col+'88'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText('D='+((s.d||0.05)*100).toFixed(1)+' d='+((s.di||0)*100).toFixed(1)+'cm', cx, pcy+ro+11);
   } else if (st==='rect') {
     const pw=(s.b||0.05)*sc, ph=(s.h||0.08)*sc;
@@ -1312,7 +1312,7 @@ function eDrawSegPreview(s) {
       ctx.fillStyle=col+'10'; ctx.strokeStyle=col+'44'; ctx.lineWidth=1;
       ctx.strokeRect(cx-pw2/2, toY(s.h2??s.h), pw2, ph2);
     }
-    ctx.fillStyle=col+'88'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=col+'88'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText(((s.b||0.05)*100).toFixed(1)+'×'+((s.h||0.08)*100).toFixed(1)+'cm', cx, oy+ph+11);
   } else if (st==='rectH') {
     const B=s.b||0.05, Hh=s.h||0.08;
@@ -1325,7 +1325,7 @@ function eDrawSegPreview(s) {
     ctx.strokeRect(ox,oy,ow,oh);
     ctx.strokeStyle=col+'55';
     ctx.strokeRect(ox+t_px,oy+t_px,ow-2*t_px,oh-2*t_px);
-    ctx.fillStyle=col+'88'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=col+'88'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText(((B*100).toFixed(1))+'×'+((Hh*100).toFixed(1))+' t='+((t*100).toFixed(1))+'cm', cx, oy+oh+11);
   } else if (st==='compRect') {
     const B=s.b||0.05, Hh=s.h||0.08, bI=s.bI||B*0.6, hI=s.hI||Hh*0.6;
@@ -1335,15 +1335,15 @@ function eDrawSegPreview(s) {
     ctx.fillRect(ox,oy,ow,oh); ctx.strokeRect(ox,oy,ow,oh);
     // Inner (material 2)
     const oxi=cx-bI*sc/2, oyi=toY(Hh/2+hI/2), owi=bI*sc, ohi=hI*sc;
-    ctx.fillStyle='rgba(245,200,66,0.22)'; ctx.strokeStyle='rgba(245,200,66,0.80)'; ctx.lineWidth=1.2;
+    ctx.fillStyle=TH.rgba('acc',0.22); ctx.strokeStyle=TH.rgba('acc',0.80); ctx.lineWidth=1.2;
     ctx.fillRect(oxi,oyi,owi,ohi); ctx.strokeRect(oxi,oyi,owi,ohi);
-    ctx.fillStyle=col+'88'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=col+'88'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText(((B*100).toFixed(1))+'×'+((Hh*100).toFixed(1))+'cm', cx, oy+oh+11);
   }
 
   // Variable indicator (if active)
   if (s.variable) {
-    ctx.fillStyle='rgba(245,200,66,0.70)'; ctx.font='bold 8px DM Mono,monospace'; ctx.textAlign='left';
+    ctx.fillStyle=TH.rgba('acc',0.70); ctx.font='bold 8px Geist Mono,monospace'; ctx.textAlign='left';
     ctx.fillText('VAR', pad+labW-1, pad+9);
   }
 }
@@ -1375,7 +1375,7 @@ function eDrawSectionAt(eIdx) {
   const isZero = Math.abs(sv) < sigMax*1e-4;
   const isTen  = sv > 0;
   const fCol   = isZero ? `rgba(80,212,184,${alpha})` : isTen ? `rgba(240,100,80,${alpha})` : `rgba(80,160,240,${alpha})`;
-  const sCol   = isZero ? '#50d4b8' : isTen ? '#f06450' : '#50a0f0';
+  const sCol   = isZero ? TH.c('teal') : isTen ? TH.c('red') : TH.c('blue');
 
   const dpr = window.devicePixelRatio || 1;
   const W = cvs.offsetWidth || 150, H = cvs.offsetHeight || 150;
@@ -1403,11 +1403,11 @@ function eDrawSectionAt(eIdx) {
     ctx.beginPath(); ctx.arc(cx,pcy,r,0,Math.PI*2); ctx.fill(); ctx.stroke();
     if (st==='compCirc'&&(sEff.di||0)>0) {
       const ri=(sEff.di||0)/2*sc;
-      const f2=isZero?'rgba(245,200,66,0.20)':'rgba(245,200,66,0.30)';
-      ctx.fillStyle=f2; ctx.strokeStyle='rgba(245,200,66,0.90)'; ctx.lineWidth=1.5;
+      const f2=isZero?TH.rgba('acc',0.20):TH.rgba('acc',0.30);
+      ctx.fillStyle=f2; ctx.strokeStyle=TH.rgba('acc',0.90); ctx.lineWidth=1.5;
       ctx.beginPath(); ctx.arc(cx,pcy,Math.max(2,ri),0,Math.PI*2); ctx.fill(); ctx.stroke();
     }
-    ctx.fillStyle='rgba(255,255,255,0.35)'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=TH.rgba('txt',0.35); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText('⌀'+((sEff.d||0.05)*100).toFixed(2)+'cm', cx, pcy+r+12);
   } else if (st==='circH') {
     const ro=(sEff.d||0.05)/2*sc, ri=Math.max(2,(sEff.di||0)/2*sc);
@@ -1417,14 +1417,14 @@ function eDrawSectionAt(eIdx) {
     ctx.strokeStyle=sCol; ctx.lineWidth=2;
     ctx.beginPath(); ctx.arc(cx,pcy,ro,0,Math.PI*2); ctx.stroke();
     ctx.beginPath(); ctx.arc(cx,pcy,ri,0,Math.PI*2); ctx.stroke();
-    ctx.fillStyle='rgba(255,255,255,0.35)'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=TH.rgba('txt',0.35); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText('D='+((sEff.d||0.05)*100).toFixed(2)+' d='+((sEff.di||0)*100).toFixed(2)+'cm', cx, pcy+ro+12);
   } else if (st==='rect') {
     const pw=(sEff.b||0.05)*sc, ph=(sEff.h||0.08)*sc;
     const ox=cx-pw/2, oy=toY(sEff.h||0.08);
     ctx.fillStyle=fCol; ctx.strokeStyle=sCol; ctx.lineWidth=2;
     ctx.fillRect(ox,oy,pw,ph); ctx.strokeRect(ox,oy,pw,ph);
-    ctx.fillStyle='rgba(255,255,255,0.35)'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=TH.rgba('txt',0.35); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText(((sEff.b||0.05)*100).toFixed(2)+'×'+((sEff.h||0.08)*100).toFixed(2)+'cm', cx, oy+ph+12);
   } else if (st==='rectH') {
     const B=sEff.b||0.05, Hh=sEff.h||0.08, t=Math.min(sEff.t||0.005,B/2-1e-4,Hh/2-1e-4);
@@ -1435,7 +1435,7 @@ function eDrawSectionAt(eIdx) {
     ctx.strokeRect(ox,oy,ow,oh);
     ctx.strokeStyle=sCol+'80'; ctx.lineWidth=1;
     ctx.strokeRect(ox+tp,oy+tp,ow-2*tp,oh-2*tp);
-    ctx.fillStyle='rgba(255,255,255,0.35)'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=TH.rgba('txt',0.35); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText(((B*100).toFixed(2))+'×'+((Hh*100).toFixed(2))+' t='+((t*100).toFixed(2))+'cm', cx, oy+oh+12);
   } else if (st==='compRect') {
     const B=sEff.b||0.05, Hh=sEff.h||0.08;
@@ -1444,9 +1444,9 @@ function eDrawSectionAt(eIdx) {
     ctx.fillStyle=fCol; ctx.strokeStyle=sCol; ctx.lineWidth=2;
     ctx.fillRect(ox,oy,ow,oh); ctx.strokeRect(ox,oy,ow,oh);
     const oxi=cx-bI*sc/2, oyi=toY(Hh/2+hI/2), owi=bI*sc, ohi=hI*sc;
-    ctx.fillStyle='rgba(245,200,66,0.25)'; ctx.strokeStyle='rgba(245,200,66,0.90)'; ctx.lineWidth=1.5;
+    ctx.fillStyle=TH.rgba('acc',0.25); ctx.strokeStyle=TH.rgba('acc',0.90); ctx.lineWidth=1.5;
     ctx.fillRect(oxi,oyi,owi,ohi); ctx.strokeRect(oxi,oyi,owi,ohi);
-    ctx.fillStyle='rgba(255,255,255,0.35)'; ctx.font='8px DM Mono,monospace'; ctx.textAlign='center';
+    ctx.fillStyle=TH.rgba('txt',0.35); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
     ctx.fillText(((B*100).toFixed(2))+'×'+((Hh*100).toFixed(2))+'cm', cx, oy+oh+12);
   }
 
@@ -1456,7 +1456,7 @@ function eDrawSectionAt(eIdx) {
   document.getElementById('eSecInfo').innerHTML = `
     <div style="display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-family:var(--mono);font-size:10px">
       <span style="color:var(--txt3)">x</span><span>${xm.toFixed(4)} m</span>
-      <span style="color:var(--txt3)">N</span><span style="color:${isTen?'#f09060':'#60a0f0'}">${aFfmt(Nval)} ${aUnitForce}</span>
+      <span style="color:var(--txt3)">N</span><span style="color:${isTen?TH.c('orange'):TH.c('blue')}">${aFfmt(Nval)} ${aUnitForce}</span>
       <span style="color:var(--txt3)">σ</span><span style="color:${sCol}">${aStressFromSI(sv).toFixed(4)} ${aStressLbl()}</span>
       <span style="color:var(--txt3)">A</span><span>${((eLastSolveData.Ae_arr?.[i] ?? eComputeA(sEff))*1e4).toFixed(4)} cm²</span>
       <span style="color:var(--txt3)">Estado</span><span style="color:${sCol}">${stateStr}</span>
@@ -1490,18 +1490,18 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
       yValue: val,
       radius: 4,
       backgroundColor: color,
-      borderColor: '#0d0d0d',
+      borderColor: TH.c('bg'),
       borderWidth: 2,
       label: {
         display: true,
         content: fmtVal(val, dec) + ' ' + unit,
         position: 'center',
-        backgroundColor: '#1b1b1b',
+        backgroundColor: TH.c('bg3'),
         borderColor: color + '60',
         borderWidth: 1,
         borderRadius: 3,
         color: color,
-        font: { family: 'DM Mono, monospace', size: 10 },
+        font: { family: 'Geist Mono, monospace', size: 10 },
         padding: { x: 5, y: 3 },
         xAdjust: 0,
         yAdjust: isMax ? -18 : 18,
@@ -1535,7 +1535,7 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
   if (hasNeg && hasPos) {
     annotations['zero'] = {
       type: 'line', yMin: 0, yMax: 0,
-      borderColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderDash: [4, 3]
+      borderColor: TH.rgba('txt',0.08), borderWidth: 1, borderDash: [4, 3]
     };
   }
 
@@ -1546,8 +1546,8 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
   const relRange = yAbs > 1e-30 ? (yMax - yMin) / yAbs : 0;
 
   const yConfig = {
-    grid: { color: 'rgba(255,255,255,0.03)' },
-    ticks: { color: '#505048', font: { family: 'DM Mono', size: 10 }, maxTicksLimit: 5 }
+    grid: { color: TH.rgba('txt',0.03) },
+    ticks: { color: TH.c('txt4'), font: { family: 'Geist Mono', size: 10 }, maxTicksLimit: 5 }
   };
   if (relRange < 0.001 && yAbs > 1e-30) {
     const span = Math.max(yAbs * 0.05, 1e-6);
@@ -1586,13 +1586,13 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
         annotation: { annotations },
         tooltip: {
           enabled: true,
-          backgroundColor: '#1b1b1b',
-          borderColor: 'rgba(255,255,255,0.07)',
+          backgroundColor: TH.c('bg3'),
+          borderColor: TH.rgba('txt',0.07),
           borderWidth: 1,
-          titleColor: '#8c8880',
-          bodyColor: '#ede9e3',
-          titleFont: { family: 'DM Mono', size: 10 },
-          bodyFont:  { family: 'DM Mono', size: 12 },
+          titleColor: TH.c('txt3'),
+          bodyColor: TH.c('txt'),
+          titleFont: { family: 'Geist Mono', size: 10 },
+          bodyFont:  { family: 'Geist Mono', size: 12 },
           callbacks: {
             title: items => 'x = ' + parseFloat(aLfromSI(items[0].parsed.x).toFixed(4)) + ' ' + aUnitLen,
             label: c => 'y = ' + fmtVal(c.parsed.y, dec) + ' ' + unit
@@ -1602,8 +1602,8 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
       scales: {
         x: {
           type: 'linear', min: +xs[0], max: +xs[xs.length-1],
-          grid: { color: 'rgba(255,255,255,0.03)' },
-          ticks: { color: '#505048', font: { family: 'DM Mono', size: 10 },
+          grid: { color: TH.rgba('txt',0.03) },
+          ticks: { color: TH.c('txt4'), font: { family: 'Geist Mono', size: 10 },
             maxTicksLimit: 6, callback: v => parseFloat(aLfromSI(+v).toFixed(3)) }
         },
         y: yConfig
@@ -1635,7 +1635,7 @@ function eDrawDiagram() {
     return s.d||0.05;
   }));
   const maxH = H*0.38;
-  const pal=['#f5c842','#60b8f5','#f0a060','#50d4b8','#b090f5','#f07070'];
+  const pal=[TH.c('acc'),TH.c('blue'),TH.c('orange'),TH.c('teal'),TH.c('purple'),TH.c('red')];
 
   eSegs.forEach((s,i)=>{
     const x1=toX(s.xa), x2=toX(s.xb);
@@ -1647,7 +1647,7 @@ function eDrawDiagram() {
     // hollow cutout
     if ((s.secType==='circH')&&s.di>0) {
       const hi=Math.max(3,s.di/maxDim*maxH);
-      ctx.fillStyle='rgba(13,15,16,0.92)';
+      ctx.fillStyle=TH.rgba('bg',0.92);
       ctx.fillRect(x1,sY-hi/2,x2-x1,hi);
       ctx.strokeStyle=col+'30'; ctx.lineWidth=0.5;
       ctx.strokeRect(x1,sY-hi/2,x2-x1,hi);
@@ -1655,7 +1655,7 @@ function eDrawDiagram() {
   });
 
   // centerline
-  ctx.save(); ctx.strokeStyle='rgba(255,255,255,0.10)'; ctx.lineWidth=0.8;
+  ctx.save(); ctx.strokeStyle=TH.rgba('txt',0.10); ctx.lineWidth=0.8;
   ctx.setLineDash([4,3]); ctx.beginPath(); ctx.moveTo(bX1,sY); ctx.lineTo(bX2,sY); ctx.stroke();
   ctx.setLineDash([]); ctx.restore();
 
@@ -1663,9 +1663,9 @@ function eDrawDiagram() {
   const bc=eIBC();
   function drawWall(x,side){
     const w=9,hh2=maxH+14,rx=side==='left'?x-w:x;
-    ctx.fillStyle='rgba(96,184,245,0.16)'; ctx.fillRect(rx,sY-hh2/2,w,hh2);
-    ctx.strokeStyle='rgba(96,184,245,0.80)'; ctx.lineWidth=1.4; ctx.strokeRect(rx,sY-hh2/2,w,hh2);
-    ctx.strokeStyle='rgba(96,184,245,0.30)'; ctx.lineWidth=1;
+    ctx.fillStyle=TH.rgba('blue',0.16); ctx.fillRect(rx,sY-hh2/2,w,hh2);
+    ctx.strokeStyle=TH.rgba('blue',0.80); ctx.lineWidth=1.4; ctx.strokeRect(rx,sY-hh2/2,w,hh2);
+    ctx.strokeStyle=TH.rgba('blue',0.30); ctx.lineWidth=1;
     for(let yy=sY-hh2/2+5;yy<sY+hh2/2;yy+=5){
       const ex=side==='left'?rx:rx+w,dx=side==='left'?-5:5;
       ctx.beginPath();ctx.moveTo(ex,yy);ctx.lineTo(ex+dx,yy+4);ctx.stroke();
@@ -1673,17 +1673,17 @@ function eDrawDiagram() {
   }
   function drawSpringH(x,side){
     const nCoil=4,amp=5,step=5,dir=side==='left'?-1:1;
-    ctx.strokeStyle='rgba(240,160,96,0.90)'; ctx.lineWidth=1.4;
+    ctx.strokeStyle=TH.rgba('orange',0.90); ctx.lineWidth=1.4;
     ctx.beginPath(); let cx=x; ctx.moveTo(cx,sY); cx+=dir*3; ctx.lineTo(cx,sY);
     for(let i=0;i<nCoil*2;i++){cx+=dir*step;ctx.lineTo(cx,sY+(i%2===0?amp:-amp));}
     cx+=dir*3; ctx.lineTo(cx,sY); ctx.stroke();
-    ctx.strokeStyle='rgba(240,160,96,0.90)'; ctx.lineWidth=1.5;
+    ctx.strokeStyle=TH.rgba('orange',0.90); ctx.lineWidth=1.5;
     ctx.beginPath();ctx.moveTo(cx,sY-8);ctx.lineTo(cx,sY+8);ctx.stroke();
-    ctx.strokeStyle='rgba(240,160,96,0.30)'; ctx.lineWidth=1;
+    ctx.strokeStyle=TH.rgba('orange',0.30); ctx.lineWidth=1;
     for(let yy=sY-8;yy<=sY+8;yy+=4){ctx.beginPath();ctx.moveTo(cx,yy);ctx.lineTo(cx+dir*4,yy+3);ctx.stroke();}
   }
   function drawFree(x){
-    ctx.strokeStyle='rgba(255,255,255,0.20)'; ctx.lineWidth=1.5;
+    ctx.strokeStyle=TH.rgba('txt',0.20); ctx.lineWidth=1.5;
     ctx.beginPath();ctx.moveTo(x,sY-maxH/2-4);ctx.lineTo(x,sY+maxH/2+4);ctx.stroke();
   }
   if (bc[0]==='F') drawWall(bX1,'left');
@@ -1697,26 +1697,26 @@ function eDrawDiagram() {
   for (let i = 0; i < eSegs.length - 1; i++) {
     if (eIfTypeAt(i) !== 'spr' || !(eSprings[i] > 0)) continue;
     const xj = toX(eSegs[i].xb), hw = 9, amp = 6, n = 6;
-    ctx.fillStyle = 'rgba(13,15,16,0.95)'; ctx.fillRect(xj-hw, sY-maxH/2-2, hw*2, maxH+4);
-    ctx.strokeStyle = 'rgba(245,200,66,0.95)'; ctx.lineWidth = 1.6;
+    ctx.fillStyle = TH.rgba('bg',0.95); ctx.fillRect(xj-hw, sY-maxH/2-2, hw*2, maxH+4);
+    ctx.strokeStyle = TH.rgba('acc',0.95); ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.moveTo(xj-hw, sY);
     for (let k = 0; k < n; k++) ctx.lineTo(xj-hw+3+(2*hw-6)*(k+0.5)/n, sY+(k%2?amp:-amp));
     ctx.lineTo(xj+hw, sY); ctx.stroke();
-    ctx.font='9px DM Mono,monospace'; ctx.fillStyle='rgba(245,200,66,0.95)'; ctx.textAlign='center';
+    ctx.font='9px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('acc',0.95); ctx.textAlign='center';
     ctx.fillText('k = ' + fmtSciPreview(aFfromSI(eSprings[i]) * aLtoSI(1)), xj, sY+maxH/2+12);
   }
 
   // Labels A / B
-  ctx.font='9px DM Mono,monospace'; ctx.fillStyle='rgba(255,255,255,0.40)';
+  ctx.font='9px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('txt',0.40);
   ctx.textAlign='center';
   ctx.fillText('A',bX1-(bc[0]==='F'?18:bc[0]==='S'?22:6),sY+4);
   ctx.fillText('B',bX2+(bc[1]==='F'?18:bc[1]==='S'?22:6),sY+4);
 
   // ── Loads ─────────────────────────────────────────────────────
-  const loadCol  = 'rgba(80,212,184,0.90)';
-  const loadFnt  = 'rgba(80,212,184,0.55)';
-  const tempHot  = 'rgba(240,100,72,0.75)';
-  const tempLbl  = 'rgba(240,100,72,0.90)';
+  const loadCol  = TH.rgba('teal',0.90);
+  const loadFnt  = TH.rgba('teal',0.55);
+  const tempHot  = TH.rgba('red',0.75);
+  const tempLbl  = TH.rgba('red',0.90);
 
   function hArrow(px, color, dir) {
     // Horizontal arrow: tip at px, shaft going opposite to dir
@@ -1738,7 +1738,7 @@ function eDrawDiagram() {
       const val = l.val||0; if (Math.abs(val)<1e-15) return;
       const px  = toX(l.x||0), dir = val>0?1:-1;
       hArrow(px, loadCol, dir);
-      ctx.font='9px DM Mono,monospace'; ctx.fillStyle=loadCol; ctx.textAlign='center';
+      ctx.font='9px Geist Mono,monospace'; ctx.fillStyle=loadCol; ctx.textAlign='center';
       ctx.fillText(fmtSciPreview(Math.abs(val)), px-dir*13, sY-12);
 
     } else if (tipo === 'dis') {
@@ -1746,10 +1746,10 @@ function eDrawDiagram() {
       const x1=toX(l.xa||0), x2=toX(l.xb||L);
       const dir=val>0?1:-1, sp=22;
       for (let px=x1+sp/2; px<=x2-sp/4; px+=sp) hArrow(px, loadFnt, dir);
-      ctx.strokeStyle='rgba(80,212,184,0.30)'; ctx.lineWidth=1;
+      ctx.strokeStyle=TH.rgba('teal',0.30); ctx.lineWidth=1;
       const lineY = sY - (dir>0?1:-1)*38;
       ctx.beginPath(); ctx.moveTo(x1,lineY); ctx.lineTo(x2,lineY); ctx.stroke();
-      ctx.font='9px DM Mono,monospace'; ctx.fillStyle=loadCol; ctx.textAlign='center';
+      ctx.font='9px Geist Mono,monospace'; ctx.fillStyle=loadCol; ctx.textAlign='center';
       ctx.fillText(fmtSciPreview(Math.abs(val)), (x1+x2)/2, lineY-(dir>0?8:-18));
 
     } else if (tipo === 'tri') {
@@ -1772,12 +1772,12 @@ function eDrawDiagram() {
       const DT=l.DT||0; if (Math.abs(DT)<1e-10) return;
       const x1=toX(l.xa||0), x2=toX(l.xb||L);
       const segH = maxH/2+3;
-      ctx.fillStyle = DT>0 ? 'rgba(240,100,72,0.18)' : 'rgba(72,130,240,0.18)';
+      ctx.fillStyle = DT>0 ? TH.rgba('red',0.18) : TH.rgba('blue',0.18);
       ctx.fillRect(x1, sY-segH, x2-x1, segH*2);
-      ctx.strokeStyle = DT>0 ? 'rgba(240,100,72,0.55)' : 'rgba(72,130,240,0.55)';
+      ctx.strokeStyle = DT>0 ? TH.rgba('red',0.55) : TH.rgba('blue',0.55);
       ctx.lineWidth=1; ctx.strokeRect(x1, sY-segH, x2-x1, segH*2);
-      const col2 = DT>0 ? tempLbl : 'rgba(72,130,240,0.90)';
-      ctx.font='9px DM Mono,monospace'; ctx.fillStyle=col2; ctx.textAlign='center';
+      const col2 = DT>0 ? tempLbl : TH.rgba('blue',0.90);
+      ctx.font='9px Geist Mono,monospace'; ctx.fillStyle=col2; ctx.textAlign='center';
       const aDisp = l.alphaUnit==='si'
         ? `α=${(l.alpha||12e-6).toExponential(2)}/°C`
         : `α=${((l.alpha||12e-6)*1e6).toFixed(1)}µ/°C`;
@@ -1786,8 +1786,8 @@ function eDrawDiagram() {
   });
 
   // x-axis ticks
-  ctx.font='8px DM Mono,monospace'; ctx.fillStyle='rgba(255,255,255,0.22)';
-  ctx.strokeStyle='rgba(255,255,255,0.08)'; ctx.lineWidth=0.5;
+  ctx.font='8px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('txt',0.22);
+  ctx.strokeStyle=TH.rgba('txt',0.08); ctx.lineWidth=0.5;
   const nT=Math.min(6,Math.floor(bW/60));
   for(let i=0;i<=nT;i++){
     const frac=i/nT, px=bX1+frac*bW;
@@ -1798,8 +1798,8 @@ function eDrawDiagram() {
 
   // Positive direction indicator → +
   ctx.save();
-  ctx.font='bold 9px DM Mono,monospace';
-  ctx.fillStyle='rgba(80,212,184,0.55)';
+  ctx.font='bold 9px Geist Mono,monospace';
+  ctx.fillStyle=TH.rgba('teal',0.55);
   ctx.textAlign='left';
   ctx.fillText('→ +', bX2 + 4, sY + 3);
   ctx.restore();
@@ -2128,7 +2128,7 @@ function bShowResults(barForces, reactions, u) {
       <tbody>${bBars.map((bar,i)=>{
         const f=barForces[i];
         const state=Math.abs(f.N)<1e-6*Math.max(1,Nmax)?'Nula':f.N>0?'<span style="color:var(--orange)">Tracción</span>':'<span style="color:var(--blue)">Compresión</span>';
-        return `<tr style="border-top:1px solid rgba(255,255,255,0.05)">
+        return `<tr style="border-top:1px solid rgba(var(--txt-rgb),0.05)">
           <td style="padding:4px 6px">B${i+1} (N${bNodes.findIndex(n=>n.id===bar.nA)+1}→N${bNodes.findIndex(n=>n.id===bar.nB)+1})</td>
           <td style="text-align:center">${aFfmt(f.N)}</td>
           <td style="text-align:center">${aStressFromSI(f.sigma).toFixed(3)}</td>
@@ -2142,7 +2142,7 @@ function bShowResults(barForces, reactions, u) {
   document.getElementById('bNodeTable').innerHTML=`
     <table style="width:100%;font-family:var(--mono);font-size:10px;border-collapse:collapse">
       <thead><tr style="color:var(--txt3)"><th style="text-align:left;padding:4px 6px">Nodo</th><th>ux (mm)</th><th>uy (mm)</th></tr></thead>
-      <tbody>${bNodes.map((n,i)=>`<tr style="border-top:1px solid rgba(255,255,255,0.05)">
+      <tbody>${bNodes.map((n,i)=>`<tr style="border-top:1px solid rgba(var(--txt-rgb),0.05)">
         <td style="padding:4px 6px">N${i+1}</td>
         <td style="text-align:center">${(u[2*i]*1e3).toFixed(5)}</td>
         <td style="text-align:center">${(u[2*i+1]*1e3).toFixed(5)}</td>
@@ -2165,10 +2165,10 @@ function bDrawTruss(solveData=null) {
   cvs.width=W; cvs.height=H;
   const ctx=cvs.getContext('2d');
   ctx.clearRect(0,0,W,H);
-  ctx.fillStyle='rgba(255,255,255,0.04)';
+  ctx.fillStyle=TH.rgba('txt',0.04);
   ctx.fillRect(0,0,W,H);
 
-  if(!bNodes.length){ ctx.font='11px DM Mono,monospace'; ctx.fillStyle='rgba(255,255,255,0.20)'; ctx.textAlign='center'; ctx.fillText('Agrega nodos para visualizar la armadura',W/2,H/2); return; }
+  if(!bNodes.length){ ctx.font='11px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('txt',0.20); ctx.textAlign='center'; ctx.fillText('Agrega nodos para visualizar la armadura',W/2,H/2); return; }
 
   // Bounding box
   const xs=bNodes.map(n=>n.x), ys=bNodes.map(n=>n.y);
@@ -2193,24 +2193,24 @@ function bDrawTruss(solveData=null) {
   bBars.forEach((bar,idx)=>{
     const nA=bNodes.find(n=>n.id===bar.nA),nB=bNodes.find(n=>n.id===bar.nB);
     if(!nA||!nB) return;
-    let col='rgba(255,255,255,0.18)';
+    let col=TH.rgba('txt',0.18);
     if(solveData?.barForces){
       const N=solveData.barForces[idx]?.N||0;
       const rel=Math.abs(N)/Math.max(1e-10,...solveData.barForces.map(f=>Math.abs(f.N)));
-      if(N>1e-8)  col=`rgba(240,${Math.round(100-rel*60)},80,${0.5+rel*0.5})`;
-      else if(N<-1e-8) col=`rgba(80,${Math.round(140+rel*60)},240,${0.5+rel*0.5})`;
+      if(N>1e-8)  col=TH.rgba('red',0.5+rel*0.5);
+      else if(N<-1e-8) col=TH.rgba('blue',0.5+rel*0.5);
     }
     ctx.strokeStyle=col; ctx.lineWidth=2.5;
     ctx.beginPath(); ctx.moveTo(tX(nA.x),tY(nA.y)); ctx.lineTo(tX(nB.x),tY(nB.y)); ctx.stroke();
     // Bar label
     const mx=(nA.x+nB.x)/2,my=(nA.y+nB.y)/2;
-    ctx.font='8px DM Mono,monospace'; ctx.fillStyle='rgba(255,255,255,0.35)'; ctx.textAlign='center';
+    ctx.font='8px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('txt',0.35); ctx.textAlign='center';
     ctx.fillText(`B${idx+1}`,tX(mx),tY(my)-6);
     // Force label
     if(solveData?.barForces){
       const N=solveData.barForces[idx]?.N||0;
       if(Math.abs(N)>1e-10){
-        ctx.fillStyle=N>0?'rgba(240,150,80,0.90)':'rgba(80,160,240,0.90)';
+        ctx.fillStyle=N>0?TH.rgba('orange',0.90):TH.rgba('blue',0.90);
         ctx.fillText(aFfmt(N)+' '+aUnitForce,tX(mx),tY(my)+12);
       }
     }
@@ -2218,7 +2218,7 @@ function bDrawTruss(solveData=null) {
 
   // Deformed shape
   if(solveData&&dispScale>0){
-    ctx.strokeStyle='rgba(80,212,184,0.35)'; ctx.lineWidth=1; ctx.setLineDash([3,3]);
+    ctx.strokeStyle=TH.rgba('teal',0.35); ctx.lineWidth=1; ctx.setLineDash([3,3]);
     bBars.forEach(bar=>{
       const iA=bNodes.findIndex(n=>n.id===bar.nA),iB=bNodes.findIndex(n=>n.id===bar.nB);
       if(iA<0||iB<0) return;
@@ -2237,23 +2237,23 @@ function bDrawTruss(solveData=null) {
   bSupports.forEach(sup=>{
     const node=bNodes.find(n=>n.id===sup.nodeId); if(!node) return;
     const px=tX(node.x),py=tY(node.y);
-    ctx.strokeStyle='rgba(96,184,245,0.85)'; ctx.fillStyle='rgba(96,184,245,0.15)'; ctx.lineWidth=1.4;
+    ctx.strokeStyle=TH.rgba('blue',0.85); ctx.fillStyle=TH.rgba('blue',0.15); ctx.lineWidth=1.4;
     if(sup.type==='pin'){
       const hw=10,base=py+16;
       ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px-hw,base);ctx.lineTo(px+hw,base);ctx.closePath();ctx.fill();ctx.stroke();
-      ctx.beginPath();ctx.moveTo(px-hw-3,base+2);ctx.lineTo(px+hw+3,base+2);ctx.strokeStyle='rgba(96,184,245,0.50)';ctx.stroke();
-      ctx.strokeStyle='rgba(96,184,245,0.30)'; ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(px-hw-3,base+2);ctx.lineTo(px+hw+3,base+2);ctx.strokeStyle=TH.rgba('blue',0.50);ctx.stroke();
+      ctx.strokeStyle=TH.rgba('blue',0.30); ctx.lineWidth=1;
       for(let xx=px-hw-2;xx<=px+hw+2;xx+=5){ctx.beginPath();ctx.moveTo(xx,base+2);ctx.lineTo(xx+3,base+7);ctx.stroke();}
     } else if(sup.type==='rollerH'){
       const hw=10,base=py+14;
-      ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px-hw,base);ctx.lineTo(px+hw,base);ctx.closePath();ctx.fill();ctx.strokeStyle='rgba(96,184,245,0.85)';ctx.stroke();
-      [-5,0,5].forEach(dx=>{ctx.beginPath();ctx.arc(px+dx,base+4,3,0,Math.PI*2);ctx.strokeStyle='rgba(96,184,245,0.85)';ctx.lineWidth=1.2;ctx.stroke();});
-      ctx.beginPath();ctx.moveTo(px-hw-3,base+10);ctx.lineTo(px+hw+3,base+10);ctx.strokeStyle='rgba(96,184,245,0.50)';ctx.stroke();
+      ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px-hw,base);ctx.lineTo(px+hw,base);ctx.closePath();ctx.fill();ctx.strokeStyle=TH.rgba('blue',0.85);ctx.stroke();
+      [-5,0,5].forEach(dx=>{ctx.beginPath();ctx.arc(px+dx,base+4,3,0,Math.PI*2);ctx.strokeStyle=TH.rgba('blue',0.85);ctx.lineWidth=1.2;ctx.stroke();});
+      ctx.beginPath();ctx.moveTo(px-hw-3,base+10);ctx.lineTo(px+hw+3,base+10);ctx.strokeStyle=TH.rgba('blue',0.50);ctx.stroke();
     } else if(sup.type==='rollerV'){
       const hh=10,base=px-14;
-      ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(base,py-hh);ctx.lineTo(base,py+hh);ctx.closePath();ctx.fill();ctx.strokeStyle='rgba(96,184,245,0.85)';ctx.stroke();
-      [-5,0,5].forEach(dy=>{ctx.beginPath();ctx.arc(base-4,py+dy,3,0,Math.PI*2);ctx.strokeStyle='rgba(96,184,245,0.85)';ctx.lineWidth=1.2;ctx.stroke();});
-      ctx.beginPath();ctx.moveTo(base-10,py-hh-3);ctx.lineTo(base-10,py+hh+3);ctx.strokeStyle='rgba(96,184,245,0.50)';ctx.stroke();
+      ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(base,py-hh);ctx.lineTo(base,py+hh);ctx.closePath();ctx.fill();ctx.strokeStyle=TH.rgba('blue',0.85);ctx.stroke();
+      [-5,0,5].forEach(dy=>{ctx.beginPath();ctx.arc(base-4,py+dy,3,0,Math.PI*2);ctx.strokeStyle=TH.rgba('blue',0.85);ctx.lineWidth=1.2;ctx.stroke();});
+      ctx.beginPath();ctx.moveTo(base-10,py-hh-3);ctx.lineTo(base-10,py+hh+3);ctx.strokeStyle=TH.rgba('blue',0.50);ctx.stroke();
     }
   });
 
@@ -2267,10 +2267,10 @@ function bDrawTruss(solveData=null) {
       const mag=Math.hypot(dx,dy)||1;
       const nx=dx/mag,ny=dy/mag;
       const x1=px-nx*len,y1=py-ny*len;
-      ctx.strokeStyle='rgba(80,212,184,0.90)'; ctx.fillStyle='rgba(80,212,184,0.90)'; ctx.lineWidth=2;
+      ctx.strokeStyle=TH.rgba('teal',0.90); ctx.fillStyle=TH.rgba('teal',0.90); ctx.lineWidth=2;
       ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(px,py);ctx.stroke();
       ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px-nx*ah-ny*ah*0.5,py-ny*ah+nx*ah*0.5);ctx.lineTo(px-nx*ah+ny*ah*0.5,py-ny*ah-nx*ah*0.5);ctx.closePath();ctx.fill();
-      ctx.font='9px DM Mono,monospace'; ctx.fillStyle='rgba(80,212,184,0.90)'; ctx.textAlign='center';
+      ctx.font='9px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('teal',0.90); ctx.textAlign='center';
       ctx.fillText(label,x1+nx*8-ny*12,y1+ny*8+nx*12);
     }
     if(Math.abs(load.Fx||0)>1e-15) arrow(load.Fx>0?1:-1,0,aFfmt(Math.abs(load.Fx))+aUnitForce);
@@ -2281,12 +2281,12 @@ function bDrawTruss(solveData=null) {
   bNodes.forEach((node,i)=>{
     const px=tX(node.x),py=tY(node.y);
     ctx.beginPath();ctx.arc(px,py,6,0,Math.PI*2);
-    ctx.fillStyle='#f5c842';ctx.fill();
-    ctx.strokeStyle='#0d0f10';ctx.lineWidth=1.2;ctx.stroke();
-    ctx.font='bold 9px DM Mono,monospace'; ctx.fillStyle='rgba(255,255,255,0.80)'; ctx.textAlign='center';
+    ctx.fillStyle=TH.c('acc');ctx.fill();
+    ctx.strokeStyle=TH.c('bg');ctx.lineWidth=1.2;ctx.stroke();
+    ctx.font='bold 9px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('txt',0.80); ctx.textAlign='center';
     ctx.fillText(`N${i+1}`,px,py-10);
     if(solveData){
-      ctx.font='8px DM Mono,monospace'; ctx.fillStyle='rgba(80,212,184,0.70)';
+      ctx.font='8px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('teal',0.70);
       ctx.fillText(`(${(solveData.u[2*i]*1e3).toFixed(2)},${(solveData.u[2*i+1]*1e3).toFixed(2)})mm`,px,py+16);
     }
   });
@@ -2350,8 +2350,8 @@ function aExportPNG() {
   exportResultsPNG({
     title: 'MM1 Libre v3.6 — Axial FEM ('+(aCurSub==='ejes'?'Ejes':'Barras')+')',
     subtitle: sub,
-    accent: '#50d4b8',
-    headerTint: 'rgba(80,212,184,0.08)',
+    accent: TH.c('teal'),
+    headerTint: TH.rgba('teal',0.08),
     diagramId: 'cvAxial', diagramH: 160,
     chartIds: aCurSub==='ejes' ? ['ecU','ecN','ecSig','ecEps'] : [], charts: eCharts,
     filename: 'resultados_axial_'+aCurSub+'.png',

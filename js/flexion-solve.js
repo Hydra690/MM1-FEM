@@ -593,7 +593,7 @@ function fSolve() {
     if (s.secType === 'composite') {
       const cp = fCompositeSecProps(s);
       const I_tr = cp.Ix, yc_global = cp.yc_global;
-      const layerColors = ['#60b8f5','#f5c842','#50d4b8','#f0a060','#b090f5','#f07070'];
+      const layerColors = [TH.c('blue'),TH.c('acc'),TH.c('teal'),TH.c('orange'),TH.c('purple'),TH.c('red')];
       if (I_tr > 0 && s.layers && s.layers.length) {
         const N_s = N_elem_arr[MMaxElem] || 0;  // N at M_max location from axial solver
         // A_tr = Σ n_i · A_i (transformed area for axial)
@@ -731,18 +731,18 @@ function fSolve() {
   const decSig = disp_sigMax < 0.01 ? 6 : disp_sigMax < 1 ? 4 : 3;
 
   const decN = NMax > 0 ? (fForceFromSI(NMax) < 0.01 ? 6 : fForceFromSI(NMax) < 1 ? 4 : 2) : 2;
-  fMkChart('fcQ',    xs_e, disp_qVis, '#50d4b8', fFpLLabel(),      false, 2, false, 0.35, true);
-  fMkChart('fcV',    xs_n, disp_v,    '#60b8f5', fDeflLabel(),     false, 4);
-  fMkChart('fcTheta',xs_n, disp_th,   '#50d4b8', 'mrad',           false, 4);
-  fMkChart('fcM',    xs_m, M_data,    '#f5c842', fMomentLabel(),   false, decM, true, 0);
-  fMkChart('fcV2',   xs_v, V_data,    '#f07070', fForceLabel(),    false, decV, false, 0);
-  fMkChart('fcTau',  xs_e, disp_tau_max_elem, '#f0a060', fStressLabel(), false, decTau, false, 0.35, true);
-  fMkChart('fcSig',  xs_n, disp_sigma_crit,  '#e06090', fStressLabel(), false, decSig, true);
+  fMkChart('fcQ',    xs_e, disp_qVis, TH.c('teal'), fFpLLabel(),      false, 2, false, 0.35, true);
+  fMkChart('fcV',    xs_n, disp_v,    TH.c('purple'), fDeflLabel(),     false, 4);
+  fMkChart('fcTheta',xs_n, disp_th,   TH.c('green'), 'mrad',           false, 4);
+  fMkChart('fcM',    xs_m, M_data,    TH.c('blue'), fMomentLabel(),   false, decM, true, 0);
+  fMkChart('fcV2',   xs_v, V_data,    TH.c('red'), fForceLabel(),    false, decV, false, 0);
+  fMkChart('fcTau',  xs_e, disp_tau_max_elem, TH.c('red'), fStressLabel(), false, decTau, false, 0.35, true);
+  fMkChart('fcSig',  xs_n, disp_sigma_crit,  TH.c('red'), fStressLabel(), false, decSig, true);
   // DFN — N(x) per element (stepped, since N is piecewise constant)
   const fcNel = document.getElementById('fcN');
   if (fcNel) {
     if (NMax > 1e-6) {
-      fMkChart('fcN', xs_e, disp_N, '#b090f5', fForceLabel(), true, decN, false, 0, true);
+      fMkChart('fcN', xs_e, disp_N, TH.c('blue'), fForceLabel(), true, decN, false, 0, true);
     } else if (fCharts['fcN']) { fCharts['fcN'].destroy(); delete fCharts['fcN']; }
     const fUlNel = document.getElementById('fUlN');
     if (fUlNel) fUlNel.textContent = fForceLabel();

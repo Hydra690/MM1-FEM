@@ -133,7 +133,7 @@ function tRenderUnitPanel() {
       `<button class="sec-type-btn${cur===val?' on':''}" onclick="${fn}('${val}')"
         style="font-size:10px;padding:3px 7px;white-space:nowrap">${lbl}</button>`
     ).join('');
-    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04)">
+    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 0;border-bottom:1px solid rgba(var(--txt-rgb),0.04)">
       <span style="font-size:9px;color:var(--txt3);white-space:nowrap;flex-shrink:0">${label}</span>
       <div style="display:flex;gap:3px;flex-wrap:nowrap">${btns}</div></div>`;
   }
@@ -147,7 +147,7 @@ function tRenderUnitPanel() {
     </div>` : '';
   el.innerHTML = `<div style="border:1px solid var(--brd);border-radius:9px;margin-bottom:8px;overflow:hidden">
     <button onclick="_tUnitOpen=!_tUnitOpen;tRenderUnitPanel()"
-      style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:rgba(255,255,255,0.02);border:none;cursor:pointer;font-family:var(--mono);font-size:9px;color:var(--txt3);letter-spacing:.08em;text-transform:uppercase">
+      style="width:100%;display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:rgba(var(--txt-rgb),0.02);border:none;cursor:pointer;font-family:var(--mono);font-size:9px;color:var(--txt3);letter-spacing:.08em;text-transform:uppercase">
       <span>\u2699 Unidades &nbsp;\u00b7&nbsp; <span style="color:var(--acc)">${curLbl}</span></span>
       <span style="font-size:11px;display:inline-block;transform:rotate(${_tUnitOpen?'180deg':'0deg'})">\u25be</span>
     </button>
@@ -566,9 +566,9 @@ function shareProject(module, data, btnId, onErr) {
 //   opts: { title, subtitle, accent, headerTint, diagramId, diagramH,
 //           chartIds, charts, metrics:{rowId,itemSel,lblSel,valSel,spacing}, filename }
 function exportResultsPNG(opts) {
-  const { title, subtitle, accent = '#f5c842', headerTint,
+  const { title, subtitle, accent = TH.c('acc'), headerTint,
           diagramId, diagramH = 150, chartIds = [], charts = {}, metrics, filename } = opts;
-  const BG = '#0d0f10', BG2 = '#14171a', BG3 = '#1b1f23';
+  const BG = TH.c('bg'), BG2 = TH.c('bg2'), BG3 = TH.c('bg3');
   const W = 900, PAD = 24, CHART_H = 190, GAP = 8;
   const HEADER = metrics ? 90 : 80;
   const visibleCharts = chartIds.filter(id => {
@@ -583,11 +583,11 @@ function exportResultsPNG(opts) {
   ctx.fillStyle = BG2; ctx.fillRect(0, 0, W, HEADER);
   if (headerTint) { ctx.fillStyle = headerTint; ctx.fillRect(0, 0, W, HEADER); }
   ctx.fillStyle = accent;
-  ctx.font = 'bold 17px "DM Mono", monospace';
+  ctx.font = 'bold 17px "Geist Mono", monospace';
   ctx.fillText(title, PAD, 30);
   if (subtitle) {
-    ctx.font = '11px "DM Mono", monospace';
-    ctx.fillStyle = '#8a857c';
+    ctx.font = '11px "Geist Mono", monospace';
+    ctx.fillStyle = TH.c('txt3');
     ctx.fillText(subtitle, PAD, 52);
   }
   if (metrics) {
@@ -595,12 +595,12 @@ function exportResultsPNG(opts) {
     if (mRow) {
       const sp = metrics.spacing || 150;
       let mx = PAD, my = 70;
-      ctx.font = '10px "DM Mono", monospace';
+      ctx.font = '10px "Geist Mono", monospace';
       mRow.querySelectorAll(metrics.itemSel).forEach(m => {
         const lbl = m.querySelector(metrics.lblSel)?.textContent || '';
         const val = (m.querySelector(metrics.valSel)?.textContent || '').trim();
-        ctx.fillStyle = '#8a857c'; ctx.fillText(lbl + ':', mx, my);
-        ctx.fillStyle = '#ffffff'; ctx.fillText(val, mx + ctx.measureText(lbl + ':  ').width, my);
+        ctx.fillStyle = TH.c('txt3'); ctx.fillText(lbl + ':', mx, my);
+        ctx.fillStyle = TH.c('txt'); ctx.fillText(val, mx + ctx.measureText(lbl + ':  ').width, my);
         mx += sp;
         if (mx > W - sp) { mx = PAD; my += 16; }
       });
