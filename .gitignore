@@ -1,0 +1,11 @@
+# Archivos de trabajo locales: no van al repo público
+# - .claude/settings.local.json: permisos locales de Claude Code
+# - .claude/ref_catedra/: material de la cátedra (PDF e imágenes) usado para verificar; tiene derechos de terceros
+.claude/
+
+# Sistema operativo / editores
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*~
