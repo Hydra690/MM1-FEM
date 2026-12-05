@@ -1,0 +1,47 @@
+{
+ "version": "3.5",
+ "module": "torsion",
+ "segs": [
+  {
+   "xa": 0,
+   "xb": 1.1,
+   "d": 0.06,
+   "di": 0,
+   "G": 800000.0,
+   "G2": 304000.0,
+   "composite": false,
+   "id": 1
+  },
+  {
+   "xa": 1.1,
+   "xb": 1.9,
+   "d": 0.04,
+   "di": 0,
+   "G": 800000.0,
+   "G2": 304000.0,
+   "composite": false,
+   "id": 2
+  }
+ ],
+ "loads": [
+  {
+   "tipo": "pun",
+   "x": 1.0,
+   "val": 391.42,
+   "id": 1
+  }
+ ],
+ "sid": 2,
+ "lid": 1,
+ "n": "30",
+ "bc": "FS",
+ "kA": "",
+ "kB": "13440.0",
+ "units": {
+  "tUnitTorque": "kgfm",
+  "tUnitG": "kgcm2",
+  "tUnitStress": "kgcm2"
+ },
+ "_fuente": "Torsión — ejercicios resueltos (aula virtual), 1.º",
+ "_esperado": "τ máx en D [kgf/cm²] (hoja 850; exacto 766,7) = 766.679; T en el tramo d [kgf·cm] (hoja 0,0786 T; exacto 0,1693 T) = 6626"
+}

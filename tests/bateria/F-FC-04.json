@@ -1,0 +1,65 @@
+{
+ "_fuente": "Fórmula cerrada: simplemente apoyada, carga triangular 0 → 12 kN/m (4 elementos)",
+ "_esperado": "R_A [kN] = 12 (wL/6); M máx [kN·m] = 27.7128 (wL²/9√3) en x = 3.4641 m (L/√3)",
+ "version": "3.5",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 6.0,
+   "secType": "rect",
+   "b": 0.2,
+   "h": 0.4,
+   "E": 25000000000.0
+  }
+ ],
+ "loads": [
+  {
+   "tipo": "tri",
+   "xa": 0,
+   "xb": 6.0,
+   "va": 0,
+   "vb": -12000.0,
+   "id": 1
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": false,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 6.0,
+   "restrictV": true,
+   "restrictU": false,
+   "restrictTheta": false,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "spid": 2,
+ "n": "4",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "GPa",
+  "fUnitSpan": "m",
+  "fUnitForce": "kN",
+  "fUnitDefl": "mm",
+  "fUnitStress": "MPa",
+  "fUnitDeltaV": "mm",
+  "fUnitDeltaR": "mrad"
+ }
+}

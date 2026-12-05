@@ -1,0 +1,87 @@
+{
+ "version": "3.5",
+ "module": "axial",
+ "sub": "barras",
+ "ejes": {
+  "segs": [],
+  "loads": [],
+  "eSid": 0,
+  "eLid": 0,
+  "bc": "FF",
+  "gaps": [],
+  "gapA": 0,
+  "gapB": 0,
+  "springs": [],
+  "ifType": []
+ },
+ "barras": {
+  "nodes": [
+   {
+    "id": 1,
+    "x": 0,
+    "y": 0
+   },
+   {
+    "id": 2,
+    "x": 1.0,
+    "y": 0
+   },
+   {
+    "id": 3,
+    "x": 0,
+    "y": 1.0
+   }
+  ],
+  "bars": [
+   {
+    "id": 1,
+    "nA": 1,
+    "nB": 2,
+    "E": 196133000000.0,
+    "A": 0.0001,
+    "delta": 0
+   },
+   {
+    "id": 2,
+    "nA": 3,
+    "nB": 2,
+    "E": 196133000000.0,
+    "A": 0.0001,
+    "delta": 0
+   }
+  ],
+  "supports": [
+   {
+    "id": 1,
+    "nodeId": 1,
+    "type": "pin"
+   },
+   {
+    "id": 2,
+    "nodeId": 3,
+    "type": "pin"
+   }
+  ],
+  "loads": [
+   {
+    "id": 1,
+    "nodeId": 2,
+    "Fx": -2964.256793727448,
+    "Fy": -9347.917729812381
+   }
+  ],
+  "bNid": 3,
+  "bBid": 2,
+  "bSpid": 2,
+  "bLid2": 1
+ },
+ "units": {
+  "aUnitForce": "kgf",
+  "aUnitLen": "cm",
+  "aUnitDim": "mm",
+  "aUnitE": "kgf/cm2",
+  "aUnitStress": "kgf/cm2"
+ },
+ "_fuente": "Ejercitario Axial #3 (1er Taller 2016)",
+ "_esperado": "ángulo de u_C desde la vertical [°] con P a 17,594° (hoja: θ = 22,5°) = -17.594"
+}

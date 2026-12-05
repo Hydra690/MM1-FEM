@@ -1,0 +1,71 @@
+{
+ "version": "3.5",
+ "module": "axial",
+ "sub": "ejes",
+ "ejes": {
+  "segs": [
+   {
+    "id": 1,
+    "xa": 0,
+    "xb": 0.5,
+    "secType": "rect",
+    "variable": false,
+    "b": 0.025,
+    "h": 0.04,
+    "E": 200000000000.0
+   },
+   {
+    "id": 2,
+    "xa": 0.5,
+    "xb": 1.0,
+    "secType": "rect",
+    "variable": false,
+    "b": 0.025,
+    "h": 0.04,
+    "E": 200000000000.0
+   }
+  ],
+  "loads": [
+   {
+    "id": 1,
+    "tipo": "pun",
+    "x": 0.3,
+    "val": 100
+   }
+  ],
+  "eSid": 2,
+  "eLid": 1,
+  "bc": "FF",
+  "gaps": [
+   0.0001
+  ],
+  "gapA": 0,
+  "gapB": 0,
+  "springs": [
+   0
+  ],
+  "ifType": [
+   "gap"
+  ],
+  "n": "20"
+ },
+ "barras": {
+  "nodes": [],
+  "bars": [],
+  "supports": [],
+  "loads": [],
+  "bNid": 0,
+  "bBid": 0,
+  "bSpid": 0,
+  "bLid2": 0
+ },
+ "units": {
+  "aUnitForce": "kN",
+  "aUnitLen": "mm",
+  "aUnitDim": "mm",
+  "aUnitE": "GPa",
+  "aUnitStress": "MPa"
+ },
+ "_fuente": "Cerrado: dos tramos empotrados en sus extremos con holgura de 0,1 mm en la unión; P = 100 kN en x = 0,3 m; EA = 2·10⁸ N",
+ "_esperado": "σ en [0; 0,3] [kgf/cm²] (+90 MPa) = 917.745; σ en [0,3; 1] [kgf/cm²] (−10 MPa) = -101.972; u en x = 0,3 m [cm] (0,135 mm) = 0.0135"
+}

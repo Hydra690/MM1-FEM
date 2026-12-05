@@ -1,0 +1,71 @@
+{
+ "version": "3.5",
+ "module": "axial",
+ "sub": "ejes",
+ "ejes": {
+  "segs": [
+   {
+    "id": 1,
+    "xa": 0,
+    "xb": 0.5,
+    "secType": "rect",
+    "variable": false,
+    "b": 0.025,
+    "h": 0.04,
+    "E": 200000000000.0
+   },
+   {
+    "id": 2,
+    "xa": 0.5,
+    "xb": 1.0,
+    "secType": "rect",
+    "variable": false,
+    "b": 0.025,
+    "h": 0.04,
+    "E": 200000000000.0
+   }
+  ],
+  "loads": [
+   {
+    "id": 1,
+    "tipo": "pun",
+    "x": 0.3,
+    "val": 100
+   }
+  ],
+  "eSid": 2,
+  "eLid": 1,
+  "bc": "FF",
+  "gaps": [
+   8e-05
+  ],
+  "gapA": 0.0001,
+  "gapB": 5e-05,
+  "springs": [
+   0
+  ],
+  "ifType": [
+   "gap"
+  ],
+  "n": "20"
+ },
+ "barras": {
+  "nodes": [],
+  "bars": [],
+  "supports": [],
+  "loads": [],
+  "bNid": 0,
+  "bBid": 0,
+  "bSpid": 0,
+  "bLid2": 0
+ },
+ "units": {
+  "aUnitForce": "kN",
+  "aUnitLen": "mm",
+  "aUnitDim": "mm",
+  "aUnitE": "GPa",
+  "aUnitStress": "MPa"
+ },
+ "_fuente": "Cerrado: holguras de 0,1 mm en A, 0,08 mm en la unión y 0,05 mm en B; P = 100 kN en x = 0,3 m: se cierran la unión y B, no A",
+ "_esperado": "σ en [0,3; 1] [kgf/cm²] (−100 MPa) = -1019.72; u(A) [cm] (0,48 mm: la barra se corrió sin tocar A) = 0.048; u(B) [cm] (= holgura de B) = 0.005"
+}

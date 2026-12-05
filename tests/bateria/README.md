@@ -1,0 +1,94 @@
+# Batería de ejercicios de la cátedra (04-dic-2026)
+
+Cada JSON se abre en la app (Abrir proyecto). `_fuente` dice de dónde sale y `_esperado` los valores de referencia.
+Referencias: respuesta del enunciado o de la resolución, corregida con la solución exacta cuando la resolución tiene un error (ver nota).
+
+| Caso | Magnitud | Referencia | App | Error |
+|---|---|---|---|---|
+| F-DEF-01 | R_A [kgf] | 230.77 | 230.769 | 0.000 % |
+| F-DEF-01 | R_D [kgf] | 769.23 | 769.231 | 0.000 % |
+| F-DEF-01 | δ_C [cm] (exacta 3,077; la hoja dice 3,099) | -3.07692 | -3.07692 | 0.000 % |
+| F-DEF-01 | δ máx [cm] (hoja 3,99) | 3.99479 | 3.99478 | 0.000 % |
+| F-DEF-01 | x de δ máx [cm] (hoja 72,92) | 73.0297 | 72.987 | 0.058 % |
+| F-DEF-01 | θ_A [rad] (hoja 0,0818) | 0.0820513 | 0.0820513 | 0.000 % |
+| F-HIP-03 | R_A [kgf] | 481.48 | 481.481 | 0.000 % |
+| F-HIP-03 | M_A [kgf·cm] | 22222 | 22222.2 | 0.001 % |
+| F-HIP-03 | R_C [kgf] | 518.52 | 518.518 | 0.000 % |
+| F-GRA-04 | R_B [kgf] | 7500 | 7500 | 0.000 % |
+| F-GRA-04 | σ máx [kgf/cm²] | 90 | 90 | 0.000 % |
+| F-GRA-04 | τ máx [kgf/cm²] | 2.25 | 2.25 | 0.000 % |
+| F-HIP-05 | δ_D [cm] con n = 26,99 (hacia arriba) | 2 | 1.99979 | 0.010 % |
+| F-HIP-07 | F en el tensor [kgf] | 843.07 | 843.123 | 0.006 % |
+| F-HIP-07 | σ máx [kgf/cm²] | 687.74 | 687.739 | 0.000 % |
+| F-HIP-EX | R_B [kgf] | 9375.55 | 9375.55 | 0.000 % |
+| F-HIP-EX | M_A [kgf·cm] | 129427 | 129427 | 0.000 % |
+| F-HIP-EX | σ máx [kgf/cm²] | 850 | 850.001 | 0.000 % |
+| F-HIP-EX | δ máx [cm] (hoja 0,0319; exacta 0,03199) | 0.0319876 | 0.0319875 | 0.000 % |
+| T-AV-01 | τ máx en D [kgf/cm²] (hoja 850; exacto 766,7) | 766.679 | 766.679 | 0.000 % |
+| T-AV-01 | T en el tramo d [kgf·cm] (hoja 0,0786 T; exacto 0,1693 T) | 6626 | 6625.98 | 0.000 % |
+| T-AV-02 | φ_C [°] (≈ 3°) | 3.00064 | 3.00064 | 0.000 % |
+| T-AV-02 | τ en BC [kgf/cm²] | 320 | 320 | 0.000 % |
+| T-AV-03 | τ máx [kgf/cm²] | 7.54512 | 7.54512 | 0.000 % |
+| T-AV-03 | x de τ máx [cm] | 40 | 40 | 0.000 % |
+| T-AV-03 | T en el empotramiento [kgf·cm] | 80000 | 80000 | 0.000 % |
+| T-AV-05 | T_A [kgf·cm] | 40 | 40 | 0.000 % |
+| T-AV-05 | T_B [kgf·cm] | 80 | 80 | 0.000 % |
+| T-AV-05 | φ máx [rad] | 0.000342133 | 0.000341959 | 0.051 % |
+| T-AV-05 | x de φ máx [cm] | 92.376 | 90.6667 | 1.850 % |
+| A-EJE-01 | σ_AB [kgf/cm²] | -6.366 | -6.3662 | 0.003 % |
+| A-EJE-01 | σ_BC [kgf/cm²] | 29.84 | 29.8416 | 0.005 % |
+| A-EJE-01 | σ_DE [kgf/cm²] | -50.93 | -50.9296 | 0.001 % |
+| A-EJE-01 | δ total [cm] | -0.012494 | -0.0124937 | 0.003 % |
+| A-EJE-01 | δ_C [cm] | 0.002785 | 0.00278521 | 0.008 % |
+| A-BAR-03 | ángulo de u_C desde la vertical [°] con P a 17,594° (hoja: θ = 22,5°) | -17.594 | -17.6259 | 0.181 % |
+| A-BAR-09 | σ_3 [kgf/cm²] (la hoja usa F + = compresión) | -550 | -549.958 | 0.008 % |
+| A-BAR-09 | σ_1 [kgf/cm²] | 177.35 | 177.339 | 0.006 % |
+| A-BAR-09 | σ_2 [kgf/cm²] | 177.35 | 177.339 | 0.006 % |
+
+## Errores encontrados en las resoluciones (no en la app)
+
+- **F-DEF-01:** δ_C exacta = P·a²·b²/(3EIL) = 3,077 cm; la resolución da 3,099 cm (redondeo).
+- **T-AV-01:** la flexibilidad del cable está escrita 10 veces más grande (5,95·10⁻⁵ en vez de 5,95·10⁻⁶ cm/kgf). Con el valor correcto el extremo toma 0,1693 T (no 0,0786 T) y T máx = 43 396 kg·cm (no 39 142).
+- **A-BAR-03:** θ = 22,5° no hace que el desplazamiento de C siga a P: las direcciones propias del nudo están a 17,63° (y 72,37°) de la vertical (tan 2φ = 1/√2). La app y un solver independiente coinciden.
+- **A-BAR-09:** la resolución toma F positiva como compresión (δ = l·α·ΔT − F·l/AE); en la app σ₃ = −550 (compresión) y σ₁ = σ₂ = +177,35 (tracción): mismas magnitudes.
+- **F-HIP-EX:** δ máx = 0,0320 cm en x = 54,6 cm (la resolución da 0,0319 cm en x = 75,41 cm).
+
+## Fórmulas cerradas con malla gruesa (Flexión, 04-dic)
+
+Casos chicos que se resuelven a mano y se corren con 2 a 4 elementos, para que cualquier error de la malla se note.
+Al armarlos aparecieron dos errores de la app, ya corregidos:
+
+1. El vector de cargas equivalentes de una carga repartida se integraba con la regla del punto medio (5 tramos), que no es exacta para N_i·q: reacciones y flechas con error ∝ lₑ² (F-FC-01 con 2 elementos: M_A −45,225 en vez de −45,000; voladizo de 3 elementos: flecha 60,705 en vez de 60,750 mm). Ahora: Gauss-Legendre de 5 puntos.
+2. M en los nudos salía de la curvatura de Hermite promediada entre elementos: quedaba corrido q·lₑ²/12 y los saltos (par aplicado, empotramiento, resorte rotacional) se promediaban. F-FC-02 con n = 3 (4 elementos) daba M_A −50,64 (exacto −52,50), M = 20,63 en el nudo del par (exacto +48,75 / −11,25) y M_B 1,91 (exacto 0). Ahora: M por equilibrio en cada elemento, con los dos lados de cada nudo, y el máximo dentro del elemento donde V = 0.
+
+| Caso | Magnitud | Exacto | App |
+|---|---|---|---|
+| F-FC-01 | M_A [kN·m] | −45,000 | −45,000 |
+| F-FC-01 | M(3 m) [kN·m] | 22,500 | 22,500 |
+| F-FC-01 | M máx [kN·m] en x = 3,75 m | 25,3125 | 25,3125 (x = 3,7500) |
+| F-FC-02 | M_A [kN·m] | −52,50 | −52,50 |
+| F-FC-02 | M(3⁻) / M(3⁺) [kN·m] | 48,75 / −11,25 | 48,75 / −11,25 |
+| F-FC-02 | M extremo [kN·m] en x = 4,875 m | 6,328 | 6,328 |
+| F-FC-03 | M_A [kN·m] | −19,2857 | −19,2857 |
+| F-FC-04 | M máx [kN·m] en x = L/√3 | 27,7128 | 27,7128 (x = 3,4641) |
+
+## Holguras en Axial (05-dic)
+
+Casos para el cálculo de contacto (se reescribió: ahora itera hasta que ninguna holgura cambia de estado).
+A-HOL-01 sale del material de clase; los otros tres se resuelven a mano. A-HOL-04 tiene un tramo que flota
+hasta tocar: el cálculo anterior daba u ≈ 10¹³ mm en ese caso.
+
+| Caso | Magnitud | Referencia | App | Error |
+|---|---|---|---|---|
+| A-HOL-01 | σ aluminio [kgf/cm²] (libro: −116,2 MPa) | -1184.91 | -1184.86 | 0.004 % |
+| A-HOL-01 | σ acero [kgf/cm²] (a mano: −290,49 MPa) | -2962.17 | -2962.15 | 0.001 % |
+| A-HOL-01 | ΔL aluminio [cm] (libro: 0,363 mm) | 0.0363 | 0.036322 | 0.061 % |
+| A-HOL-02 | σ en el tramo cargado [kgf/cm²] (−50 MPa) | -509.858 | -509.858 | 0.000 % |
+| A-HOL-02 | u(A) [cm] (= −holgura) | -0.02 | -0.02 | 0.000 % |
+| A-HOL-02 | u(B) [cm] (−0,2 − 0,15 mm) | -0.035 | -0.035 | 0.000 % |
+| A-HOL-03 | σ en [0; 0,3] [kgf/cm²] (+90 MPa) | 917.745 | 917.745 | 0.000 % |
+| A-HOL-03 | σ en [0,3; 1] [kgf/cm²] (−10 MPa) | -101.972 | -101.972 | 0.000 % |
+| A-HOL-03 | u en x = 0,3 m [cm] (0,135 mm) | 0.0135 | 0.0135 | 0.000 % |
+| A-HOL-04 | σ en [0,3; 1] [kgf/cm²] (−100 MPa) | -1019.72 | -1019.72 | 0.000 % |
+| A-HOL-04 | u(A) [cm] (0,48 mm: la barra se corrió sin tocar A) | 0.048 | 0.048 | 0.000 % |
+| A-HOL-04 | u(B) [cm] (= holgura de B) | 0.005 | 0.005 | 0.000 % |

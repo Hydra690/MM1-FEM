@@ -1,0 +1,70 @@
+{
+ "version": "3.5",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 1.25,
+   "secType": "rect",
+   "b": 0.15,
+   "h": 0.2,
+   "E": 78453200000.0
+  }
+ ],
+ "loads": [
+  {
+   "tipo": "dis",
+   "xa": 0,
+   "xb": 1.25,
+   "val": -88259.84999999999,
+   "id": 1
+  },
+  {
+   "tipo": "mom",
+   "x": 1.25,
+   "val": -8825.985,
+   "id": 2
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 1.25,
+   "restrictV": true,
+   "restrictU": false,
+   "restrictTheta": false,
+   "kV": 5084929.629629629,
+   "kTheta": null,
+   "deltaV": -0.002,
+   "deltaTheta": 0
+  }
+ ],
+ "sid": 1,
+ "lid": 2,
+ "spid": 2,
+ "n": "500",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "GPa",
+  "fUnitSpan": "m",
+  "fUnitForce": "kN",
+  "fUnitDefl": "mm",
+  "fUnitStress": "MPa",
+  "fUnitDeltaV": "mm",
+  "fUnitDeltaR": "mrad"
+ },
+ "_fuente": "Ejercitario Deflexión (Semana 9) #7 (Rta del enunciado: σ máx 687,74)",
+ "_esperado": "F en el tensor [kgf] = 843.07; σ máx [kgf/cm²] = 687.74"
+}

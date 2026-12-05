@@ -1,0 +1,63 @@
+{
+ "version": "3.5",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 4.0,
+   "secType": "rect",
+   "b": 0.06,
+   "h": 0.2,
+   "E": 205939650000.0
+  }
+ ],
+ "loads": [
+  {
+   "tipo": "pun",
+   "x": 4.0,
+   "val": -9806.65,
+   "id": 1
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 3.0,
+   "restrictV": true,
+   "restrictU": false,
+   "restrictTheta": false,
+   "kV": 2451662.5,
+   "kTheta": null,
+   "deltaV": 0.02549,
+   "deltaTheta": 0
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "spid": 2,
+ "n": "500",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "GPa",
+  "fUnitSpan": "m",
+  "fUnitForce": "kN",
+  "fUnitDefl": "mm",
+  "fUnitStress": "MPa",
+  "fUnitDeltaV": "mm",
+  "fUnitDeltaR": "mrad"
+ },
+ "_fuente": "Ejercitario Deflexión (Semana 9) #5 (Rta del enunciado: n = 26,99)",
+ "_esperado": "δ_D [cm] con n = 26,99 (hacia arriba) = 2"
+}

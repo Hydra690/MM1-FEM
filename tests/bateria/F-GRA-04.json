@@ -1,0 +1,66 @@
+{
+ "version": "3.5",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 5.0,
+   "secType": "rect",
+   "b": 1.0,
+   "h": 0.5,
+   "E": 9806650000.0
+  }
+ ],
+ "loads": [
+  {
+   "tipo": "temp",
+   "xa": 0,
+   "xb": 5.0,
+   "T_inf": -10,
+   "T_sup": 50,
+   "alpha": 2e-05,
+   "id": 1
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 5.0,
+   "restrictV": true,
+   "restrictU": false,
+   "restrictTheta": false,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "spid": 2,
+ "n": "500",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "GPa",
+  "fUnitSpan": "m",
+  "fUnitForce": "kN",
+  "fUnitDefl": "mm",
+  "fUnitStress": "MPa",
+  "fUnitDeltaV": "mm",
+  "fUnitDeltaR": "mrad"
+ },
+ "_fuente": "Ejercitario Deflexión (Semana 9) #4 (Rta del enunciado)",
+ "_esperado": "R_B [kgf] = 7500; σ máx [kgf/cm²] = 90; τ máx [kgf/cm²] = 2.25"
+}

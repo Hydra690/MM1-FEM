@@ -1,0 +1,83 @@
+{
+ "version": "3.5",
+ "module": "axial",
+ "sub": "ejes",
+ "ejes": {
+  "segs": [
+   {
+    "id": 1,
+    "xa": 0,
+    "xb": 0.3,
+    "secType": "rect",
+    "variable": false,
+    "b": 0.04,
+    "h": 0.05,
+    "E": 75000000000.0
+   },
+   {
+    "id": 2,
+    "xa": 0.3,
+    "xb": 0.55,
+    "secType": "rect",
+    "variable": false,
+    "b": 0.02,
+    "h": 0.04,
+    "E": 190000000000.0
+   }
+  ],
+  "loads": [
+   {
+    "id": 1,
+    "tipo": "temp",
+    "xa": 0,
+    "xb": 0.3,
+    "alpha": 2.3e-05,
+    "DT": 120,
+    "alphaUnit": "micro"
+   },
+   {
+    "id": 2,
+    "tipo": "temp",
+    "xa": 0.3,
+    "xb": 0.55,
+    "alpha": 1.73e-05,
+    "DT": 120,
+    "alphaUnit": "micro"
+   }
+  ],
+  "eSid": 2,
+  "eLid": 2,
+  "bc": "FF",
+  "gaps": [
+   0.0005
+  ],
+  "gapA": 0,
+  "gapB": 0,
+  "springs": [
+   0
+  ],
+  "ifType": [
+   "gap"
+  ],
+  "n": "20"
+ },
+ "barras": {
+  "nodes": [],
+  "bars": [],
+  "supports": [],
+  "loads": [],
+  "bNid": 0,
+  "bBid": 0,
+  "bSpid": 0,
+  "bLid2": 0
+ },
+ "units": {
+  "aUnitForce": "kN",
+  "aUnitLen": "mm",
+  "aUnitDim": "mm",
+  "aUnitE": "GPa",
+  "aUnitStress": "MPa"
+ },
+ "_fuente": "Beer & Johnston, Mecánica de Materiales 5ª ed., ej. 2.60 (material de clase C3): holgura de 0,5 mm que se cierra por temperatura",
+ "_esperado": "σ aluminio [kgf/cm²] (libro: −116,2 MPa) = -1184.91; σ acero [kgf/cm²] (a mano: −290,49 MPa) = -2962.17; ΔL aluminio [cm] (libro: 0,363 mm) = 0.0363"
+}

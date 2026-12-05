@@ -1,0 +1,70 @@
+{
+ "version": "3.5",
+ "module": "axial",
+ "sub": "ejes",
+ "ejes": {
+  "segs": [
+   {
+    "id": 1,
+    "xa": 0,
+    "xb": 0.8,
+    "secType": "circ",
+    "variable": false,
+    "d": 0.05,
+    "di": 0,
+    "E": 19613300000.0
+   },
+   {
+    "id": 2,
+    "xa": 0.8,
+    "xb": 1.1,
+    "secType": "circH",
+    "variable": false,
+    "d": 0.05,
+    "di": 0.03,
+    "E": 9806650000.0
+   }
+  ],
+  "loads": [
+   {
+    "id": 1,
+    "tipo": "dis",
+    "xa": 0,
+    "xb": 0.8,
+    "val": 30
+   }
+  ],
+  "eSid": 2,
+  "eLid": 1,
+  "bc": "FF",
+  "gaps": [
+   0
+  ],
+  "gapA": 0,
+  "gapB": 0,
+  "springs": [
+   9806650000.0
+  ],
+  "ifType": [
+   "spr"
+  ]
+ },
+ "barras": {
+  "nodes": [],
+  "bars": [],
+  "supports": [],
+  "loads": [],
+  "bNid": 0,
+  "bBid": 0,
+  "bSpid": 0,
+  "bLid2": 0
+ },
+ "units": {
+  "aUnitForce": "kgf",
+  "aUnitLen": "cm",
+  "aUnitDim": "mm",
+  "aUnitE": "kgf/cm2",
+  "aUnitStress": "kgf/cm2"
+ },
+ "_esperado": "A-RES-01 (resuelto a mano): R_A = 1848,7 kgf; R_B = 551,3 kgf; N = 0 en x = 61,62 cm; sigma = 94,15 / -28,08 / -43,87 kgf/cm2; Delta resorte = -5,51e-5 cm (se acorta); u(80) = 0,013216 cm"
+}

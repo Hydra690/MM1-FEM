@@ -1,0 +1,63 @@
+{
+ "version": "3.5",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 1.5,
+   "secType": "rect",
+   "b": 0.03,
+   "h": 0.1,
+   "E": 78453200000.0
+  }
+ ],
+ "loads": [
+  {
+   "tipo": "pun",
+   "x": 1.0,
+   "val": -9806.65,
+   "id": 1
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 1.5,
+   "restrictV": true,
+   "restrictU": false,
+   "restrictTheta": false,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "spid": 2,
+ "n": "500",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "GPa",
+  "fUnitSpan": "m",
+  "fUnitForce": "kN",
+  "fUnitDefl": "mm",
+  "fUnitStress": "MPa",
+  "fUnitDeltaV": "mm",
+  "fUnitDeltaR": "mrad"
+ },
+ "_fuente": "Ejercitario Deflexión (Semana 9) #3 (Rta del enunciado)",
+ "_esperado": "R_A [kgf] = 481.48; M_A [kgf·cm] = 22222; R_C [kgf] = 518.52"
+}

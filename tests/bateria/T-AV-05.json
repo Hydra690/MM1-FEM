@@ -1,0 +1,39 @@
+{
+ "version": "3.5",
+ "module": "torsion",
+ "segs": [
+  {
+   "xa": 0,
+   "xb": 1.6,
+   "d": 0.0534284436030513,
+   "di": 0,
+   "G": 90000.0,
+   "G2": 30000.0,
+   "composite": false,
+   "id": 1
+  }
+ ],
+ "loads": [
+  {
+   "tipo": "tri",
+   "xa": 0,
+   "xb": 1.6,
+   "va": 0,
+   "vb": 1.5,
+   "id": 1
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "n": "30",
+ "bc": "FF",
+ "kA": "",
+ "kB": "",
+ "units": {
+  "tUnitTorque": "kgfm",
+  "tUnitG": "kgcm2",
+  "tUnitStress": "kgcm2"
+ },
+ "_fuente": "Torsión — ejercicios resueltos (aula virtual), carga lineal biempotrada",
+ "_esperado": "T_A [kgf·cm] = 40; T_B [kgf·cm] = 80; φ máx [rad] = 0.000342133; x de φ máx [cm] = 92.376"
+}

@@ -1,0 +1,114 @@
+{
+ "version": "3.5",
+ "module": "axial",
+ "sub": "ejes",
+ "ejes": {
+  "segs": [
+   {
+    "id": 1,
+    "xa": 0.0,
+    "xb": 1.0,
+    "secType": "circ",
+    "variable": false,
+    "d": 0.1,
+    "di": 0,
+    "E": 19613300000.0
+   },
+   {
+    "id": 2,
+    "xa": 1.0,
+    "xb": 1.4000000000000001,
+    "secType": "circ",
+    "variable": false,
+    "d": 0.08,
+    "di": 0,
+    "E": 19613300000.0
+   },
+   {
+    "id": 3,
+    "xa": 1.4000000000000001,
+    "xb": 1.8,
+    "secType": "circ",
+    "variable": false,
+    "d": 0.08,
+    "di": 0,
+    "E": 19613300000.0
+   },
+   {
+    "id": 4,
+    "xa": 1.8,
+    "xb": 2.4,
+    "secType": "circ",
+    "variable": false,
+    "d": 0.05,
+    "di": 0,
+    "E": 19613300000.0
+   }
+  ],
+  "loads": [
+   {
+    "id": 1,
+    "tipo": "pun",
+    "x": 1.0,
+    "val": -2000
+   },
+   {
+    "id": 2,
+    "tipo": "pun",
+    "x": 1.4,
+    "val": 1500
+   },
+   {
+    "id": 3,
+    "tipo": "pun",
+    "x": 1.8,
+    "val": 1000
+   },
+   {
+    "id": 4,
+    "tipo": "pun",
+    "x": 2.4,
+    "val": -1000
+   }
+  ],
+  "eSid": 4,
+  "eLid": 4,
+  "bc": "FC",
+  "gaps": [
+   0,
+   0,
+   0
+  ],
+  "gapA": 0,
+  "gapB": 0,
+  "springs": [
+   0,
+   0,
+   0
+  ],
+  "ifType": [
+   "rig",
+   "rig",
+   "rig"
+  ]
+ },
+ "barras": {
+  "nodes": [],
+  "bars": [],
+  "supports": [],
+  "loads": [],
+  "bNid": 0,
+  "bBid": 0,
+  "bSpid": 0,
+  "bLid2": 0
+ },
+ "units": {
+  "aUnitForce": "kgf",
+  "aUnitLen": "cm",
+  "aUnitDim": "mm",
+  "aUnitE": "kgf/cm2",
+  "aUnitStress": "kgf/cm2"
+ },
+ "_fuente": "Ejercitario Axial #1 (resuelto)",
+ "_esperado": "σ_AB [kgf/cm²] = -6.366; σ_BC [kgf/cm²] = 29.84; σ_DE [kgf/cm²] = -50.93; δ total [cm] = -0.012494; δ_C [cm] = 0.002785"
+}

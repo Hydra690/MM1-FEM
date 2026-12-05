@@ -1,0 +1,55 @@
+{
+ "version": "3.5",
+ "module": "axial",
+ "sub": "ejes",
+ "ejes": {
+  "segs": [
+   {
+    "id": 1,
+    "xa": 0,
+    "xb": 1.0,
+    "secType": "rect",
+    "variable": false,
+    "b": 0.025,
+    "h": 0.04,
+    "E": 200000000000.0
+   }
+  ],
+  "loads": [
+   {
+    "id": 1,
+    "tipo": "pun",
+    "x": 0.6,
+    "val": -50
+   }
+  ],
+  "eSid": 1,
+  "eLid": 1,
+  "bc": "FC",
+  "gaps": [],
+  "gapA": 0.0002,
+  "gapB": 0,
+  "springs": [],
+  "ifType": [],
+  "n": "20"
+ },
+ "barras": {
+  "nodes": [],
+  "bars": [],
+  "supports": [],
+  "loads": [],
+  "bNid": 0,
+  "bBid": 0,
+  "bSpid": 0,
+  "bLid2": 0
+ },
+ "units": {
+  "aUnitForce": "kN",
+  "aUnitLen": "mm",
+  "aUnitDim": "mm",
+  "aUnitE": "GPa",
+  "aUnitStress": "MPa"
+ },
+ "_fuente": "Cerrado: barra libre en B con holgura de 0,2 mm en A; P = 50 kN hacia A en x = 0,6 m; EA = 2·10⁸ N (la barra flota hasta tocar A)",
+ "_esperado": "σ en el tramo cargado [kgf/cm²] (−50 MPa) = -509.858; u(A) [cm] (= −holgura) = -0.02; u(B) [cm] (−0,2 − 0,15 mm) = -0.035"
+}

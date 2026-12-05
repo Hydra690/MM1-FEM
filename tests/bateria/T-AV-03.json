@@ -1,0 +1,39 @@
+{
+ "version": "3.5",
+ "module": "torsion",
+ "segs": [
+  {
+   "xa": 0,
+   "xb": 0.8,
+   "d": 0.4,
+   "d2": 0.2,
+   "di": 0,
+   "G": 800000.0,
+   "G2": 300000.0,
+   "composite": false,
+   "id": 1
+  }
+ ],
+ "loads": [
+  {
+   "tipo": "dis",
+   "xa": 0,
+   "xb": 0.8,
+   "val": 1000,
+   "id": 1
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "n": "40",
+ "bc": "FC",
+ "kA": "",
+ "kB": "",
+ "units": {
+  "tUnitTorque": "kgfm",
+  "tUnitG": "kgcm2",
+  "tUnitStress": "kgcm2"
+ },
+ "_fuente": "Torsión — ejercicios resueltos (aula virtual), eje cónico",
+ "_esperado": "τ máx [kgf/cm²] = 7.54512; x de τ máx [cm] = 40; T en el empotramiento [kgf·cm] = 80000"
+}

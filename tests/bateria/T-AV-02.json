@@ -1,0 +1,53 @@
+{
+ "version": "3.5",
+ "module": "torsion",
+ "segs": [
+  {
+   "xa": 0,
+   "xb": 4.5,
+   "d": 0.0873,
+   "di": 0,
+   "G": 840000.0,
+   "G2": 300000.0,
+   "composite": false,
+   "id": 1
+  },
+  {
+   "xa": 4.5,
+   "xb": 6.0,
+   "d": 0.05,
+   "di": 0,
+   "G": 840000.0,
+   "G2": 300000.0,
+   "composite": false,
+   "id": 2
+  }
+ ],
+ "loads": [
+  {
+   "tipo": "pun",
+   "x": 4.5,
+   "val": 235.61944901923448,
+   "id": 1
+  },
+  {
+   "tipo": "pun",
+   "x": 6.0,
+   "val": 78.53981633974483,
+   "id": 2
+  }
+ ],
+ "sid": 2,
+ "lid": 2,
+ "n": "30",
+ "bc": "FC",
+ "kA": "",
+ "kB": "",
+ "units": {
+  "tUnitTorque": "kgfm",
+  "tUnitG": "kgcm2",
+  "tUnitStress": "kgcm2"
+ },
+ "_fuente": "Torsión — ejercicios resueltos (aula virtual), eje escalonado",
+ "_esperado": "φ_C [°] (≈ 3°) = 3.00064; τ en BC [kgf/cm²] = 320"
+}

@@ -1,0 +1,70 @@
+{
+ "_fuente": "Fórmula cerrada: empotrada-móvil, q = 10 kN/m + par antihorario de 60 kN·m en x = 3 m (n = 3 → 4 elementos: la malla agrega un nodo en el par)",
+ "_esperado": "R_B [kN] = 11.25; M_A [kN·m] = -52.5; M(3⁻) [kN·m] = 48.75; M(3⁺) [kN·m] = -11.25; M extremo [kN·m] = 6.328 en x = 4.875 m",
+ "version": "3.5",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 6.0,
+   "secType": "rect",
+   "b": 0.2,
+   "h": 0.4,
+   "E": 25000000000.0
+  }
+ ],
+ "loads": [
+  {
+   "tipo": "mom",
+   "x": 3.0,
+   "val": 60000.0,
+   "id": 1
+  },
+  {
+   "tipo": "dis",
+   "xa": 0,
+   "xb": 6.0,
+   "val": -10000.0,
+   "id": 2
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 6.0,
+   "restrictV": true,
+   "restrictU": false,
+   "restrictTheta": false,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  }
+ ],
+ "sid": 1,
+ "lid": 2,
+ "spid": 2,
+ "n": "3",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "GPa",
+  "fUnitSpan": "m",
+  "fUnitForce": "kN",
+  "fUnitDefl": "mm",
+  "fUnitStress": "MPa",
+  "fUnitDeltaV": "mm",
+  "fUnitDeltaR": "mrad"
+ }
+}

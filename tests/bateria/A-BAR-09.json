@@ -1,0 +1,103 @@
+{
+ "version": "3.5",
+ "module": "axial",
+ "sub": "barras",
+ "ejes": {
+  "segs": [],
+  "loads": [],
+  "eSid": 0,
+  "eLid": 0,
+  "bc": "FF",
+  "gaps": [],
+  "gapA": 0,
+  "gapB": 0,
+  "springs": [],
+  "ifType": []
+ },
+ "barras": {
+  "nodes": [
+   {
+    "id": 1,
+    "x": 0,
+    "y": 0
+   },
+   {
+    "id": 2,
+    "x": -3.0,
+    "y": 3.0
+   },
+   {
+    "id": 3,
+    "x": 3.0,
+    "y": 3.0
+   },
+   {
+    "id": 4,
+    "x": 8.242432258363868,
+    "y": 3.0
+   }
+  ],
+  "bars": [
+   {
+    "id": 1,
+    "nA": 1,
+    "nB": 2,
+    "E": 196133000000.0,
+    "A": 0.0005,
+    "delta": 0.001637829010855529
+   },
+   {
+    "id": 2,
+    "nA": 1,
+    "nB": 3,
+    "E": 196133000000.0,
+    "A": 0.0004,
+    "delta": 0.001637829010855529
+   },
+   {
+    "id": 3,
+    "nA": 1,
+    "nB": 4,
+    "E": 196133000000.0,
+    "A": 0.0006,
+    "delta": 0.003386116351916875
+   }
+  ],
+  "supports": [
+   {
+    "id": 1,
+    "nodeId": 2,
+    "type": "pin"
+   },
+   {
+    "id": 2,
+    "nodeId": 3,
+    "type": "pin"
+   },
+   {
+    "id": 3,
+    "nodeId": 4,
+    "type": "pin"
+   },
+   {
+    "id": 4,
+    "nodeId": 1,
+    "type": "rollerV"
+   }
+  ],
+  "loads": [],
+  "bNid": 4,
+  "bBid": 3,
+  "bSpid": 4,
+  "bLid2": 0
+ },
+ "units": {
+  "aUnitForce": "kgf",
+  "aUnitLen": "cm",
+  "aUnitDim": "mm",
+  "aUnitE": "kgf/cm2",
+  "aUnitStress": "kgf/cm2"
+ },
+ "_fuente": "Ejercitario Axial #9 (resuelto)",
+ "_esperado": "σ_3 [kgf/cm²] (la hoja usa F + = compresión) = -550; σ_1 [kgf/cm²] = 177.35; σ_2 [kgf/cm²] = 177.35"
+}
