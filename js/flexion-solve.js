@@ -647,6 +647,7 @@ function fSolve() {
   const _sigPts = [];
   for (let ni = 0; ni <= nEl; ni++) _sigPts.push({ ni, x: xN[ni], M: M_nodes[ni], e: Math.min(ni, nEl - 1) });
   M_ext.forEach(p => _sigPts.push({ ni: -1, x: p.x, M: p.M, e: p.e }));
+  const _sigFib = [];   // por punto: σ en cada fibra extrema (para tracción y compresión por separado)
   for (const _sp of _sigPts) {
     const ni = _sp.ni;
     const xm = _sp.x;
@@ -671,25 +672,39 @@ function fSolve() {
       const sigma_N_tr = props_ni.A > 0 ? N_ni / props_ni.A : 0;
       const layers = s.layers || [];
       let bestAbs = 0, bestSig = 0;
+      const fibs = [];
       props_ni.layers_contribution.forEach(({ n }, li) => {
         const lay = layers[li]; if (!lay) return;
         const dims = fLayerDims(lay), yc_l = lay.y_center || 0;
-        [yc_l - dims.h/2, yc_l + dims.h/2].forEach(y => {
+        [yc_l - dims.h/2, yc_l + dims.h/2].forEach((y, k) => {
           const sig = I_tr > 0 ? n*(sigma_N_tr - M_ni*(y - yc_g)/I_tr) : n*sigma_N_tr;
+          fibs.push({ s: sig, f: `capa ${li + 1}, cara ${k ? 'superior' : 'inferior'}` });
           if (Math.abs(sig) > bestAbs) { bestAbs = Math.abs(sig); bestSig = sig; }
         });
       });
+      _sigFib.push({ x: xm, fibs });
       sig_top_ni = bestSig; sig_bot_ni = 0;
     } else {
       const sigma_N_ni = props_ni.A > 0 ? N_ni / props_ni.A : 0;
       sig_top_ni = (props_ni.Ix > 0 ? -M_ni * c_top_ni / props_ni.Ix : 0) + sigma_N_ni;
       sig_bot_ni = (props_ni.Ix > 0 ?  M_ni * c_bot_ni / props_ni.Ix : 0) + sigma_N_ni;
+      _sigFib.push({ x: xm, fibs: [{ s: sig_top_ni, f: 'fibra superior' }, { s: sig_bot_ni, f: 'fibra inferior' }] });
     }
     const localMax = Math.max(Math.abs(sig_top_ni), Math.abs(sig_bot_ni));
     if (localMax > sigmaMax) sigmaMax = localMax;
     // Store signed stress of the critical (highest |σ|) fiber
     if (ni >= 0) sigma_crit_nodes[ni] = Math.abs(sig_top_ni) >= Math.abs(sig_bot_ni) ? sig_top_ni : sig_bot_ni;
   }
+
+  // σ máx de tracción y de compresión (solo para mostrar; no cambia ningún resultado):
+  // por punto, la fibra más traccionada y la más comprimida, ordenado por x
+  _sigFib.sort((a, b) => a.x - b.x);
+  const sigExt = { xs: [], pos: [], posF: [], neg: [], negF: [] };
+  _sigFib.forEach(p => {
+    let P = { s: 0, f: '' }, Q = { s: 0, f: '' };
+    p.fibs.forEach(fb => { if (fb.s > P.s) P = fb; if (fb.s < Q.s) Q = fb; });
+    sigExt.xs.push(p.x); sigExt.pos.push(P.s); sigExt.posF.push(P.f); sigExt.neg.push(Q.s); sigExt.negF.push(Q.f);
+  });
 
   // Display conversions — use nodal arrays for smooth diagrams
   const disp_v    = Array.from(v_nodes).map(v => fDeflFromSI(v));
@@ -705,7 +720,7 @@ function fSolve() {
   const NMax        = Math.max(...Array.from(N_elem_arr).map(Math.abs));
 
   // Store results
-  fLastSolveData = { v_nodes, th_nodes, M_nodes, M_L, M_R, M_ext, V_nodes, M_elem, EIe, le, nEl, L, reactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, tau_max_elem, xN: Float64Array.from(xN) };
+  fLastSolveData = { v_nodes, th_nodes, M_nodes, M_L, M_R, M_ext, V_nodes, M_elem, EIe, le, nEl, L, reactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, sigExt, tau_max_elem, xN: Float64Array.from(xN) };
 
   // Show results
   document.getElementById('fEmptyState').style.display = 'none';
@@ -752,7 +767,7 @@ function fSolve() {
 
   // Resumen, tabla de máximos y verificación de equilibrio (flexion-view.js)
   fRenderSummary({ reactions, axialReactions, xN, nEl, L, xs_m, M_data, MMaxVal, xMMax, v_nodes, th_nodes,
-                   V_left, V_right, sigma_crit_nodes, tau_max_elem, N_elem_arr });
+                   V_left, V_right, sigma_crit_nodes, sigExt, tau_max_elem, N_elem_arr });
   fApplyShow();
 
   _fSecCache = null;   // release solve cache so interactive features recompute freely

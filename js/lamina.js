@@ -236,10 +236,12 @@ const LAM = (() => {
           rows.push({ s: 'S' + (i + 1), v: `${sec} · ${fmtX(s.xa)} → ${fmtX(s.xb)} m`, n: s.composite ? `G ${fmtX(+s.G)} / ${fmtX(+s.G2)} ${u.unitG}` : `G ${fmtX(+s.G)} ${u.unitG}` });
         });
         const k = tSupportKinds(iBC());
+        // k tal como se escribió, pero con coma decimal y miles separados (6 cifras: no se redondea lo tipeado)
+        const kTxt = raw => { const v = parseSci(String(raw).replace(',', '.')); if (!isFinite(v)) return esc(String(raw)); const t = fmtSI(v, 6); return /,/.test(t) && !/·10/.test(t) ? t.replace(/0+$/, '').replace(/,$/, '') : t; };
         rows.push({ h: 'EXTREMOS' });
         [['A', k.A, 'iKA', '0'], ['B', k.B, 'iKB', fmtX(iL())]].forEach(([n, kd, id, x]) => {
           const el = document.getElementById(id);
-          rows.push({ s: n, v: SUP_T[kd] + (kd === 'res' && el ? ` · k = ${el.value} ${u.unitSpringK || ''}` : ''), n: `x = ${x} m` });
+          rows.push({ s: n, v: SUP_T[kd] + (kd === 'res' && el ? ` · k = ${kTxt(el.value)} ${u.unitSpringK || ''}` : ''), n: `x = ${x} m` });
         });
         rows.push({ h: 'CARGAS' });
         if (!loads.length) rows.push({ s: '—', v: 'sin cargas', n: '' });
@@ -363,9 +365,16 @@ const LAM = (() => {
   }
 
   // ══════════════ ARMADO DE LAS PÁGINAS ══════════════
-  // op: { file:'pdf'|'png'|'pngd', names:[], group, title, charts:{k:bool}, scheme:bool, pins:[x…], url, qrErr }
+  // Logo del encabezado (<svg class="logo-mark">, glifos ya convertidos a trazos) con los colores
+  // de la hoja: var(--txt) → tinta, var(--txt3) → tinta suave
+  function logoMarkup(C) {
+    const el = document.querySelector('.logo-mark'); if (!el) return '';
+    return el.innerHTML.replace(/<title>[\s\S]*?<\/title>/, '')
+      .replace(/var\(--txt3\)/g, C.ink3).replace(/var\(--txt\)/g, C.ink);
+  }
+  // op: { file:'pdf'|'pdfd'|'png'|'pngd', names:[], group, title, charts:{k:bool}, scheme:bool, pins:[x…], url, qrErr }
   function build(op) {
-    const k = op.k || key(), A = ad(k), mode = op.file === 'pngd' ? 'noche' : 'papel';
+    const k = op.k || key(), A = ad(k), mode = (op.file === 'pngd' || op.file === 'pdfd') ? 'noche' : 'papel';
     const cur = document.documentElement.dataset.theme || 'noche';
     const palFrom = readPalette(cur), palTo = readPalette(mode), recolor = colorMap(palFrom, palTo);
     const C = { bg: palTo.bg2 || '#FFFFFF', ink: palTo.txt, ink2: palTo.txt2, ink3: palTo.txt3, rule: mode === 'papel' ? '#9A9A9A' : palTo.txt4, rule2: mode === 'papel' ? '#D9D9D9' : 'rgba(' + palTo['txt-rgb'] + ',0.16)', acc: palTo.acc };
@@ -394,12 +403,13 @@ const LAM = (() => {
       const r1h = 30, r3h = 38, y1 = y0 + r1h, y3 = FR.b - r3h;
       o.push(hline(xm, xq, y1), hline(xm, xq, y3));
       // fila 1: título del rótulo + marca
-      const brand = 'MM1 LIBRE', bw = tw(brand, 'osi', 13) + 26;
+      // logo de la app (el del encabezado: MM1 Libre sobre la viga), alto 24 px a la derecha
+      const LG = logoMarkup(C), lgH = 24, lgS = lgH / 112, lgW = 420 * lgS, bw = lgW + 16;
       let tt = (op.title || '').trim() || A.rot(), fs = 18.9;
       while (fs > 12 && tw(tt.toUpperCase(), 'osi', fs) > wm - bw - 24) fs -= 0.5;
       o.push(T(xm + 8, y0 + 22, tt.toUpperCase(), { fam: 'osi', size: fs }));
-      o.push(T(xq - 8, y0 + 20, brand, { fam: 'osi', size: 13, anchor: 'end' }));
-      o.push(`<g transform="translate(${r1(xq - 8 - tw(brand, 'osi', 13) - 21)},${r1(y0 + 8)})"><rect width="15" height="15" rx="2" fill="#F5C842" stroke="${mode === 'papel' ? '#111' : '#F5C842'}" stroke-width="0.9"/><path d="M3.2,11.3V4.2l2.3,3.6 2.3-3.6v7.1M10.4,11.3V4.2l2.3,3.6" fill="none" stroke="#121517" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round"/></g>`);
+      if (LG) o.push(`<g transform="translate(${r1(xq - 8 - lgW - 20 * lgS)},${r1(y0 + (r1h - lgH) / 2 - 14 * lgS)}) scale(${+lgS.toFixed(5)})">${LG}</g>`);
+      else o.push(T(xq - 8, y0 + 20, 'MM1 LIBRE', { fam: 'osi', size: 13, anchor: 'end' }));
       // fila 2: alumnos | grupo
       const names = (op.names || []).map(s => s.trim()).filter(Boolean), grp = (op.group || '').trim();
       const wg = grp ? wm * 0.24 : 0, wa = wm - wg;
@@ -460,12 +470,17 @@ const LAM = (() => {
       o.push(T(x, y + 11, 'RESULTADOS', { fam: 'osi', size: 13, ls: 0.4 }));
       let cy = y + 18;
       const ws = Math.min(118, Math.max(24, ...R.rows.map(r => richW(r[0], { fam: 'sans', size: 12, italic: true })))) + 8;
-      const wv = Math.max(60, ...R.rows.map(r => tw(r[1], 'mono', 11.5))) + 10;
+      // los valores «a → b» (τ por tramo) no ensanchan la columna: van alineados a la izquierda y la nota sigue después
+      const isRun = r => / → /.test(r[1]);
+      const wv = Math.max(60, ...R.rows.filter(r => !isRun(r)).map(r => tw(r[1], 'mono', 11.5))) + 10;
       R.rows.forEach(r => {
         o.push(T(x, cy + 11, r[0], { fam: 'sans', size: 12, italic: true }));
-        o.push(T(x + ws + wv - 10, cy + 11, esc(r[1]), { fam: 'mono', size: 11.5, anchor: 'end' }));
-        const ls = r[2] ? wrap(r[2], 'sans', 10.5, w - ws - wv - 2) : [];
-        ls.forEach((t, i) => o.push(T(x + ws + wv, cy + 11 + i * 12.5, esc(t), { fam: 'sans', size: 10.5, fill: C.ink2 })));
+        const vw = tw(r[1], 'mono', 11.5), run = isRun(r) && vw + 10 > wv;
+        const nx = run ? ws + vw + 8 : ws + wv;
+        if (run) o.push(T(x + ws, cy + 11, esc(r[1]), { fam: 'mono', size: 11.5 }));
+        else o.push(T(x + ws + wv - 10, cy + 11, esc(r[1]), { fam: 'mono', size: 11.5, anchor: 'end' }));
+        const ls = r[2] ? wrap(r[2], 'sans', 10.5, w - nx - 2) : [];
+        ls.forEach((t, i) => o.push(T(x + nx, cy + 11 + i * 12.5, esc(t), { fam: 'sans', size: 10.5, fill: C.ink2 })));
         cy += Math.max(15, 15 + (ls.length - 1) * 12.5);
       });
       cy += 4; o.push(hline(x, x + w, cy, LW.fina, C.rule));
@@ -623,9 +638,12 @@ const LAM = (() => {
     // DATOS toma lo que necesita (entre 38 % y 50 %); RESULTADOS, el resto
     const dRows = A.datos(), R = A.res();
     const nat = Math.max(...dRows.filter(r => !r.h).map(r => 54 + richW(r.v, { fam: 'mono', size: 11.5 }) + (r.n ? 14 + tw(plain(r.n), 'mono', 10.5) : 0)), 120);
-    const colW = Math.max(0.38 * (XW - 18), Math.min(0.5 * (XW - 18), nat));
-    const dat = blockDatos(X0, topY, colW, dRows);
-    const res = blockRes(X0 + colW + 18, topY, XW - 18 - colW, R, A.nota);
+    // ancho de DATOS: el natural, salvo que otro reparto (38–50 %) deje más bajo el bloque más alto
+    // (con muchos resultados, DATOS cede ancho y las notas de RESULTADOS no se cortan en dos renglones)
+    const top2 = cw => { const d = blockDatos(X0, topY, cw, dRows), r = blockRes(X0 + cw + 18, topY, XW - 18 - cw, R, A.nota); return { cw, d, r, h: Math.max(d.h, r.h) }; };
+    let best = top2(Math.max(0.38 * (XW - 18), Math.min(0.5 * (XW - 18), nat)));
+    for (let f = 0.38; f <= 0.5001; f += 0.02) { const c = top2(f * (XW - 18)); if (c.h < best.h - 0.5) best = c; }
+    const colW = best.cw, dat = best.d, res = best.r;
     let y = topY + Math.max(dat.h, res.h) + 8;
     const pinList = pins.map((x, i) => ({ x, n: i + 1 }));
     let pinsOnP1 = pinList.length && pinList.length <= MAXPAGE1;
@@ -829,7 +847,7 @@ const LAM = (() => {
       <div class="lam-hd"><h2 id="lamT">EXPORTAR LÁMINA <span id="lamMod"></span></h2><button type="button" class="lam-x" aria-label="Cerrar" onclick="LAM.close()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
       <div class="lam-bd">
         <div class="lam-opts">
-          <section><h3>ARCHIVO</h3><div class="lam-seg" role="radiogroup" aria-label="Archivo" id="lamFile"></div><p class="lam-h">A4 vertical. El PDF sale siempre en claro, para imprimir.</p></section>
+          <section><h3>ARCHIVO</h3><div class="lam-seg" role="radiogroup" aria-label="Archivo" id="lamFile"></div><p class="lam-h">A4 vertical. Para imprimir, el claro; el oscuro es para ver en pantalla.</p></section>
           <section><h3>RÓTULO</h3><div class="lam-names" id="lamNames"></div>
             <div class="lam-2"><input type="text" id="lamGroup" placeholder="Grupo (opcional)" aria-label="Grupo"><input type="text" id="lamTitle" placeholder="Título (opcional)" aria-label="Título del rótulo"></div>
             <p class="lam-h">Con un nombre dice ALUMNO; con dos o más, ALUMNOS. Si el grupo queda vacío, no se imprime. <span id="lamTitleH"></span></p></section>
@@ -839,13 +857,17 @@ const LAM = (() => {
             <p class="lam-h" id="lamPinH">También se fijan desde Lectura en x. Hasta 4 puntos entran en la hoja; con más, la tabla pasa a una hoja 2.</p></section>
           <p class="lam-err" id="lamErr" role="alert"></p>
         </div>
-        <div class="lam-prev"><h3>VISTA PREVIA</h3><div class="lam-pv" id="lamPv"></div><p class="lam-h" id="lamInfo"></p></div>
+        <div class="lam-prev"><div class="lam-prevhd"><h3>VISTA PREVIA</h3><button type="button" class="lam-btn lam-big" id="lamBig" onclick="LAM.zoom()" title="Ver la lámina en grande (todas las hojas)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>Pantalla completa</button></div><div class="lam-pv" id="lamPv"></div><p class="lam-h" id="lamInfo"></p></div>
       </div>
       <div class="lam-ft"><button type="button" class="lam-btn" onclick="LAM.close()">Cancelar</button><button type="button" class="lam-btn lam-go" id="lamGo" onclick="LAM.go()">Descargar PDF</button></div>
     </div>`;
     document.body.appendChild(ov);
     ov.addEventListener('click', e => { if (e.target === ov) close(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !ov.hidden) { e.preventDefault(); e.stopPropagation(); close(); } }, true);
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || ov.hidden) return;
+      e.preventDefault(); e.stopPropagation();
+      if (document.getElementById('lamZoom')) zoomClose(); else close();   // Escape cierra primero la vista grande
+    }, true);
     ov.addEventListener('keydown', e => {
       if (e.key === 'Tab') {                                       // el foco no sale del diálogo
         const f = [...ov.querySelectorAll('button, input, [tabindex="0"]')].filter(x => !x.disabled && x.offsetParent);
@@ -862,9 +884,9 @@ const LAM = (() => {
   function renderDialog() {
     const ov = ensureDialog(), k = key(), A = ad(k);
     ov.querySelector('#lamMod').textContent = '· ' + A.name;
-    const FILES = [['pdf', 'PDF · claro'], ['png', 'PNG · claro'], ['pngd', 'PNG · oscuro']];
+    const FILES = [['pdf', 'PDF · claro'], ['pdfd', 'PDF · oscuro'], ['png', 'PNG · claro'], ['pngd', 'PNG · oscuro']];
     ov.querySelector('#lamFile').innerHTML = FILES.map(([v, t]) => `<button type="button" role="radio" aria-checked="${st.file === v}" class="${st.file === v ? 'on' : ''}" onclick="LAM.setFile('${v}')">${t}</button>`).join('');
-    ov.querySelector('#lamGo').textContent = st.file === 'pdf' ? 'Descargar PDF' : 'Descargar PNG';
+    ov.querySelector('#lamGo').textContent = /^pdf/.test(st.file) ? 'Descargar PDF' : 'Descargar PNG';
     // nombres
     while (st.names.length < 2) st.names.push('');
     const nn = ov.querySelector('#lamNames');
@@ -945,8 +967,36 @@ const LAM = (() => {
     refreshURL().then(() => preview(true));
     setTimeout(() => { const f = ov.querySelector('#lamNames input'); if (f) f.focus(); }, 30);
   }
+  // Vista grande: todas las hojas a lo ancho de la pantalla, se recorre con la rueda o el dedo
+  function zoom() {
+    const ov = document.getElementById('lamOv'); if (!ov || ov.hidden) return;
+    let r;
+    try { r = build(opts()); } catch (e) { const err = ov.querySelector('#lamErr'); if (err) err.textContent = 'No se pudo armar la lámina: ' + (e.message || e); return; }
+    zoomClose();
+    const z = document.createElement('div');
+    z.id = 'lamZoom'; z.className = 'lam-zoom' + (r.mode === 'noche' ? ' dark' : '');
+    z.setAttribute('role', 'dialog'); z.setAttribute('aria-modal', 'true'); z.setAttribute('aria-label', 'Lámina en pantalla completa');
+    z.innerHTML = `<div class="lam-zhd"><span>Lámina · ${r.pages.length > 1 ? r.pages.length + ' hojas' : '1 hoja'} · ID ${r.id}</span>
+        <button type="button" class="lam-btn" id="lamZFit" onclick="LAM.zoomFit()">Ajustar al alto</button>
+        <button type="button" class="lam-btn" id="lamZClose" onclick="LAM.zoomClose()">Cerrar (Esc)</button></div>
+      <div class="lam-zbd">${r.pages.map((p, i) => `<div class="lam-zpg">${p.replace('<svg ', `<svg role="img" aria-label="Hoja ${i + 1} de ${r.pages.length}" `)}</div>`).join('')}</div>`;
+    ov.appendChild(z);
+    z.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); const b = [...z.querySelectorAll('button')]; const i = b.indexOf(document.activeElement); b[(i + (e.shiftKey ? b.length - 1 : 1)) % b.length].focus(); } });
+    z.querySelector('#lamZClose').focus();
+  }
+  function zoomFit() {
+    const z = document.getElementById('lamZoom'); if (!z) return;
+    const fit = z.classList.toggle('fit');
+    z.querySelector('#lamZFit').textContent = fit ? 'Ajustar al ancho' : 'Ajustar al alto';
+  }
+  function zoomClose() {
+    const z = document.getElementById('lamZoom'); if (!z) return;
+    z.remove();
+    const b = document.getElementById('lamBig'); if (b) b.focus();
+  }
   let _lastFocus = null;
   function close() {
+    zoomClose();
     const ov = document.getElementById('lamOv'); if (!ov) return;
     ov.hidden = true; document.body.classList.remove('lam-open');
     if (_lastFocus && _lastFocus.focus) try { _lastFocus.focus(); } catch (e) {}
@@ -962,8 +1012,9 @@ const LAM = (() => {
       if (!_url && !_qrErr) await refreshURL();
       const r = build(opts());
       const base = `lamina-${({ t: 'torsion', f: 'flexion', e: 'axial-ejes', b: 'axial-barras' })[r.k]}-${r.id}`;
-      if (st.file === 'pdf') download(await toPDF(r.pages, base), base + '.pdf');
-      else for (let i = 0; i < r.pages.length; i++) download(await toPNG(r.pages[i], 300), base + (r.pages.length > 1 ? `-hoja${i + 1}` : '') + (st.file === 'pngd' ? '-oscuro' : '') + '.png');
+      const dark = r.mode === 'noche' ? '-oscuro' : '';
+      if (/^pdf/.test(st.file)) download(await toPDF(r.pages, base), base + dark + '.pdf');
+      else for (let i = 0; i < r.pages.length; i++) download(await toPNG(r.pages[i], 300), base + (r.pages.length > 1 ? `-hoja${i + 1}` : '') + dark + '.png');
       if (err) err.textContent = '';
     } catch (e) { console.error(e); if (err) err.textContent = 'No se pudo exportar: ' + (e.message || e); }
     finally { _busy = false; if (btn) { btn.disabled = false; btn.textContent = lbl; } }
@@ -1000,7 +1051,7 @@ const LAM = (() => {
   function pinCurrent(lk) { const s = LECT[lk]; if (s && s.x !== null) addPin(lk, s.x); }
 
   return {
-    build, open, close, go, idCalc, pdfPrep, toPDF, toPNG,
+    build, open, close, go, idCalc, pdfPrep, toPDF, toPNG, zoom, zoomFit, zoomClose,
     setFile(v) { st.file = v; save(); renderDialog(); },
     addName() { if (st.names.length < 8) { st.names.push(''); renderDialog(); const ins = document.querySelectorAll('#lamNames input'); if (ins.length) ins[ins.length - 1].focus(); } },
     pins: pinsOf, addPin, delPin, addPinFromInput, renderChips, pinCurrent,

@@ -1205,7 +1205,12 @@ function eRenderSummary(d) {
   const sT = rP.m, sC = -rC.m, Nm = rN.m, sN = Math.sign(NE[rN.i]);
   let xT = rP.x0, xC = rC.x0;
   // segmento(s) del tramo, por el centro de los elementos (en una unión la x sola es ambigua)
-  const segR = r => { const c = e => (X[e] + X[e + 1]) / 2, a = segN(c(r.i >> 1)), b = segN(c(r.i1 >> 1)); return a === b ? a : a + '–' + b; };
+  const segR = r => {
+    const c = e => (X[e] + X[e + 1]) / 2;
+    const eA = (r.i1 > r.i && r.i % 2 === 1) ? (r.i + 1) >> 1 : r.i >> 1;   // un extremo que solo toca el vecino no cuenta
+    const eB = (r.i1 > r.i && r.i1 % 2 === 0) ? (r.i1 - 1) >> 1 : r.i1 >> 1;
+    const a = segN(c(eA)), b = segN(c(eB)); return a === b ? a : a + '–' + b;
+  };
   { const sm = Math.max(Math.abs(sT), Math.abs(sC)); if (!(sT > sm * 1e-6)) xT = null; if (!(-sC > sm * 1e-6)) xC = null; }   // ruido numérico ≈ 0
   if (xT !== null) tiles.push({ l: 'σ máx', v: fmtSI(aStressFromSI(sT)), u: SU, n: 'tracción · ' + xsA(rP), hl: Math.abs(sT) >= Math.abs(sC) });
   if (xC !== null) tiles.push({ l: 'σ mín', v: fmtSI(aStressFromSI(sC)), u: SU, n: 'compresión · ' + segR(rC), hl: Math.abs(sC) > Math.abs(sT) });

@@ -854,7 +854,7 @@
       <div class="callout info"><div class="ico">↻</div><div class="ctxt"><strong>Signo de las cargas:</strong> positivo si el vector del par (regla de la mano derecha) apunta hacia +x, de A hacia B.</div></div>
 
       <h2 id="ms-t2"><span class="sn">T</span>Torsión · resultados</h2>
-      <p>El <strong>esquema</strong> dibuja el eje a escala con sus cargas, reacciones y cotas. Las fichas muestran T<sub>A</sub>, T<sub>B</sub>, |T| máx, |τ| máx (resaltada: es la que manda en el diseño) y φ máx, cada una con la x donde ocurre.</p>
+      <p>El <strong>esquema</strong> dibuja el eje a escala con sus cargas, reacciones y cotas. Las fichas muestran T<sub>A</sub>, T<sub>B</sub>, |T| máx, |τ| máx (resaltada: es la que manda en el diseño) y φ máx, cada una con la x donde ocurre. Con dos o más tramos, la tabla de resultados agrega <strong>τ en cada tramo</strong>: el valor al principio y al final (<code>999,9 → −519,3 kgf/cm²</code>, o uno solo si es constante), y si adentro hay un |τ| mayor, dónde.</p>
       <p>En <strong>Mostrar</strong> elegís qué diagramas ver: T(x), φ(x) y τ(x) vienen prendidos; la carga t(x) y la rigidez GJ(x), apagados. Cada diagrama rotula su máximo absoluto con la x, el extremo de signo contrario y los saltos.</p>
       <table>
         <tr><th>Diagrama</th><th>Qué es</th></tr>
@@ -904,7 +904,7 @@
       </table>
 
       <h2 id="ms-f2"><span class="sn">M</span>Flexión · resultados</h2>
-      <p>El esquema muestra la viga con apoyos, cargas, reacciones y cotas. Las fichas dan las reacciones, |M| máx (resaltada), |v| máx y |σ| máx con su x. En <strong>Mostrar</strong> vienen prendidos V, M, θ y v; podés sumar q, τ(x) y σ(x), y N(x) aparece cuando hay carga axial.</p>
+      <p>El esquema muestra la viga con apoyos, cargas, reacciones y cotas. Las fichas dan las reacciones, |M| máx (resaltada), |v| máx y |σ| máx con su x. La tabla de resultados agrega el <strong>giro en los apoyos</strong> (θ<sub>A</sub>, θ<sub>B</sub>…, salvo en un empotramiento, donde es cero) y separa <strong>σ máx de tracción</strong> y <strong>σ máx de compresión</strong>, cada una con su fibra (superior o inferior); si son iguales, queda una sola fila ±. En <strong>Mostrar</strong> vienen prendidos V, M, θ y v; podés sumar q, τ(x) y σ(x), y N(x) aparece cuando hay carga axial.</p>
       <div class="screen"><img src="assets/manual/flexion-seccion.jpg" width="1000" height="396" loading="lazy" alt="Sección transversal con diagramas σ(y) y τ(y)"><div class="screen-cap">Sección en el empotramiento: σ(y) por flexión y τ(y) por cortante</div></div>
       <p>Al hacer clic en un diagrama, o escribir una x, la tarjeta de <strong>sección</strong> dibuja σ(y) = N/A + M·(y − ȳ)/I y τ(y) = V·Q/(I·b). Arrastrando sobre la sección leés σ y τ en cada fibra.</p>
 
@@ -944,14 +944,15 @@
         <li><span class="snum">‹›</span><span><strong>Punto anterior / siguiente</strong> saltan entre puntos notables: apoyos, cargas, cambios de sección y máximos.</span></li>
         <li><span class="snum">📌</span><span><strong>Fijar en la lámina</strong> guarda esa x: queda numerada en los diagramas y en la tabla de la lámina A4.</span></li>
       </ul>
-      <div class="callout tip"><div class="ico">💡</div><div class="ctxt">En un salto (un par o una fuerza puntual) la lectura da el valor <strong>a la derecha</strong> del punto. Para ver el de la izquierda, mové la manija un poco hacia atrás.</div></div>
+      <div class="callout tip"><div class="ico">💡</div><div class="ctxt">Parado justo en un salto (un par o una fuerza puntual, o un cambio de sección para τ y σ), la lectura muestra los dos lados: <strong>izquierda / derecha</strong>, por ejemplo <code>V = +8,250 / −3,750 kN</code>. Los botones de punto anterior y siguiente caen exactamente en esos saltos.</div></div>
 
       <h2 id="ms-lam"><span class="sn">A4</span>Lámina A4 para entregar</h2>
       <div class="screen"><img src="assets/manual/lamina.jpg" width="1200" height="750" loading="lazy" alt="Diálogo Exportar lámina con vista previa"><div class="screen-cap">Exportar → Lámina A4: rótulo, diagramas, puntos de lectura y vista previa</div></div>
       <p>En <strong>Exportar → Lámina A4 para entregar</strong> armás una hoja A4 vertical con los datos, los resultados, el esquema, los diagramas que elijas, la tabla de puntos de lectura y un rótulo.</p>
       <table>
         <tr><th>Opción</th><th>Detalle</th></tr>
-        <tr><td>Archivo</td><td><strong>PDF claro</strong> (para imprimir), <strong>PNG claro</strong> o <strong>PNG oscuro</strong> (300 dpi).</td></tr>
+        <tr><td>Archivo</td><td><strong>PDF claro</strong> (para imprimir), <strong>PDF oscuro</strong> (para ver en pantalla), <strong>PNG claro</strong> o <strong>PNG oscuro</strong> (300 dpi).</td></tr>
+        <tr><td>Vista previa</td><td>Se actualiza con cada cambio. <strong>Pantalla completa</strong> la abre grande, hoja por hoja; <strong>Ajustar al alto</strong> muestra cada hoja entera y <strong>Esc</strong> vuelve al diálogo.</td></tr>
         <tr><td>Rótulo</td><td>Nombres (con <strong>+ otro nombre</strong>), grupo y un título opcional. Se recuerdan para la próxima vez.</td></tr>
         <tr><td>Diagramas</td><td>Los mismos del módulo. Con menos diagramas, cada uno sale más alto.</td></tr>
         <tr><td>Puntos de lectura</td><td>Hasta 4 entran en la hoja 1; con más, la tabla pasa a una hoja 2.</td></tr>
@@ -979,7 +980,7 @@
       <p>Las reacciones se dan en valor absoluto con su sentido escrito (por ejemplo, “hacia −x” o una flecha en el esquema).</p>
 
       <h2 id="ms-ver"><span class="sn">✓</span>Cómo verificar un resultado</h2>
-      <div class="screen"><img src="assets/manual/verificacion.jpg" width="1000" height="264" loading="lazy" alt="Tabla Máximos y verificación de Torsión"><div class="screen-cap">Máximos y verificación: cada valor con su x y el chequeo de equilibrio</div></div>
+      <div class="screen"><img src="assets/manual/verificacion.jpg" width="1000" height="328" loading="lazy" alt="Tabla Máximos y verificación de Torsión"><div class="screen-cap">Máximos y verificación: cada valor con su x y el chequeo de equilibrio</div></div>
       <p>Al final de los resultados está <strong>Máximos y verificación</strong>: reacciones, máximos con su ubicación y una línea de chequeo en verde, por ejemplo <code>ΣT = T<sub>A</sub> + cargas + T<sub>B</sub> = 0 ✓</code> y la condición de borde cumplida. Si algo no cierra, aparece en rojo con ⚠. Cuando un máximo se mantiene en todo un tramo (por ejemplo, T constante entre dos pares), se informa el tramo: <code>x = 0 … 4,5 m</code>.</p>
       <ul class="steps">
         <li><span class="snum">1</span><span><strong>Equilibrio:</strong> sumá a mano reacciones y cargas; tiene que dar cero.</span></li>

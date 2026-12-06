@@ -1452,10 +1452,10 @@ function drawSectionPanel(elemIdx) {
   ctx.font = 'bold 9px Geist Mono,monospace';
   ctx.textAlign = 'center';
   ctx.fillStyle = segCol + 'cc';
-  ctx.fillText('R=' + (ro*1000).toFixed(1) + 'mm', cx + roPx/2, cy - 6);
+  ctx.fillText('R = ' + fmtX(+(ro*1000).toFixed(1)) + ' mm', cx + roPx/2, cy - 6);
   if (ri > 0 && riPx > 1) {
     ctx.fillStyle = isComposite ? TH.rgba('acc',0.75) : TH.rgba('txt',0.40);
-    ctx.fillText('r=' + (ri*1000).toFixed(1) + 'mm', cx, cy - riPx/2 - 6);
+    ctx.fillText('r = ' + fmtX(+(ri*1000).toFixed(1)) + ' mm', cx, cy - riPx/2 - 6);
   }
   const typeStr = isComposite ? 'Compuesta' : isHollow ? 'Hueca' : 'Maciza';
   ctx.font = '8px Geist Mono,monospace';
@@ -1860,7 +1860,7 @@ function stpHandlePointer(e, isClick) {
   }
 
   tip.innerHTML =
-    '<span style="color:var(--txt3)">r =</span> <b style="color:var(--txt)">' + r_mm.toFixed(3) + ' mm</b><br>' +
+    '<span style="color:var(--txt3)">r =</span> <b style="color:var(--txt)">' + fmtSI(r_mm, 4, 3) + ' mm</b><br>' +
     '<span style="color:var(--red)">τ =</span> <b style="color:var(--red)">' +
     (inVoid ? '—' : fmtSI((stpDiagState.sgnT || 1) * tau_d) + ' ' + u.unitStress) + '</b>' +
     (matLabel ? '<br>' + matLabel : '');
@@ -2326,18 +2326,21 @@ function tDiscSeg(e) {
   return { s, n: si + 1, tipo, di: xN[e], dj: xN[e + 1], Di: dAt(xN[e]), Dj: dAt(xN[e + 1]), dint: s.di || 0 };
 }
 
+// Números de la malla: más cifras que fmtSI (se comparan elemento a elemento), pero con
+// la misma escritura que el resto de la app: coma decimal, espacio fino de miles, signo −.
 function tDiscFmt(v) {
   const a = Math.abs(v);
   if (a === 0) return '0';
   if (a >= 1e5 || a < 1e-4) {
-    const [m, ex] = v.toExponential(3).split('e');
-    return m + '·10' + String(+ex).split('').map(c => c === '-' ? '⁻' : '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]).join('');
+    const e = Math.floor(Math.log10(a));
+    return fmtSI(v / Math.pow(10, e), 4, 3) + '·10' + (e < 0 ? '⁻' : '') + String(Math.abs(e)).split('').map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]).join('');
   }
-  if (a >= 1000) return v.toFixed(1);
-  if (a >= 100) return v.toFixed(2);
-  if (a >= 1) return v.toFixed(3);
-  return v.toPrecision(4);
+  if (a >= 1000) return fmtSI(v, 5, 1);
+  if (a >= 100) return fmtSI(v, 5, 2);
+  if (a >= 1) return fmtSI(v, 4, 3);
+  return fmtSI(v, 4);
 }
+const tDiscX = x => fmtSI(x, 4, 4);   // posiciones de la malla: 4 decimales fijos (columnas alineadas)
 
 function tSetDisc(on) {
   tDiscOn = !!on;
@@ -2520,7 +2523,7 @@ function tDiscDrawElem() {
   const { xN, nEl, GJe, TL, TR, tauL, tauR, phi } = lastSolveData;
   const e = tDiscSel, g = tDiscSeg(e);
   const le = xN[e + 1] - xN[e];
-  const mm = d => (d * 1000).toFixed(d * 1000 < 10 ? 2 : 1).replace(/\.0$/, '');
+  const mm = d => fmtX(+(d * 1000).toFixed(d * 1000 < 10 ? 2 : 1));
   const D = Math.abs(g.Di - g.Dj) > 1e-12 ? `Ø ${mm(g.Di)} → ${mm(g.Dj)}` : `Ø ${mm(g.Di)}`;
   const sec = `S${g.n} · ${g.tipo} ${D}${g.dint > 0 ? ' / ' + mm(g.dint) : ''} mm`;
   const forced = tDiscForced(xN);
@@ -2532,8 +2535,8 @@ function tDiscDrawElem() {
       <span class="tdisc-elem-title">ELEMENTO ${e + 1} <span style="color:var(--txt3)">DE ${nEl}</span></span>
       <span class="tdisc-nav"><button class="btn btn-g" onclick="tDiscSelect(tDiscSel-1)" ${e === 0 ? 'disabled' : ''} aria-label="Elemento anterior">‹</button><button class="btn btn-g" onclick="tDiscSelect(tDiscSel+1)" ${e === nEl - 1 ? 'disabled' : ''} aria-label="Elemento siguiente">›</button></span>
     </div>
-    ${row('x', `${xN[e].toFixed(4)} → ${xN[e + 1].toFixed(4)} m`)}
-    ${row('Longitud l<sub>e</sub>', `${le.toFixed(4)} m`)}
+    ${row('x', `${tDiscX(xN[e])} → ${tDiscX(xN[e + 1])} m`)}
+    ${row('Longitud l<sub>e</sub>', `${tDiscX(le)} m`)}
     ${row('Sección', sec)}
     ${row('Rigidez GJ', `${tDiscFmt(si2u_GJ(GJe[e]))} ${u.unitGJ}`)}
     ${row('k = GJ / l<sub>e</sub>', `${tDiscFmt(si2u_moment(GJe[e] / le))} ${u.unitSpringK || (u.unitMoment + '/rad')}`)}
@@ -2567,7 +2570,7 @@ function tDiscDrawTable() {
     ['T<sub>i</sub>', u.unitMoment], ['T<sub>j</sub>', u.unitMoment], ['|τ|<sub>i</sub>', u.unitStress], ['|τ|<sub>j</sub>', u.unitStress], ['φ<sub>i</sub>', 'mrad'], ['φ<sub>j</sub>', 'mrad']];
   const th = head.map(h => `<th>${h[0]}<span>${h[1]}</span></th>`).join('');
   const body = tDiscRows().map((r, e) => `<tr data-e="${e}" class="${e === tDiscSel ? 'on' : ''}" onclick="tDiscSelect(${e})">` +
-    r.map((v, k) => `<td>${k < 2 ? v : k < 5 ? v.toFixed(4) : tDiscFmt(v)}</td>`).join('') + '</tr>').join('');
+    r.map((v, k) => `<td>${k < 2 ? v : k < 5 ? tDiscX(v) : tDiscFmt(v)}</td>`).join('') + '</tr>').join('');
   host.innerHTML = `<table><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table>`;
 }
 
@@ -2716,7 +2719,7 @@ function tConvDraw() {
     .map(h => `<th>${h}</th>`).join('');
   const body = rows.map(r => {
     const last = r.n === nRef;
-    const cells = [r.n, r.nEl, (r.phiMax * 1000).toPrecision(6), last ? 'ref.' : _tPct(_tRel(r.phiMax, ref.phiMax)),
+    const cells = [r.n, r.nEl, fmtSI(r.phiMax * 1000, 6), last ? 'ref.' : _tPct(_tRel(r.phiMax, ref.phiMax)),
       tDiscFmt(si2u_stress(r.tauMax)), last ? 'ref.' : _tPct(_tRel(r.tauMax, ref.tauMax)),
       tDiscFmt(si2u_moment(r.TA)), last ? 'ref.' : _tPct(_tRel(r.TA, ref.TA))];
     return `<tr class="${r.n === nCur ? 'on' : ''}">${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
@@ -2973,11 +2976,33 @@ function tRenderSummary(r) {
   const rt = absMaxAt(tauE, xsE), tm = rt.m, xt = rt.x0, st = Math.sign(TE[rt.i]) || 1;
   // segmento y diámetro por el elemento (en un cambio de sección la x sola no dice de qué lado)
   const eC = e => (xN[e] + xN[e + 1]) / 2;
-  const sg0 = segN(eC(rt.i >> 1)), sg1 = segN(eC(rt.i1 >> 1)), segTxt = sg0 === sg1 ? sg0 : sg0 + '–' + sg1;
+  // elementos del tramo: un extremo que solo toca el elemento vecino en un punto no cuenta
+  const eA = (rt.i1 > rt.i && rt.i % 2 === 1) ? (rt.i + 1) >> 1 : rt.i >> 1;
+  const eB = (rt.i1 > rt.i && rt.i1 % 2 === 0) ? (rt.i1 - 1) >> 1 : rt.i1 >> 1;
+  const sg0 = segN(eC(eA)), sg1 = segN(eC(eB)), segTxt = sg0 === sg1 ? sg0 : sg0 + '–' + sg1;
   const sAt = segs.find(s => eC(rt.i >> 1) >= s.xa - 1e-9 && eC(rt.i >> 1) <= s.xb + 1e-9) || segs[segs.length - 1];
   const dAt = sAt ? (sAt.d + ((sAt.d2 !== undefined ? sAt.d2 : sAt.d) - sAt.d) * ((xt - sAt.xa) / ((sAt.xb - sAt.xa) || 1))) : 0;
   tiles.push({ l: '|τ| máx', v: fmtSI(si2u_stress(tm)), u: SU, n: XA(rt) + ' · ' + segTxt, hl: true });
   rows.push(['|τ|<sub>máx</sub>', `${fmtSI(si2u_stress(tm))} ${SU}`, XA(rt) + ` · r = ${fmtX(dAt * 500)} mm (${segTxt}) · ` + (st < 0 ? 'negativo' : 'positivo')]);
+  // τ por tramo (con 2 o más segmentos): valor al principio y al final de cada uno, con el signo de T;
+  // si dentro del tramo hay un |τ| mayor que en los extremos, también se dice dónde
+  if (segs.length >= 2) {
+    const tipoN = { maciza: 'maciza', hueca: 'hueca', variable: 'variable', huevaVar: 'hueca variable', compuesta: 'compuesta' };
+    segs.forEach((sg, si) => {
+      const els = [];
+      for (let e = 0; e < nEl; e++) { const c = eC(e); if (c >= sg.xa - 1e-9 && c <= sg.xb + 1e-9) els.push(e); }
+      if (!els.length) return;
+      const e0 = els[0], e1 = els[els.length - 1];
+      const t0 = (Math.sign(TL[e0]) || 1) * tauL[e0], t1 = (Math.sign(TR[e1]) || 1) * tauR[e1];
+      const xs = [], ts = [];
+      els.forEach(e => { xs.push(xN[e], xN[e + 1]); ts.push(tauL[e], tauR[e]); });
+      const ri = absMaxAt(ts, xs);
+      const extra = ri.m > Math.max(Math.abs(t0), Math.abs(t1)) * (1 + 1e-3) ? ` · |τ| máx ${fmtSI(si2u_stress(ri.m))} en ${fmtXAt(ri, fmtX, 'm')}` : '';
+      const v0 = fmtSI(si2u_stress(t0)), v1 = fmtSI(si2u_stress(t1)), cte = v0 === v1;   // τ constante en el tramo: un solo valor
+      rows.push([`τ en S${si + 1}`, cte ? v0 : `${v0} → ${v1}`,   // la unidad va en la nota: columna de valores angosta
+        `${SU} · x = ${fmtX(sg.xa)} → ${fmtX(sg.xb)} m · ${cte ? 'constante · ' : ''}${tipoN[tGetSecType(sg)] || ''}${extra}`]);
+    });
+  }
   // x₀ donde T = 0 (dentro de un tramo continuo)
   const x0s = [];
   for (let e = 0; e < nEl; e++) if (TL[e] * TR[e] < 0) x0s.push(xN[e] + (xN[e + 1] - xN[e]) * TL[e] / (TL[e] - TR[e]));

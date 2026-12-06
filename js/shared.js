@@ -870,6 +870,21 @@ function lectValueAt(data, x) {
   }
   return +data[n - 1].y;
 }
+// Si x cae en un salto de la serie (dos puntos con la misma x: par o fuerza puntual), los
+// valores a la izquierda y a la derecha; si no, null
+function lectJumpAt(data, x) {
+  if (!data || data.length < 2) return null;
+  const n = data.length, span = Math.abs(+data[n - 1].x - +data[0].x) || 1, tol = span * 1e-6;
+  for (let i = 0; i + 1 < n; i++) {
+    const a = +data[i].x, b = +data[i + 1].x;
+    if (Math.abs(a - b) <= span * 1e-12 && Math.abs(a - x) <= tol) {
+      let j = i + 1; while (j + 1 < n && Math.abs(+data[j + 1].x - a) <= span * 1e-12) j++;   // varios puntos en la misma x
+      const yl = +data[i].y, yr = +data[j].y, sc = Math.max(...data.map(q => Math.abs(+q.y))) || 1;
+      return Math.abs(yl - yr) > sc * 1e-6 ? [yl, yr] : null;
+    }
+  }
+  return null;
+}
 // índice más cercano a x en una lista de abscisas (en un salto, el de la derecha)
 function lectNearestIdx(xs, x) {
   let k = 0;
@@ -924,7 +939,12 @@ function lectSet(p, x, srcId, now) {
     const dd = ch ? ch.data.datasets[0].data : null;
     let y = dd ? lectValueAt(dd, st.x) : NaN;
     if (dd && isFinite(y)) { const mx = Math.max(...dd.map(q => Math.abs(+q.y))); if (Math.abs(y) <= mx * 1e-6) y = 0; }   // ruido de interpolación cerca de un cero
-    return `<span class="lect-v"><span class="lect-s" style="color:${s.col}">${s.sym}</span> <b>${fmtSI(y)}</b> <span class="lect-u">${s.unit}</span></span>`;
+    // en un salto, los dos lados: izquierda / derecha
+    const jp = dd ? lectJumpAt(dd, st.x) : null;
+    const mxj = jp ? Math.max(...dd.map(q => Math.abs(+q.y))) : 0;
+    const sg = v => Math.abs(v) <= mxj * 1e-6 ? '0' : (v > 0 ? '+' : '') + fmtSI(v);
+    const txt = jp ? `${sg(jp[0])} / ${sg(jp[1])}` : fmtSI(y);
+    return `<span class="lect-v"${jp ? ' title="Salto: valor a la izquierda / a la derecha de x"' : ''}><span class="lect-s" style="color:${s.col}">${s.sym}</span> <b>${txt}</b> <span class="lect-u">${s.unit}</span></span>`;
   }).concat((st.cfg.extra ? st.cfg.extra(st.x) : []).map(e => `<span class="lect-v"><span class="lect-s">${e.sym}</span> <b>${e.val}</b> <span class="lect-u">${e.unit}</span></span>`));
   const vEl = document.getElementById(p + 'LectV'); if (vEl) vEl.innerHTML = vals.join('');
   // anterior / siguiente

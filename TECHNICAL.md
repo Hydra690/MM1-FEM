@@ -226,6 +226,12 @@ Las reacciones se muestran en valor absoluto con su sentido (texto o flecha en e
   La ubicación de cada máximo sale de `absMaxAt(vals, xs)` (`shared.js`): valores a menos de 1e-6
   del máximo cuentan como empate y se toma el primero; si el empate cubre un tramo continuo se informa
   el tramo (`fmtXAt` → `x = a … b`). Así la x no depende del redondeo de cada navegador.
+  Torsión agrega, con dos o más tramos, τ al principio y al final de cada uno (`a → b`, o un solo
+  valor si es constante). Flexión agrega el giro en los apoyos que pueden girar y separa σ máx de
+  tracción y de compresión con su fibra (`sigExt`, armado en `flexion-solve.js`); si son iguales
+  queda una fila ±. Solo cambia cómo se muestran: los valores calculados son los mismos.
+- **Saltos en la lectura**: `lectJumpAt(data, x)` detecta dos puntos con la misma x y la lectura
+  muestra `izquierda / derecha`; lo menor que 1e-6 del salto se escribe 0.
 - **Celular (≤ 860 px)**: pestañas Datos / Resultados (`mobTab`), barra inferior con el máximo
   principal, campos de 44 px y Lectura en x fija debajo de las pestañas.
 
@@ -258,11 +264,14 @@ Las reacciones se muestran en valor absoluto con su sentido (texto o flecha en e
 - Adaptadores por módulo (`LAM._AD.t | f | e | b`): datos del proyecto para el QR, filas de DATOS y
   RESULTADOS (leídas de las tablas de máximos), diagramas, esquema y, en Barras, las tablas.
 - Hoja de 794 × 1123 px (A4 a 96 ppp); marco 20/10/10/10 mm; letras de al menos 2,5 mm (IRAM 4503);
-  rótulo de 46 mm con título, alumnos, grupo, **ID de cálculo** (hash FNV de los datos y la versión),
+  rótulo de 46 mm con título, logo de la app, alumnos, grupo, **ID de cálculo** (hash FNV de los datos y la versión),
   fecha, versión y QR (corrección M, módulo de 0,42 mm, nunca menos de 0,3 mm). Con más de 4 puntos
-  fijados, o diagramas demasiado bajos, la tabla de puntos pasa a una hoja 2.
-- Paletas `papel` (PDF y PNG claro) o `noche` (PNG oscuro), cambiadas dentro de una sola llamada
-  sincrónica para que la pantalla no parpadee.
+  fijados, o diagramas demasiado bajos, la tabla de puntos pasa a una hoja 2. El ancho de DATOS es el
+  natural (38–50 %), salvo que otro reparto deje más bajo el bloque más alto de DATOS / RESULTADOS.
+- Paletas `papel` (PDF y PNG claro) o `noche` (PDF y PNG oscuro), cambiadas dentro de una sola
+  llamada sincrónica para que la pantalla no parpadee.
+- Vista previa en el diálogo y **Pantalla completa** (`LAM.zoom`, `zoomFit`, `zoomClose`) con todas
+  las hojas; Esc cierra primero la pantalla completa y después el diálogo.
 - PNG a 300 ppp con las letras embebidas; PDF vectorial con jsPDF + svg2pdf.js y TTF recortados
   (`assets/fonts/pdf/`): Geist, Geist Mono, osifont y DejaVu Sans para griegas, flechas, ✓ y ⚠.
 - Desde una copia local (file:, localhost, redes privadas) el QR apunta a

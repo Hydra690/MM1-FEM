@@ -1202,7 +1202,7 @@ window.addEventListener('resize', () => {
 // aparte de la solución con las cargas tal como se ingresaron.
 function fRenderSummary(r) {
   const { reactions, axialReactions, xN, nEl, xs_m, M_data, MMaxVal, xMMax, v_nodes, th_nodes,
-          V_left, V_right, sigma_crit_nodes, tau_max_elem, N_elem_arr, L } = r;
+          V_left, V_right, sigma_crit_nodes, sigExt, tau_max_elem, N_elem_arr, L } = r;
   const FU = fForceLabel(), MU = fMomentLabel(), DU = fDeflLabel(), SU = fStressLabel();
   const X = x => `x = ${fmtX(fSpanFromSI(x))} ${fUnitSpan}`;
   const XA = r => fmtXAt(r, x => fmtX(fSpanFromSI(x)), fUnitSpan);   // x o tramo del |máx| (absMaxAt)
@@ -1264,7 +1264,21 @@ function fRenderSummary(r) {
   const vD = fmtSI(fDeflFromSI(Math.abs(v_nodes[iv])));
   tiles.push({ l: '|v| máx', v: vD, u: DU, n: X(xN[iv]) + (vAt ? ` · en ${names.get(vAt.id)}` : '') });
   rows.push(['|v|<sub>máx</sub>', `${vD} ${DU}`, vNote]);
-  rows.push(['|θ|<sub>máx</sub>', `${fmtSI(Math.abs(th_nodes[it]) * 1000)} mrad`, X(xN[it])]);
+  // giro en los apoyos que lo dejan libre (o con resorte): θ_A / θ_B …
+  const thSup = sorted.filter(s => !(s.restrictTheta && s.kTheta == null));
+  const thAtMax = thSup.find(s => fNodeNear(+s.x) === it);
+  // |θ| máx en un apoyo con varios apoyos que giran: ya está en la fila θ_A / θ_B (una fila menos)
+  if (!(thAtMax && thSup.length > 1))
+    rows.push(['|θ|<sub>máx</sub>', `${fmtSI(Math.abs(th_nodes[it]) * 1000)} mrad`, X(xN[it]) + (thAtMax ? ` · en el apoyo ${names.get(thAtMax.id)}` : '')]);
+  // con un solo apoyo que gira y el máximo justo ahí, la fila diría lo mismo dos veces
+  if (thSup.length && !(thSup.length === 1 && thAtMax)) {
+    const sgn = v => (v > 0 ? '+' : '') + fmtSI(v);
+    const tv = thSup.map(s => th_nodes[fNodeNear(+s.x)] * 1000);
+    const lbl = thSup.map(s => names.get(s.id));
+    // con varios apoyos la unidad va en la nota: la columna de valores queda angosta
+    rows.push([lbl.map(n => `θ<sub>${n}</sub>`).join(' / '), thSup.length === 1 ? `${sgn(tv[0])} mrad` : tv.map(sgn).join(' / '),
+      thSup.length === 1 ? X(+thSup[0].x) + ' · apoyo' : 'mrad · en los apoyos']);
+  }
   // σ y τ
   const rs = absMaxAt(sigma_crit_nodes, xN), is = rs.i;
   // valores por elemento: cada uno vale en todo el elemento (tramo de bordes xN[e]…xN[e+1]);
@@ -1277,9 +1291,27 @@ function fRenderSummary(r) {
     r.i = e0; return r;
   };
   const ru = elemMax(tau_max_elem);
+  // τ = V·Q/(I·b): si el elemento del máximo contiene el |V| máx, se informa esa x (y no el centro
+  // del elemento, que depende de la malla)
+  if (!(ru.x1 > ru.x0) && rV.x0 >= xN[ru.i] - 1e-12 && rV.x0 <= xN[ru.i + 1] + 1e-12) { ru.x0 = rV.x0; ru.x1 = rV.x1; }
   const sD = fmtSI(fStressFromSI(Math.abs(sigma_crit_nodes[is])));
   tiles.push({ l: '|σ| máx', v: sD, u: SU, n: XA(rs) + ' · fibra crítica' });
-  rows.push(['|σ|<sub>máx</sub>', `${sD} ${SU}`, XA(rs) + ' · fibra crítica, ' + (sigma_crit_nodes[is] >= 0 ? 'tracción' : 'compresión')]);
+  // σ máx de tracción y de compresión por separado, con su fibra (sigExt, flexion-solve.js)
+  if (sigExt && sigExt.xs.length) {
+    const sm = Math.max(...sigExt.pos, ...sigExt.neg.map(Math.abs)) || 1;
+    const rP = absMaxAt(sigExt.pos, sigExt.xs), rC = absMaxAt(sigExt.neg, sigExt.xs);
+    const same = rP.m > sm * 1e-9 && rC.m > sm * 1e-9 && Math.abs(rP.m - rC.m) <= sm * 1e-6 &&
+                 Math.abs(rP.x0 - rC.x0) <= (L || 1) * 1e-9 && Math.abs(rP.x1 - rC.x1) <= (L || 1) * 1e-9;
+    if (same) {   // sección simétrica sin N: el mismo valor con los dos signos, en una sola fila
+      const lado = f => ({ 'fibra superior': 'arriba', 'fibra inferior': 'abajo' })[f] || 'en la ' + f;
+      rows.push(['σ<sub>máx</sub>', `±${fmtSI(fStressFromSI(rP.m))} ${SU}`, `${XA(rP)} · (+) ${lado(sigExt.posF[rP.i])}, (−) ${lado(sigExt.negF[rC.i])}`]);
+    } else {
+      if (rP.m > sm * 1e-9) rows.push(['σ<sub>máx</sub> tracción', `+${fmtSI(fStressFromSI(rP.m))} ${SU}`, XA(rP) + ' · ' + sigExt.posF[rP.i]]);
+      if (rC.m > sm * 1e-9) rows.push(['σ<sub>máx</sub> compresión', `${fmtSI(fStressFromSI(-rC.m))} ${SU}`, XA(rC) + ' · ' + sigExt.negF[rC.i]]);
+    }
+  } else {
+    rows.push(['|σ|<sub>máx</sub>', `${sD} ${SU}`, XA(rs) + ' · fibra crítica, ' + (sigma_crit_nodes[is] >= 0 ? 'tracción' : 'compresión')]);
+  }
   rows.push(['|τ|<sub>máx</sub>', `${fmtSI(fStressFromSI(Math.abs(tau_max_elem[ru.i])))} ${SU}`, XA(ru) + ' · eje neutro (VQ/Ib)']);
   const NMax = N_elem_arr ? Math.max(0, ...Array.from(N_elem_arr).map(Math.abs)) : 0;
   if (NMax > 0) {
