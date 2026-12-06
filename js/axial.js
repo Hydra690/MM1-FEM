@@ -1430,118 +1430,107 @@ function eDrawSegPreview(s) {
 }
 
 // ── Section viewer (results panel, flexion-quality) ───────────
+// Sección en la x de la lectura (o en el centro del elemento), en SVG: la sección a escala y, a su
+// derecha, σ(y) con la misma escala vertical. En axial σ es la misma en toda la sección (N/A); en una
+// compuesta cada material tiene la misma deformación, así que σ = E·ε: el núcleo y el resto difieren.
+let eSecIdx = null;
 function eDrawSectionAt(eIdx) {
-  const cvs = document.getElementById('cvESection');
-  if (!cvs || !eLastSolveData) return;
-  const { N, sig, le, X } = eLastSolveData;
-  const eN = eLastSolveData.N.length;
-  const i   = Math.max(0, Math.min(eIdx, eN-1));
-  const xm  = X ? (X[i] + X[i+1]) / 2 : (i + 0.5) * le;
-
-  // Find segment (and interpolate for variable)
-  const seg = eSegs.find(s => xm >= s.xa-1e-9 && xm <= s.xb+1e-9) || eSegs[eSegs.length-1];
-  let sEff = seg;
+  const host = document.getElementById('eSecSvg');
+  if (!host || !eLastSolveData) return;
+  eSecIdx = eIdx;
+  try {
+  const d = eLastSolveData, { N, sig, eps, X } = d;
+  const i = Math.max(0, Math.min(eIdx, N.length - 1));
+  const xa = X ? X[i] : i * d.le, xb = X ? X[i + 1] : (i + 1) * d.le, xm = (xa + xb) / 2;
+  const x = (typeof eReadX === 'number' && eReadX >= xa - 1e-9 && eReadX <= xb + 1e-9) ? eReadX : xm;
+  const seg = eSegs.find(q => xm >= q.xa - 1e-9 && xm <= q.xb + 1e-9) || eSegs[eSegs.length - 1];
+  let sE = seg;
   if (seg.variable) {
-    const t = (seg.xb-seg.xa) > 1e-12 ? (xm-seg.xa)/(seg.xb-seg.xa) : 0;
-    const ip = (a,b) => a + (b!==undefined?b-a:0)*t;
-    sEff = { ...seg, d:ip(seg.d,seg.d2), di:ip(seg.di||0,seg.di2),
-              b:ip(seg.b,seg.b2), h:ip(seg.h,seg.h2), t:ip(seg.t||0.005,seg.t2) };
+    const t = (seg.xb - seg.xa) > 1e-12 ? Math.max(0, Math.min(1, (x - seg.xa) / (seg.xb - seg.xa))) : 0;
+    const ip = (a, b) => a + (b !== undefined ? b - a : 0) * t;
+    sE = { ...seg, d: ip(seg.d, seg.d2), di: ip(seg.di || 0, seg.di2), b: ip(seg.b, seg.b2), h: ip(seg.h, seg.h2), t: ip(seg.t || 0.005, seg.t2) };
   }
+  const st = eGetSecType(sE);
+  // N en x (lineal dentro del elemento si hay carga repartida) y σ = N/A en esa x
+  const Nx = d.ends ? d.ends.NL[i] + (d.ends.NR[i] - d.ends.NL[i]) * ((xb - xa) > 1e-15 ? (x - xa) / (xb - xa) : 0) : N[i];
+  const A = eComputeA(sE);
+  const comp = st === 'compRect' || st === 'compCirc';
+  const E1 = sE.E || 200e9, E2 = sE.E2 || E1;
+  let Ain = 0;
+  if (st === 'compRect') Ain = Math.min((sE.bI || 0.03) * (sE.hI || 0.05), A * 0.9);
+  if (st === 'compCirc') Ain = Math.min(Math.PI * (sE.di || 0.03) ** 2 / 4, A * 0.9);
+  const EA = comp ? E1 * (A - Ain) + E2 * Ain : E1 * A;
+  const epsx = Nx / Math.max(EA, 1e-30);
+  const sOut = comp ? E1 * epsx : Nx / Math.max(A, 1e-30), sIn = comp ? E2 * epsx : sOut;
+  const sMax = Math.max(Math.abs(sOut), Math.abs(sIn), 1e-30);
+  const state = Math.abs(Nx) < 1e-9 * Math.max(...N.map(Math.abs), 1) ? 'sin carga' : Nx > 0 ? 'tracción' : 'compresión';
 
-  const Nval = N[i] || 0;
-  const sv   = sig[i] || 0;
-  const sigMax = Math.max(...eLastSolveData.sig.map(Math.abs), 1e-15);
-  const rel  = Math.min(1, Math.abs(sv)/sigMax);
-  const alpha = 0.18 + rel*0.65;
-  const isZero = Math.abs(sv) < sigMax*1e-4;
-  const isTen  = sv > 0;
-  const fCol   = isZero ? `rgba(80,212,184,${alpha})` : isTen ? `rgba(240,100,80,${alpha})` : `rgba(80,160,240,${alpha})`;
-  const sCol   = isZero ? TH.c('teal') : isTen ? TH.c('red') : TH.c('blue');
-
-  const dpr = window.devicePixelRatio || 1;
-  const W = cvs.offsetWidth || 150, H = cvs.offsetHeight || 150;
-  cvs.width = W*dpr; cvs.height = H*dpr;
-  const ctx = cvs.getContext('2d');
-  ctx.scale(dpr, dpr);
-  ctx.clearRect(0, 0, W, H);
-
-  // Same scaling logic as preview
-  const st = eGetSecType(sEff);
-  let H_tot, B_tot;
-  if (st==='circ'||st==='circH'||st==='compCirc') { H_tot=sEff.d||0.05; B_tot=sEff.d||0.05; }
-  else { H_tot=sEff.h||0.08; B_tot=sEff.b||0.05; }
-  const pad=14, labW=0;
-  const drawW=W-pad*2, drawH=H-pad*2-18;
-  const sc = Math.min(drawW/B_tot, drawH/H_tot)*0.82;
-  const cx  = W/2;
-  const yBot = pad + drawH/2 + H_tot*sc/2;
-  const toY  = yf => yBot - yf*sc;
-
-  // Draw shape with stress color
-  if (st==='circ'||st==='compCirc') {
-    const r=(sEff.d||0.05)/2*sc, pcy=toY((sEff.d||0.05)/2);
-    ctx.fillStyle=fCol; ctx.strokeStyle=sCol; ctx.lineWidth=2;
-    ctx.beginPath(); ctx.arc(cx,pcy,r,0,Math.PI*2); ctx.fill(); ctx.stroke();
-    if (st==='compCirc'&&(sEff.di||0)>0) {
-      const ri=(sEff.di||0)/2*sc;
-      const f2=isZero?TH.rgba('acc',0.20):TH.rgba('acc',0.30);
-      ctx.fillStyle=f2; ctx.strokeStyle=TH.rgba('acc',0.90); ctx.lineWidth=1.5;
-      ctx.beginPath(); ctx.arc(cx,pcy,Math.max(2,ri),0,Math.PI*2); ctx.fill(); ctx.stroke();
-    }
-    ctx.fillStyle=TH.rgba('txt',0.35); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText('⌀'+((sEff.d||0.05)*100).toFixed(2)+'cm', cx, pcy+r+12);
-  } else if (st==='circH') {
-    const ro=(sEff.d||0.05)/2*sc, ri=Math.max(2,(sEff.di||0)/2*sc);
-    const pcy=toY((sEff.d||0.05)/2);
-    ctx.beginPath(); ctx.arc(cx,pcy,ro,0,Math.PI*2); ctx.arc(cx,pcy,ri,0,Math.PI*2,true);
-    ctx.fillStyle=fCol; ctx.fill('evenodd');
-    ctx.strokeStyle=sCol; ctx.lineWidth=2;
-    ctx.beginPath(); ctx.arc(cx,pcy,ro,0,Math.PI*2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx,pcy,ri,0,Math.PI*2); ctx.stroke();
-    ctx.fillStyle=TH.rgba('txt',0.35); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText('D='+((sEff.d||0.05)*100).toFixed(2)+' d='+((sEff.di||0)*100).toFixed(2)+'cm', cx, pcy+ro+12);
-  } else if (st==='rect') {
-    const pw=(sEff.b||0.05)*sc, ph=(sEff.h||0.08)*sc;
-    const ox=cx-pw/2, oy=toY(sEff.h||0.08);
-    ctx.fillStyle=fCol; ctx.strokeStyle=sCol; ctx.lineWidth=2;
-    ctx.fillRect(ox,oy,pw,ph); ctx.strokeRect(ox,oy,pw,ph);
-    ctx.fillStyle=TH.rgba('txt',0.35); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText(((sEff.b||0.05)*100).toFixed(2)+'×'+((sEff.h||0.08)*100).toFixed(2)+'cm', cx, oy+ph+12);
-  } else if (st==='rectH') {
-    const B=sEff.b||0.05, Hh=sEff.h||0.08, t=Math.min(sEff.t||0.005,B/2-1e-4,Hh/2-1e-4);
-    const tp=t*sc, ox=cx-B*sc/2, oy=toY(Hh), ow=B*sc, oh=Hh*sc;
-    ctx.fillStyle=fCol; ctx.strokeStyle=sCol; ctx.lineWidth=2;
-    ctx.fillRect(ox,oy+oh-tp,ow,tp); ctx.fillRect(ox,oy,ow,tp);
-    ctx.fillRect(ox,oy+tp,tp,oh-2*tp); ctx.fillRect(ox+ow-tp,oy+tp,tp,oh-2*tp);
-    ctx.strokeRect(ox,oy,ow,oh);
-    ctx.strokeStyle=sCol+'80'; ctx.lineWidth=1;
-    ctx.strokeRect(ox+tp,oy+tp,ow-2*tp,oh-2*tp);
-    ctx.fillStyle=TH.rgba('txt',0.35); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText(((B*100).toFixed(2))+'×'+((Hh*100).toFixed(2))+' t='+((t*100).toFixed(2))+'cm', cx, oy+oh+12);
-  } else if (st==='compRect') {
-    const B=sEff.b||0.05, Hh=sEff.h||0.08;
-    const bI=sEff.bI||B*0.6, hI=sEff.hI||Hh*0.6;
-    const ox=cx-B*sc/2, oy=toY(Hh), ow=B*sc, oh=Hh*sc;
-    ctx.fillStyle=fCol; ctx.strokeStyle=sCol; ctx.lineWidth=2;
-    ctx.fillRect(ox,oy,ow,oh); ctx.strokeRect(ox,oy,ow,oh);
-    const oxi=cx-bI*sc/2, oyi=toY(Hh/2+hI/2), owi=bI*sc, ohi=hI*sc;
-    ctx.fillStyle=TH.rgba('acc',0.25); ctx.strokeStyle=TH.rgba('acc',0.90); ctx.lineWidth=1.5;
-    ctx.fillRect(oxi,oyi,owi,ohi); ctx.strokeRect(oxi,oyi,owi,ohi);
-    ctx.fillStyle=TH.rgba('txt',0.35); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText(((B*100).toFixed(2))+'×'+((Hh*100).toFixed(2))+'cm', cx, oy+oh+12);
+  // ── geometría ──
+  const circ = st === 'circ' || st === 'circH' || st === 'compCirc';
+  const H_tot = circ ? (sE.d || 0.05) : (sE.h || 0.08), B_tot = circ ? (sE.d || 0.05) : (sE.b || 0.05);
+  const W = Math.max(300, host.clientWidth || 600), mob = W < 520;
+  const top = 34, bot = 40, Hmax = mob ? 200 : 220;
+  const zSmax = Math.min(W * 0.36, 220);
+  let sc = Math.min((zSmax - 60) / B_tot, (Hmax - top - bot) / H_tot);
+  const secH = H_tot * sc, H = Math.round(Math.max(150, secH + top + bot + 10));
+  const yBot = top + 6 + secH, toY = yr => yBot - yr * sc;          // yr desde la fibra inferior
+  const zS = Math.max(110, Math.min(zSmax, B_tot * sc + 64)), cx = 30 + (zS - 30 - 20) / 2;
+  const f1 = v => (+v).toFixed(1);
+  const C = { ink: TH.c('txt'), ink2: TH.c('txt2'), ink3: TH.c('txt3'), beam: TH.c('beam'), cap: TH.c('cylcap'), bg: TH.c('bg2'), red: TH.c('red'), ax: TH.rgba('txt', 0.45) };
+  const MONO = 'font-family="Geist Mono, ui-monospace, monospace"';
+  const Tx = (x, y, t, o = {}) => `<text x="${f1(x)}" y="${f1(y)}" ${MONO} font-size="${o.size || 11.5}" fill="${o.fill || C.ink3}"${o.anchor ? ` text-anchor="${o.anchor}"` : ''}>${t}</text>`;
+  const dimS = v => { const t = fmtSI(aDimFromSI(v), 4, 2); return /·10/.test(t) ? t : t.replace(/(,\d*?)0+$/, '$1').replace(/,$/, ''); };
+  const DU = aUnitDim;
+  const o = [];
+  const core = TH.rgba('acc', 0.22);
+  let desc = '';
+  if (circ) {
+    const R = H_tot / 2 * sc, cy = toY(H_tot / 2);
+    o.push(`<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(R)}" fill="${C.cap}" stroke="${C.beam}" stroke-width="1.6"/>`);
+    if (st === 'circH') o.push(`<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1((sE.di || 0) / 2 * sc)}" fill="${C.bg}" stroke="${C.beam}" stroke-width="1.2"/>`);
+    if (st === 'compCirc') o.push(`<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1((sE.di || 0.03) / 2 * sc)}" fill="${core}" stroke="${C.ink2}" stroke-width="1.2" stroke-dasharray="3 3"/>`);
+    desc = (st === 'circH' ? 'circular hueca Ø ' + dimS(sE.d || 0.05) + ' / ' + dimS(sE.di || 0) : st === 'compCirc' ? 'compuesta Ø ' + dimS(sE.d || 0.05) + ' · núcleo Ø ' + dimS(sE.di || 0.03) : 'circular Ø ' + dimS(sE.d || 0.05)) + ' ' + DU;
+  } else {
+    const b = B_tot, h = H_tot, x0 = cx - b * sc / 2, y0 = toY(h);
+    o.push(`<rect x="${f1(x0)}" y="${f1(y0)}" width="${f1(b * sc)}" height="${f1(h * sc)}" fill="${C.cap}" stroke="${C.beam}" stroke-width="1.6"/>`);
+    if (st === 'rectH') { const t = Math.min(sE.t || 0.005, b / 2 - 1e-4, h / 2 - 1e-4); o.push(`<rect x="${f1(x0 + t * sc)}" y="${f1(y0 + t * sc)}" width="${f1((b - 2 * t) * sc)}" height="${f1((h - 2 * t) * sc)}" fill="${C.bg}" stroke="${C.beam}" stroke-width="1.2"/>`); desc = 'cajón ' + dimS(b) + ' × ' + dimS(h) + ' · e ' + dimS(t) + ' ' + DU; }
+    else if (st === 'compRect') { const bi = sE.bI || b * 0.6, hi = sE.hI || h * 0.6; o.push(`<rect x="${f1(cx - bi * sc / 2)}" y="${f1(toY(h / 2 + hi / 2))}" width="${f1(bi * sc)}" height="${f1(hi * sc)}" fill="${core}" stroke="${C.ink2}" stroke-width="1.2" stroke-dasharray="3 3"/>`); desc = 'compuesta ' + dimS(b) + ' × ' + dimS(h) + ' · núcleo ' + dimS(bi) + ' × ' + dimS(hi) + ' ' + DU; }
+    else desc = 'rectangular ' + dimS(b) + ' × ' + dimS(h) + ' ' + DU;
   }
-
-  // Stress info
-  const stateStr = isZero ? '—' : isTen ? 'Tracción' : 'Compresión';
-  document.getElementById('eSecXBadge').textContent = 'x = ' + xm.toFixed(4) + ' m';
-  document.getElementById('eSecInfo').innerHTML = `
-    <div style="display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-family:var(--mono);font-size:10px">
-      <span style="color:var(--txt3)">x</span><span>${xm.toFixed(4)} m</span>
-      <span style="color:var(--txt3)">N</span><span style="color:${isTen?TH.c('orange'):TH.c('blue')}">${aFfmt(Nval)} ${aUnitForce}</span>
-      <span style="color:var(--txt3)">σ</span><span style="color:${sCol}">${aStressFromSI(sv).toFixed(4)} ${aStressLbl()}</span>
-      <span style="color:var(--txt3)">A</span><span>${((eLastSolveData.Ae_arr?.[i] ?? eComputeA(sEff))*1e4).toFixed(4)} cm²</span>
-      <span style="color:var(--txt3)">Estado</span><span style="color:${sCol}">${stateStr}</span>
-    </div>`;
+  const xL = cx - B_tot * sc / 2;
+  o.push(Tx(cx, yBot + 18, dimS(B_tot) + ' ' + DU, { anchor: 'middle' }));
+  o.push(`<line x1="${f1(xL - 12)}" y1="${f1(yBot)}" x2="${f1(xL - 12)}" y2="${f1(yBot - secH)}" stroke="${C.ink3}" stroke-width="1"/><line x1="${f1(xL - 16)}" y1="${f1(yBot)}" x2="${f1(xL - 8)}" y2="${f1(yBot)}" stroke="${C.ink3}" stroke-width="1"/><line x1="${f1(xL - 16)}" y1="${f1(yBot - secH)}" x2="${f1(xL - 8)}" y2="${f1(yBot - secH)}" stroke="${C.ink3}" stroke-width="1"/>`);
+  o.push(`<text x="${f1(xL - 18)}" y="${f1(yBot - secH / 2)}" ${MONO} font-size="11.5" fill="${C.ink3}" text-anchor="middle" transform="rotate(-90 ${f1(xL - 18)} ${f1(yBot - secH / 2)})">${dimS(H_tot)} ${DU}</text>`);
+  // ── σ(y): uniforme (o escalonada en la compuesta), + tracción a la derecha ──
+  const gx = zS + Math.min(150, (W - zS) * 0.42), gR = Math.min(170, W - gx - 96);
+  const sX = v => gx + v / sMax * gR;
+  o.push(`<line x1="${f1(gx)}" y1="${f1(yBot + 8)}" x2="${f1(gx)}" y2="${f1(yBot - secH - 8)}" stroke="${C.ax}" stroke-width="1.2"/>`);
+  o.push(Tx(gx, top - 14, 'σ [' + aStressLbl() + ']', { anchor: 'middle', fill: C.red }));
+  o.push(Tx(gx - 6, yBot + 30, mob ? '−' : '− compr.', { size: 10.5, anchor: 'end' }) + Tx(gx + 6, yBot + 30, mob ? '+ tracción' : '+ tracc.', { size: 10.5 }));
+  const band = (y1, y2, v, op = 0.22) => {
+    o.push(`<rect x="${f1(Math.min(gx, sX(v)))}" y="${f1(toY(y2))}" width="${f1(Math.abs(sX(v) - gx))}" height="${f1((y2 - y1) * sc)}" fill="${C.red}" opacity="${op}"/>`);
+    o.push(`<line x1="${f1(sX(v))}" y1="${f1(toY(y1))}" x2="${f1(sX(v))}" y2="${f1(toY(y2))}" stroke="${C.red}" stroke-width="2"/>`);
+  };
+  const fs = v => (v > 0 ? '+' : '') + fmtSI(aStressFromSI(v));
+  const lab = (v, y, extra) => { const t = fs(v) + (extra || ''), x = sX(v), right = v >= 0; o.push(Tx(right ? x + 7 : x - 7, y, t, { size: 12, fill: C.ink, anchor: right ? null : 'end' })); };
+  if (comp) {
+    const hi = circ ? (sE.di || 0.03) : (sE.hI || H_tot * 0.6), yi1 = (H_tot - hi) / 2, yi2 = (H_tot + hi) / 2;
+    band(0, yi1, sOut); band(yi2, H_tot, sOut); band(yi1, yi2, sIn, 0.3);
+    o.push(`<line x1="${f1(sX(sOut))}" y1="${f1(toY(yi1))}" x2="${f1(sX(sIn))}" y2="${f1(toY(yi1))}" stroke="${C.red}" stroke-width="1" stroke-dasharray="2 2"/><line x1="${f1(sX(sOut))}" y1="${f1(toY(yi2))}" x2="${f1(sX(sIn))}" y2="${f1(toY(yi2))}" stroke="${C.red}" stroke-width="1" stroke-dasharray="2 2"/>`);
+    lab(sOut, toY(H_tot) + 12, mob ? '' : ' exterior');
+    lab(sIn, toY(H_tot / 2) + 4, mob ? '' : ' núcleo');
+  } else {
+    band(0, H_tot, sOut);
+    lab(sOut, toY(H_tot / 2) + 4);
+  }
+  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Sección ${desc} en x = ${fmtX(aLfromSI(x))} ${aUnitLen}: σ ${fs(sOut)} ${aStressLbl()}${comp ? ', núcleo ' + fs(sIn) : ''}, ${state}" style="display:block">${o.join('')}</svg>`;
+  document.getElementById('eSecXBadge').textContent = 'S' + (eSegs.indexOf(seg) + 1) + ' · ' + desc;
+  document.getElementById('eSecXTitle').textContent = 'x = ' + fmtX(aLfromSI(x)) + ' ' + aUnitLen;
+  const aU = aUnitDim + '²';
+  const parts = [`N = <b style="color:var(--blue)">${fmtSI(aFfromSI(Nx))} ${aUnitForce}</b> (${state})`, `A = ${fmtSI(A / (_aDim[aUnitDim] ** 2))} ${aU}`, `ε = ${fmtSI(epsx * 1e6)} µε`,
+    comp ? `σ = E·ε: exterior E = ${fmtSI(aEfromSI(E1))}, núcleo E = ${fmtSI(aEfromSI(E2))} ${aELbl()}` : 'σ = N / A, igual en toda la sección'];
+  document.getElementById('eSecInfo').innerHTML = parts.map(t => `<span>${t}</span>`).join('');
+  } catch (e) { console.warn('eDrawSectionAt error:', e); }
 }
 
 const E_CHART_SYM = { ecN: '|N|', ecU: '|u|', ecSig: '|σ|', ecEps: '|ε|' };
@@ -1736,7 +1725,11 @@ function eSchemeSVG(W, selX, span, extra = 0) {
   const bc = eIBC(), kd = eKinds(bc);
   // extremos visuales de cada tramo: las uniones con holgura o resorte separan los tramos
   const gapPx = i => { const t = eIfTypeAt(i); return t === 'spr' && eSprings[i] > 0 ? 13 : t === 'gap' && (eGaps[i] || 0) > 1e-15 ? 4 : 0; };
-  const xs0 = sg.map((s, i) => sx(s.xa) + (i ? gapPx(i - 1) : 0)), xs1 = sg.map((s, i) => sx(s.xb) - (i < sg.length - 1 ? gapPx(i) : 0));
+  // vista como en Torsión: desde −x y de frente; el extremo derecho de un tramo circular es una silueta
+  // redondeada (sobresale 0,34·R), así que con holgura o resorte el tramo se corta antes para que se vea la separación
+  const isRs = s => { const st = s.secType || 'circ'; return st.startsWith('rect') || st === 'compRect'; };
+  const rxEnd = s => isRs(s) ? 0 : 0.34 * half(s, 1), rxIni = s => isRs(s) ? 0 : 0.34 * half(s, 0);
+  const xs0 = sg.map((s, i) => sx(s.xa) + (i && gapPx(i - 1) ? gapPx(i - 1) + rxIni(s) : 0)), xs1 = sg.map((s, i) => sx(s.xb) - (i < sg.length - 1 && gapPx(i) ? gapPx(i) + rxEnd(s) : 0));
   // ── f(x): franja arriba del eje, flechitas sobre el eje ──
   let fmax = 0;
   const fOf = l => x => l.tipo === 'dis' ? (+l.val || 0) : (+l.va || 0) + ((+l.vb || 0) - (+l.va || 0)) * (x - (+l.xa || 0)) / (((+l.xb || L) - (+l.xa || 0)) || 1);
@@ -1769,34 +1762,44 @@ function eSchemeSVG(W, selX, span, extra = 0) {
   const gidR = gid + 'r';
   body.push(`<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${TH.c('cyl1')}"/><stop offset=".28" stop-color="${TH.c('cyl2')}"/><stop offset=".55" stop-color="${TH.c('cyl3')}"/><stop offset="1" stop-color="${TH.c('cyl4')}"/></linearGradient>` +
     `<linearGradient id="${gidR}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${TH.c('cyl2')}"/><stop offset="1" stop-color="${TH.c('cyl3')}"/></linearGradient></defs>`);
-  sg.forEach((s, i) => {
-    const st = s.secType || 'circ', isR = st.startsWith('rect') || st === 'compRect';
+  // de derecha a izquierda: lo de la izquierda queda más cerca y tapa (escalón que baja: la silueta del grueso
+  // tapa el arranque del fino; escalón que sube o tramo separado: se ve la cara izquierda, con el hueco si hay)
+  const ARC = (x, R, side) => `M${r1(x)},${r1(yb - R)} A${r1(0.34 * R)},${r1(R)} 0 0 ${side > 0 ? 1 : 0} ${r1(x)},${r1(yb + R)}`;
+  for (let i = sg.length - 1; i >= 0; i--) {
+    const s = sg[i], st = s.secType || 'circ', isR = isRs(s);
     const x0 = xs0[i], x1 = xs1[i], Ra = half(s, 0), Rb = half(s, 1);
-    body.push(`<polygon points="${r1(x0)},${r1(yb - Ra)} ${r1(x1)},${r1(yb - Rb)} ${r1(x1)},${r1(yb + Rb)} ${r1(x0)},${r1(yb + Ra)}" fill="url(#${isR ? gidR : gid})"${isR ? ` stroke="${C.beam}" stroke-width="1.4"` : ''}/>`);
-    if (!isR) body.push(S.line(x0, yb - Ra, x1, yb - Rb, C.beam, 1.6) + S.line(x0, yb + Ra, x1, yb + Rb, C.beam, 1.6));
+    const nxt = sg[i + 1], prv = sg[i - 1], sepR = !!nxt && gapPx(i) > 0, sepL = !!prv && gapPx(i - 1) > 0;
+    const round = !isR && (nxt || !(kd.B === 'emp' && !(eGapB > 0)));
+    const rxb = 0.34 * Rb;
+    if (isR) body.push(`<polygon points="${r1(x0)},${r1(yb - Ra)} ${r1(x1)},${r1(yb - Rb)} ${r1(x1)},${r1(yb + Rb)} ${r1(x0)},${r1(yb + Ra)}" fill="url(#${gidR})" stroke="${C.beam}" stroke-width="1.4"/>`);
+    else {
+      body.push(`<path d="M${r1(x0)},${r1(yb - Ra)} L${r1(x1)},${r1(yb - Rb)}` + (round ? ` A${r1(rxb)},${r1(Rb)} 0 0 1 ${r1(x1)},${r1(yb + Rb)}` : ` L${r1(x1)},${r1(yb + Rb)}`) + ` L${r1(x0)},${r1(yb + Ra)} Z" fill="url(#${gid})"/>`);
+      body.push(S.line(x0, yb - Ra, x1, yb - Rb, C.beam, 1.6) + S.line(x0, yb + Ra, x1, yb + Rb, C.beam, 1.6));
+    }
     const ia = inner(s, 0), ib = inner(s, 1);
     if (ia > 0) {
       const comp = st.startsWith('comp'), dash = comp ? 'stroke-dasharray="2 3"' : 'stroke-dasharray="6 4"';
       [-1, 1].forEach(q => body.push(S.line(x0 + 2, yb + q * ia, x1 - 2, yb + q * ib, comp ? C.ink2 : C.beam, 1, dash + ' opacity=".8"')));
     }
-    // tapa derecha (circular) si el tramo siguiente no la tapa
-    const nxt = sg[i + 1], sepRight = i < sg.length - 1 && gapPx(i) > 0;
-    if (!isR && (!nxt || sepRight || half(nxt, 0) < Rb - 0.5) && !(!nxt && kd.B === 'emp' && !(eGapB > 0))) {
-      body.push(`<ellipse cx="${r1(x1)}" cy="${r1(yb)}" rx="${r1(0.34 * Rb)}" ry="${r1(Rb)}" fill="${C.cap}" stroke="${C.beam}" stroke-width="1.4"/>`);
-      if (ib > 0 && st === 'circH') body.push(`<ellipse cx="${r1(x1)}" cy="${r1(yb)}" rx="${r1(0.34 * ib)}" ry="${r1(ib)}" fill="${C.bg}" stroke="${C.beam}" stroke-width="1.1"/>`);
-    } else if (!isR && nxt && !sepRight && Math.abs(half(nxt, 0) - Rb) <= 0.5) {
-      body.push(`<path d="M${r1(x1)},${r1(yb - Rb)} A${r1(0.34 * Rb)},${r1(Rb)} 0 0 1 ${r1(x1)},${r1(yb + Rb)}" fill="none" stroke="${C.beam}" stroke-width="1.3"/>`);
+    if (round) {
+      const junta = nxt && !sepR && !isRs(nxt) && Math.abs(half(nxt, 0) - Rb) <= 0.5;
+      body.push(`<path d="${ARC(x1, Rb, 1)}" fill="none" stroke="${C.beam}" stroke-width="${junta ? 1.3 : 1.5}"/>`);
+      if (junta) body.push(`<path d="${ARC(x1, Rb, -1)}" fill="none" stroke="${C.beam}" stroke-width="1" stroke-dasharray="3 3" opacity=".6"/>`);
     }
-    if (i && !isR && gapPx(i - 1) === 0 && Ra > half(sg[i - 1], 1) + 0.5)
-      body.push(`<path d="M${r1(x0)},${r1(yb - Ra)} A${r1(0.34 * Ra)},${r1(Ra)} 0 0 1 ${r1(x0)},${r1(yb + Ra)}" fill="none" stroke="${C.beam}" stroke-width="1.5"/>`);
-    lab.add([x0, yb - Math.max(Ra, Rb) - 1, x1, yb + Math.max(Ra, Rb) + 1]);
-  });
+    const faceL = !isR && (prv ? (sepL || half(prv, 1) < Ra - 0.5) : (kd.A !== 'emp' || eGapA > 0));
+    if (faceL) {
+      body.push(`<ellipse cx="${r1(x0)}" cy="${r1(yb)}" rx="${r1(0.34 * Ra)}" ry="${r1(Ra)}" fill="${C.cap}" stroke="${C.beam}" stroke-width="1.4"/>`);
+      if (ia > 0 && st === 'circH') body.push(`<ellipse cx="${r1(x0)}" cy="${r1(yb)}" rx="${r1(0.34 * ia)}" ry="${r1(ia)}" fill="${C.bg}" stroke="${C.beam}" stroke-width="1.1"/>`);
+      if (ia > 0 && st === 'compCirc') body.push(`<ellipse cx="${r1(x0)}" cy="${r1(yb)}" rx="${r1(0.34 * ia)}" ry="${r1(ia)}" fill="none" stroke="${C.ink2}" stroke-width="1" stroke-dasharray="2 2"/>`);
+    }
+    lab.add([x0 - (faceL ? 0.34 * Ra : 0), yb - Math.max(Ra, Rb) - 1, x1 + (round ? rxb : 0), yb + Math.max(Ra, Rb) + 1]);
+  }
   body.push(S.line(sx(0) - 12, yb, sx(L) + 12, yb, C.ink3, 0.8, 'stroke-dasharray="14 3 2 3" opacity=".9"'));
   // ── uniones con resorte u holgura ──
   for (let i = 0; i < sg.length - 1; i++) {
     const t = eIfTypeAt(i), xj = sx(sg[i].xb);
     if (t === 'spr' && eSprings[i] > 0) {
-      const a = xs1[i], b = xs0[i + 1], zz = [[a, yb]];
+      const a = xs1[i] + rxEnd(sg[i]), b = xs0[i + 1], zz = [[a, yb]];
       for (let q = 1; q <= 6; q++) zz.push([a + (b - a) * q / 7, yb + (q % 2 ? -6 : 6)]);
       zz.push([b, yb]);
       front.push(`<polyline points="${zz.map(p => r1(p[0]) + ',' + r1(p[1])).join(' ')}" fill="none" stroke="${C.spring}" stroke-width="1.8" stroke-linejoin="round"/>`);
@@ -1841,10 +1844,12 @@ function eSchemeSVG(W, selX, span, extra = 0) {
     const an = side < 0 ? 'start' : 'end';
     jobs.push(() => placeBest([txt], C.acc, [[X - side * 4, yb - Rmax - 12, an], [X - side * 4, yb + Rmax + 40, an], [X - side * 4, yb - Rmax - 28, an], [X - side * 40, yb - Rmax - 12, an], [X - side * 4, yb + Rmax + 56, an]], 400, compact));
   };
-  if (kd.A === 'emp') { wall(sx(0) - (eGapA > 0 ? 5 : 0), -1); if (eGapA > 0) gapEnd(sx(0), -1, eGapA, 'A'); }
+  const rxA = rxIni(sg[0]);                                // A con holgura: el muro queda afuera de la cara visible
+  if (kd.A === 'emp') { wall(sx(0) - (eGapA > 0 ? 5 + rxA : 0), -1); if (eGapA > 0) gapEnd(sx(0) - rxA, -1, eGapA, 'A'); }
   else if (kd.A === 'res') spring(sx(0), -1, eGetKA(), 'A');
-  if (kd.B === 'emp') { wall(sx(L) + (eGapB > 0 ? 5 : 0), 1); if (eGapB > 0) gapEnd(sx(L), 1, eGapB, 'B'); }
-  else if (kd.B === 'res') spring(sx(L), 1, eGetKB(), 'B');
+  const rxB = rxEnd(sg[sg.length - 1]);                   // B: el muro (con holgura) o el resorte arrancan en la punta de la silueta
+  if (kd.B === 'emp') { wall(sx(L) + (eGapB > 0 ? 5 + rxB : 0), 1); if (eGapB > 0) gapEnd(sx(L) + rxB, 1, eGapB, 'B'); }
+  else if (kd.B === 'res') spring(sx(L) + rxB, 1, eGetKB(), 'B');
   // ── cargas puntuales ──
   eLoads.filter(l => (l.tipo || 'pun') === 'pun').forEach(l => {
     const val = +l.val || 0; if (!val) return;
@@ -2741,5 +2746,5 @@ function aInit() {
 
 // ── Resize ────────────────────────────────────────────────────
 function aOnResize() {
-  if(aCurSub==='ejes') eDrawDiagram(); else bDrawTruss(bLastSolveData);
+  if(aCurSub==='ejes') { eDrawDiagram(); if (eLastSolveData && eSecIdx !== null) eDrawSectionAt(eSecIdx); } else bDrawTruss(bLastSolveData);
 }

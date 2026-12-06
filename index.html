@@ -84,9 +84,10 @@
 
 <!-- ═══════════ TORSION MODULE ═══════════════════════════════ -->
 <div id="moduleTorsion" class="main has-mob">
-<div class="mob-tabs" role="tablist" aria-label="Torsión: datos o resultados">
+<div class="mob-tabs" role="tablist" aria-label="Torsión: datos, resultados o malla">
   <button type="button" role="tab" id="tMobTabD" aria-selected="true" aria-controls="tAside" onclick="mobTab('t','datos')">Datos</button>
   <button type="button" role="tab" id="tMobTabR" aria-selected="false" aria-controls="resPanel" tabindex="-1" onclick="mobTab('t','res')">Resultados</button>
+  <button type="button" role="tab" id="tMobTabM" aria-selected="false" aria-controls="tDiscCard" tabindex="-1" onclick="mobTab('t','malla')" hidden>Malla</button>
 </div>
 <div class="mob-bar" id="tMobBar" hidden>
   <span id="tMobMax"></span>
@@ -258,26 +259,22 @@
       </div>
     </div>
 
-    <!-- ── SECTION TRANSVERSAL PANEL ─────────────────────────── -->
+    <!-- ── SECCIÓN Y MÁXIMOS (dos columnas en pantallas anchas) ─── -->
+    <div class="sec-row">
     <div class="stp-card" id="stpCard">
       <div class="stp-head">
-        <p class="stp-title">
-          <span class="dot" style="background:var(--red)"></span>
-          Sección transversal &amp; diagrama τ(r)
-        </p>
-        <span class="stp-xbadge" id="stpXBadge">— hacé clic en un gráfico —</span>
+        <p class="stp-title"><span class="dot" style="background:var(--red)"></span>Sección en <span id="stpXTitle" class="nocap"></span></p>
+        <span class="stp-desc" id="stpXBadge"></span>
       </div>
-      <div class="stp-canvas-outer">
-        <canvas id="cvSection"></canvas>
-        <div id="stpTooltip"></div>
-      </div>
-      <div class="stp-info-row" id="stpInfo" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-family:var(--mono);font-size:11px;"></div>
-      <p class="stp-hint">Hacé clic en cualquier gráfico para ver la sección en ese x &nbsp;·&nbsp; pasá el cursor o hacé clic sobre el diagrama τ(r) para leer valores</p>
+      <div id="tSecSvg" class="sec-host"></div>
+      <div class="stp-info" id="stpInfo"></div>
+      <p class="stp-hint">Pasá el cursor (o tocá) por la sección o por τ(r) para leer τ en cada radio · tocá un diagrama o mové la lectura para ver otra x</p>
     </div>
 
     <div class="maxv-card">
       <h3 class="maxv-t">Máximos y verificación</h3>
       <div id="tTMaxV"></div>
+    </div>
     </div>
   </div>
 
@@ -471,30 +468,23 @@
       </div>
     </div>
 
-    <!-- Section transversal panel — below cortante, like torsion module -->
-    <div class="beam-card" id="fSecCard">
-      <div class="beam-head">
-        <p class="beam-title"><span class="dot" style="background:var(--orange)"></span>Sección transversal &amp; diagramas σ(y) · τ(y)</p>
-        <span id="fSecBadge" style="font-family:var(--mono);font-size:11px;color:var(--txt2);background:var(--bg3);border:1px solid var(--brd2);border-radius:6px;padding:3px 9px">—</span>
-        <span style="display:flex;align-items:center;gap:5px;margin-left:8px">
-          <label style="font-family:var(--mono);font-size:11px;color:var(--txt3)">x =</label>
-          <input id="fSecXInput" type="number" min="0" step="any"
-            style="width:80px;font-family:var(--mono);font-size:11px;background:var(--bg3);border:1px solid var(--brd2);border-radius:5px;padding:3px 7px;color:var(--txt2);outline:none"
-            placeholder="0.000"
-            oninput="fSecGoToX(this.value)"
-            onkeydown="if(event.key==='Enter')fSecGoToX(this.value)">
-          <label style="font-family:var(--mono);font-size:11px;color:var(--txt3)">m</label>
-        </span>
+    <!-- Sección y máximos (dos columnas en pantallas anchas) -->
+    <div class="sec-row">
+    <div class="stp-card" id="fSecCard">
+      <div class="stp-head">
+        <p class="stp-title"><span class="dot" style="background:var(--blue)"></span>Sección en <span id="fSecXTitle" class="nocap"></span></p>
+        <span class="stp-desc" id="fSecBadge"></span>
       </div>
-      <canvas id="cvFlexSec" style="cursor:crosshair"></canvas>
-      <p style="font-family:var(--mono);font-size:9px;color:var(--txt3);margin-top:6px;opacity:.6;text-align:center">Sección en el punto seleccionado · hacé clic en cualquier gráfico · arrastrá para ver σ y τ en cada fibra</p>
-      <div id="fSecInfo"></div>
+      <div id="fSecSvg" class="sec-host"></div>
+      <div class="stp-info" id="fSecInfo"></div>
+      <p class="stp-hint">Pasá el cursor (o tocá) por la sección para leer σ y τ en cada fibra · mové la lectura o tocá un diagrama para ver otra x</p>
     </div>
 
     <!-- Máximos y verificación -->
     <div class="maxv-card">
       <h3 class="maxv-t">Máximos y verificación</h3>
       <div id="fTMaxV"></div>
+    </div>
     </div>
 
     <!-- Composite layer stresses — only visible for composite sections -->
@@ -680,22 +670,22 @@
           <div class="cw" style="height:170px"><div id="ecEps" class="dg-host"></div></div>
         </div>
       </div>
-      <!-- Section viewer -->
+      <!-- Sección y máximos (dos columnas en pantallas anchas) -->
+      <div class="sec-row">
       <div class="stp-card" id="eSecCard">
         <div class="stp-head">
-          <p class="stp-title"><span class="dot" style="background:var(--teal)"></span>Sección transversal</p>
-          <span class="stp-xbadge" id="eSecXBadge">— hacé clic en un gráfico —</span>
+          <p class="stp-title"><span class="dot" style="background:var(--red)"></span>Sección en <span id="eSecXTitle" class="nocap"></span></p>
+          <span class="stp-desc" id="eSecXBadge"></span>
         </div>
-        <div style="display:flex;gap:14px;align-items:flex-start">
-          <canvas id="cvESection" style="width:150px;height:150px;flex-shrink:0;border-radius:8px;background:rgba(var(--bg3-rgb),0.6);border:1px solid var(--brd)"></canvas>
-          <div id="eSecInfo" style="padding-top:4px;font-family:var(--mono);font-size:10px;color:var(--txt3)">Seleccioná un punto en los gráficos.</div>
-        </div>
-        <p class="stp-hint">Hacé clic en cualquier gráfico para ver la sección en ese x</p>
+        <div id="eSecSvg" class="sec-host"><p class="stp-hint" style="text-align:left;opacity:1">Calculá y tocá un diagrama para ver la sección en esa x.</p></div>
+        <div class="stp-info" id="eSecInfo"></div>
+        <p class="stp-hint">Mové la lectura o tocá un diagrama para ver la sección en otra x</p>
       </div>
 
       <div class="maxv-card">
         <h3 class="maxv-t">Máximos y verificación</h3>
         <div id="eTMaxV"></div>
+      </div>
       </div>
     </div>
     <!-- BARRAS results -->
@@ -866,10 +856,10 @@
       </table>
 
       <h2 id="ms-t3"><span class="sn">T</span>Torsión · sección y malla</h2>
-      <div class="screen"><img src="assets/manual/torsion-seccion.jpg" width="1000" height="469" loading="lazy" alt="Sección transversal y diagrama τ(r)"><div class="screen-cap">Sección en x = 1,409 m de un tramo cónico y su diagrama τ(r)</div></div>
-      <p>Hacé clic en cualquier diagrama para ver la <strong>sección en esa x</strong>: el círculo a escala y τ(r), que crece linealmente desde el centro (en un tubo, desde el radio interior; en una sección compuesta salta en la unión de los dos materiales). Pasando el cursor por τ(r) leés el valor en cada radio. <strong>Limpiar selección</strong> quita el punto elegido.</p>
+      <div class="screen"><img src="assets/manual/torsion-seccion.jpg" width="1000" height="359" loading="lazy" alt="Sección en x con el diagrama τ(r), al lado de la tabla de máximos"><div class="screen-cap">Sección en x = 1,4 m del tramo cónico con τ(r), al lado de Máximos y verificación</div></div>
+      <p>La tarjeta <strong>Sección en x</strong> muestra la sección en la x de la lectura (o del diagrama que tocaste): el círculo y, a su derecha, τ(r) con el eje r alineado con el radio dibujado. τ crece linealmente desde el centro (en un tubo, desde el radio interior; en una sección compuesta salta en la unión de los dos materiales) y lleva el signo de T. Abajo están T, J (o GJ) y la fórmula. Pasando el cursor, o tocando, por el círculo o por τ(r) leés τ en cada radio. En pantallas anchas va al lado de la tabla de máximos. <strong>Limpiar selección</strong> quita el punto elegido.</p>
       <div class="screen"><img src="assets/manual/discretizacion.jpg" width="1000" height="722" loading="lazy" alt="Malla de elementos finitos y tabla de elementos"><div class="screen-cap">Interruptor Discretización: malla, elemento elegido y tabla de elementos</div></div>
-      <p>El interruptor <strong>Discretización</strong> muestra la malla con la que se resolvió el eje: los nodos obligatorios (apoyos, pares puntuales, bordes de cargas, cambios de sección), cada elemento con su GJ y los valores de T, τ y φ en sus nodos, y la tabla completa (que se puede bajar en CSV). Ahí también podés <strong>comparar con una malla fina</strong> y correr un <strong>estudio de convergencia</strong> con n = 1 … 80 elementos.</p>
+      <p>El interruptor <strong>Discretización</strong> muestra la malla con la que se resolvió el eje: los nodos obligatorios (apoyos, pares puntuales, bordes de cargas, cambios de sección), cada elemento con su GJ y los valores de T, τ y φ en sus nodos, y la tabla completa (que se puede bajar en CSV). Ahí también podés <strong>comparar con una malla fina</strong> y correr un <strong>estudio de convergencia</strong> con n = 1 … 80 elementos. En el celular, con el interruptor prendido aparece la pestaña <strong>Malla</strong> al lado de Datos y Resultados.</p>
 
       <hr>
 
@@ -905,8 +895,8 @@
 
       <h2 id="ms-f2"><span class="sn">M</span>Flexión · resultados</h2>
       <p>El esquema muestra la viga con apoyos, cargas, reacciones y cotas. Las fichas dan las reacciones, |M| máx (resaltada), |v| máx y |σ| máx con su x. La tabla de resultados agrega el <strong>giro en los apoyos</strong> (θ<sub>A</sub>, θ<sub>B</sub>…, salvo en un empotramiento, donde es cero) y separa <strong>σ máx de tracción</strong> y <strong>σ máx de compresión</strong>, cada una con su fibra (superior o inferior); si son iguales, queda una sola fila ±. En <strong>Mostrar</strong> vienen prendidos V, M, θ y v; podés sumar q, τ(x) y σ(x), y N(x) aparece cuando hay carga axial.</p>
-      <div class="screen"><img src="assets/manual/flexion-seccion.jpg" width="1000" height="396" loading="lazy" alt="Sección transversal con diagramas σ(y) y τ(y)"><div class="screen-cap">Sección en el empotramiento: σ(y) por flexión y τ(y) por cortante</div></div>
-      <p>Al hacer clic en un diagrama, o escribir una x, la tarjeta de <strong>sección</strong> dibuja σ(y) = N/A + M·(y − ȳ)/I y τ(y) = V·Q/(I·b). Arrastrando sobre la sección leés σ y τ en cada fibra.</p>
+      <div class="screen"><img src="assets/manual/flexion-seccion.jpg" width="774" height="385" loading="lazy" alt="Sección transversal con diagramas σ(y) y τ(y)"><div class="screen-cap">Sección en el empotramiento: σ(y) por flexión y τ(y) por cortante</div></div>
+      <p>La tarjeta <strong>Sección en x</strong> dibuja, en la x de la lectura, la sección a escala con su eje neutro (EN) y, a la misma altura, σ(y) = N/A − M·(y − ȳ)/I (+ tracción a la derecha; con M &gt; 0 tracciona abajo) y τ(y) = V·Q/(I·b). En una sección compuesta σ salta en cada unión de materiales (I* y A* con el E de referencia). Pasando el cursor, o tocando, sobre la tarjeta leés σ y τ en cada fibra.</p>
 
       <hr>
 
@@ -921,7 +911,7 @@
         <tr><td>Uniones</td><td>Entre dos segmentos la unión puede ser <strong>rígida</strong>, con <strong>holgura Δ</strong> (los tramos trabajan juntos recién cuando se cierra) o con <strong>resorte k</strong>.</td></tr>
         <tr><td>Cargas</td><td>Puntual, Distribuida, Triangular y Temperatura ΔT. Positivas hacia +x (de A hacia B).</td></tr>
       </table>
-      <p>Resultados: N(x), u(x), σ(x) y ε(x), la sección transversal en la x elegida y las reacciones. <strong>N &gt; 0 es tracción.</strong> Si hay holguras, la tabla de máximos dice si cada una <strong>se cierra</strong> o <strong>queda abierta</strong>.</p>
+      <p>Resultados: N(x), u(x), σ(x) y ε(x), la sección en la x de la lectura (σ = N/A, igual en toda la sección; en una compuesta cada material tiene la misma ε y σ = E·ε) y las reacciones. <strong>N &gt; 0 es tracción.</strong> Si hay holguras, la tabla de máximos dice si cada una <strong>se cierra</strong> o <strong>queda abierta</strong>.</p>
 
       <h2 id="ms-a2"><span class="sn">△</span>Axial · Barras</h2>
       <div class="screen"><img src="assets/manual/axial-barras.jpg" width="1200" height="750" loading="lazy" alt="Armadura Pratt resuelta"><div class="screen-cap">Armadura Pratt: tracción en rojo, compresión en azul, N = 0 a trazos</div></div>
@@ -980,7 +970,7 @@
       <p>Las reacciones se dan en valor absoluto con su sentido escrito (por ejemplo, “hacia −x” o una flecha en el esquema).</p>
 
       <h2 id="ms-ver"><span class="sn">✓</span>Cómo verificar un resultado</h2>
-      <div class="screen"><img src="assets/manual/verificacion.jpg" width="1000" height="328" loading="lazy" alt="Tabla Máximos y verificación de Torsión"><div class="screen-cap">Máximos y verificación: cada valor con su x y el chequeo de equilibrio</div></div>
+      <div class="screen"><img src="assets/manual/verificacion.jpg" width="774" height="339" loading="lazy" alt="Tabla Máximos y verificación de Torsión"><div class="screen-cap">Máximos y verificación: cada valor con su x y el chequeo de equilibrio</div></div>
       <p>Al final de los resultados está <strong>Máximos y verificación</strong>: reacciones, máximos con su ubicación y una línea de chequeo en verde, por ejemplo <code>ΣT = T<sub>A</sub> + cargas + T<sub>B</sub> = 0 ✓</code> y la condición de borde cumplida. Si algo no cierra, aparece en rojo con ⚠. Cuando un máximo se mantiene en todo un tramo (por ejemplo, T constante entre dos pares), se informa el tramo: <code>x = 0 … 4,5 m</code>.</p>
       <ul class="steps">
         <li><span class="snum">1</span><span><strong>Equilibrio:</strong> sumá a mano reacciones y cargas; tiene que dar cero.</span></li>
@@ -993,7 +983,8 @@
       <div class="callout tip"><div class="ico">✅</div><div class="ctxt">
         <strong>Elementos:</strong> 20 a 50 por segmento. En tramos de sección constante con cargas puntuales o uniformes, el FEM ya da valores exactos en los nodos; más elementos afinan las curvas entre nodos y, sobre todo, las secciones variables.<br><br>
         <strong>Unidades:</strong> elegilas antes de cargar datos y revisá el rótulo de cada campo. Si las cambiás después, la app convierte lo que ya cargaste.<br><br>
-        <strong>Cargas de gravedad:</strong> en Flexión van negativas (hacia abajo).
+        <strong>Cargas de gravedad:</strong> en Flexión van negativas (hacia abajo).<br><br>
+        <strong>Ver un diagrama en grande:</strong> el botón de la esquina de cada diagrama lo abre a pantalla completa. Ahí acercás con <strong>+</strong> / <strong>−</strong>, Ctrl + rueda o pellizco, y te movés arrastrando; doble clic alterna entre acercar y ver todo.
       </div></div>
       <div class="callout warn"><div class="ico">⚠️</div><div class="ctxt">
         <strong>Mecanismos:</strong> si el estado dice que falta un apoyo, la estructura se puede mover como un cuerpo rígido y no hay solución.<br><br>

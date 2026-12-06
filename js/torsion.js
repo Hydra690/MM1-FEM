@@ -24,7 +24,6 @@ const selectedPoints = {};
 let lastSolveData = null;  // { T, tau, GJe, le, phi, nEl, L }
 
 // State for interactive τ(r) diagram hover/click
-let stpDiagState = null;
 
 // ── UNDO / REDO ───────────────────────────────────────────────
 const _tUndo = createUndoManager({
@@ -1328,436 +1327,187 @@ function solve() {
 }
 
 
-// ── SECTION TRANSVERSAL PANEL ─────────────────────────────────
+// ── SECCIÓN TRANSVERSAL Y τ(r) (SVG) ─────────────────────────
+// La sección en la x de la lectura (si cae en el elemento) o en el centro del elemento. A la izquierda
+// el círculo (hueco o con núcleo); a la derecha τ(r): eje r vertical alineado con el radio dibujado
+// (r = 0 en el centro, rₑ arriba) y τ hacia la derecha, de un solo lado con el signo de T en los rótulos.
+// Pasar el cursor (o tocar) por el círculo o el gráfico lee τ en ese radio.
+let stpDiagState = null;
 function drawSectionPanel(elemIdx) {
   try {
-  if (!lastSolveData) return;
-  const { T, GJe, le, nEl, xN } = lastSolveData;
+  if (!lastSolveData) return drawSectionPanelEmpty();
+  const { nEl, xN, TL, TR } = lastSolveData;
   const u = currentUnits;
   if (elemIdx < 0 || elemIdx >= nEl) return;
-
-  const xm = xN ? (xN[elemIdx] + xN[elemIdx + 1]) / 2 : (elemIdx + 0.5) * le;
-
-  // Segment geometry interpolated at xm
-  const s    = segs.find(s => xm >= s.xa - 1e-9 && xm <= s.xb + 1e-9) || segs[segs.length - 1];
-  const sLen = s.xb - s.xa;
-  const tt   = sLen > 1e-12 ? (xm - s.xa) / sLen : 0;
-
-  const de2  = (s.d2  !== undefined) ? s.d2  : s.d;
-  const di2v = (s.di2 !== undefined) ? s.di2 : (s.di || 0);
-  const de   = s.d  + (de2  - s.d)  * tt;
-  const di   = (s.di || 0) + (di2v - (s.di || 0)) * tt;
-
-  const ro = de / 2;
-  const ri = di / 2;
-  const isHollow    = !s.composite && ri > 0;
-  const isComposite =  s.composite && ri > 0;
-
-  const T_elem  = T[elemIdx];
-  const GJ_elem = GJe[elemIdx];
-  const J_solid = Math.max(Math.PI / 2 * (ro**4 - ri**4), 1e-60);  // guard /0
-
-  // τ(r) in SI Pa — fully guarded
-  function tauAt(r) {
-    if (r <= 0 || !isFinite(r)) return 0;
-    if (isComposite) {
-      const G_layer = r <= ri ? u2si_G(s.G2 || s.G) : u2si_G(s.G);
-      const gj = GJ_elem > 0 ? GJ_elem : 1e-60;
-      return Math.abs(T_elem) * r * G_layer / gj;
-    }
-    return Math.abs(T_elem) * r / J_solid;
-  }
-
-  // Canvas — use parent width, fixed aspect ratio height
-  const cvs = document.getElementById('cvSection');
-  if (!cvs) return;
-  const W = (cvs.parentElement ? cvs.parentElement.clientWidth : 0) || 500;
-  const H = Math.round(W * 0.38);
-  cvs.width  = W;
-  cvs.height = H;
-  const ctx  = cvs.getContext('2d');
-  ctx.clearRect(0, 0, W, H);
-
-  // Layout: left ~42% = section circle, right ~58% = τ(r) diagram
-  const PAD  = 18;
-  const secW = Math.round(W * 0.42);
-  const cx   = secW / 2;
-  const cy   = H / 2;
-  const maxR = Math.min(secW / 2 - PAD, H / 2 - PAD);
-
-  const pxPerM = ro > 0 ? maxR / ro : 1;
-  const roPx   = Math.max(maxR, 2);
-  const riPx   = Math.max(ri * pxPerM, 0);  // 0 is valid — just no inner circle drawn
-
-  // Segment palette
-  const pal    = [TH.c('acc'),TH.c('blue'),TH.c('orange'),TH.c('teal'),TH.c('purple'),TH.c('red')];
+  const host = document.getElementById('tSecSvg');
+  if (!host) return;
+  const xa = xN[elemIdx], xb = xN[elemIdx + 1];
+  const xm = (xa + xb) / 2;
+  const x = (tReadX !== null && tReadX >= xa - 1e-9 && tReadX <= xb + 1e-9) ? tReadX : xm;
+  // tramo por el centro del elemento (en un cambio de sección manda el elemento elegido)
+  const s = segs.find(q => xm >= q.xa - 1e-9 && xm <= q.xb + 1e-9) || segs[segs.length - 1];
+  const sLen = s.xb - s.xa, tt = sLen > 1e-12 ? Math.max(0, Math.min(1, (x - s.xa) / sLen)) : 0;
+  const de2 = s.d2 !== undefined ? s.d2 : s.d, di2v = s.di2 !== undefined ? s.di2 : (s.di || 0);
+  const de = s.d + (de2 - s.d) * tt, di = (s.di || 0) + (di2v - (s.di || 0)) * tt;
+  const ro = de / 2, ri = di / 2;
+  const isComposite = !!s.composite && ri > 0, isHollow = !s.composite && ri > 0;
+  const Tx = TL[elemIdx] + (TR[elemIdx] - TL[elemIdx]) * ((xb - xa) > 1e-15 ? (x - xa) / (xb - xa) : 0);
+  const Ga = u2si_G(s.G), Gc = u2si_G(s.G2 || s.G);
+  const Jo = Math.PI / 2 * (ro ** 4 - ri ** 4), Jc = Math.PI / 2 * ri ** 4;
+  const GJx = isComposite ? Ga * Jo + Gc * Jc : Ga * Jo;
+  // τ(r) [Pa], magnitud; en el núcleo de una compuesta τ = T·r·G₂/GJ
+  const tauAt = (r, core) => {
+    if (r <= 0) return 0;
+    if (isComposite) return Math.abs(Tx) * r * (core ? Gc : Ga) / Math.max(GJx, 1e-60);
+    if (isHollow && r < ri - 1e-15) return 0;
+    return Math.abs(Tx) * r / Math.max(Jo, 1e-60);
+  };
+  const sg = Tx < 0 ? -1 : 1, st = v => fmtSI(sg * si2u_stress(v));
+  const tO = tauAt(ro), tRa = isComposite ? tauAt(ri, false) : tauAt(ri), tRc = isComposite ? tauAt(ri, true) : 0;
+  const tMaxPlot = Math.max(tO, tRa, tRc, 1e-30);
   const segIdx = segs.indexOf(s);
-  const segCol = pal[Math.max(0, segIdx) % pal.length];
+  const typeStr = isComposite ? 'compuesta' : isHollow ? 'hueca' : (tGetSecType(s) === 'variable' ? 'variable' : 'maciza');
+  const mmS = v => fmtSI(v * 1000, 4, 2).replace(/,?0+$/, '').replace(/,$/, '');
+  const dTxt = 'Ø ' + mmS(de) + (ri > 0 ? (isComposite ? ' · núcleo Ø ' : ' / ') + mmS(di) : '') + ' mm';
 
-  // ── Draw section ──────────────────────────────────────────────
-  if (isComposite) {
-    // Outer circle (annulus — blue)
-    ctx.beginPath();
-    ctx.arc(cx, cy, roPx, 0, Math.PI * 2);
-    ctx.fillStyle = TH.rgba('blue',0.22);
-    ctx.fill();
-    ctx.strokeStyle = TH.rgba('blue',0.65);
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    // Core circle (green)
-    if (riPx > 1) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, riPx, 0, Math.PI * 2);
-    ctx.fillStyle = TH.rgba('acc',0.22);
-    ctx.fill();
-    ctx.strokeStyle = TH.rgba('acc',0.65);
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    }
-  } else {
-    ctx.beginPath();
-    ctx.arc(cx, cy, roPx, 0, Math.PI * 2);
-    ctx.fillStyle = segCol + '28';
-    ctx.fill();
-    ctx.strokeStyle = segCol + 'aa';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    if (isHollow && riPx > 1) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, riPx, 0, Math.PI * 2);
-      ctx.fillStyle = TH.c('bg');
-      ctx.fill();
-      ctx.strokeStyle = TH.rgba('txt',0.22);
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-  }
-
-  // Crosshair
-  ctx.save();
-  ctx.strokeStyle = TH.rgba('txt',0.10);
-  ctx.lineWidth = 0.8;
-  ctx.setLineDash([3, 4]);
-  ctx.beginPath(); ctx.moveTo(cx - roPx, cy); ctx.lineTo(cx + roPx, cy); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(cx, cy - roPx); ctx.lineTo(cx, cy + roPx); ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.restore();
-
-  // Radius dimension line
-  ctx.strokeStyle = TH.rgba('txt',0.18);
-  ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + roPx, cy); ctx.stroke();
-
-  // Labels
-  ctx.font = 'bold 9px Geist Mono,monospace';
-  ctx.textAlign = 'center';
-  ctx.fillStyle = segCol + 'cc';
-  ctx.fillText('R = ' + fmtX(+(ro*1000).toFixed(1)) + ' mm', cx + roPx/2, cy - 6);
-  if (ri > 0 && riPx > 1) {
-    ctx.fillStyle = isComposite ? TH.rgba('acc',0.75) : TH.rgba('txt',0.40);
-    ctx.fillText('r = ' + fmtX(+(ri*1000).toFixed(1)) + ' mm', cx, cy - riPx/2 - 6);
-  }
-  const typeStr = isComposite ? 'Compuesta' : isHollow ? 'Hueca' : 'Maciza';
-  ctx.font = '8px Geist Mono,monospace';
-  ctx.textAlign = 'left';
-  ctx.fillStyle = TH.rgba('txt',0.25);
-  ctx.fillText(typeStr, 5, H - 5);
-
-  // Divider
-  ctx.strokeStyle = TH.rgba('txt',0.07);
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(secW, PAD);
-  ctx.lineTo(secW, H - PAD);
-  ctx.stroke();
-
-  // ── τ(r) diagram ─────────────────────────────────────────────
-  const dL  = secW + 36;   // left edge of plot area (space for y labels)
-  const dR  = W - PAD;
-  const dB  = H - 24;
-  const dT  = PAD + 6;
-  const dW  = dR - dL;
-  const dH  = dB - dT;
-
-  if (dW < 20 || dH < 20) { return; } // too narrow to draw
-
-  const tau_max = tauAt(ro);
-  // signo de τ: el de T en la sección (τ(r) se dibuja de un solo lado; el signo va en los rótulos)
-  const sgnT = T_elem < 0 ? -1 : 1, sgnS = v => fmtSI(sgnT * v);
-
-  // ── FIX: for composite sections the nucleus can have higher τ than the
-  //    outer fiber, so we must scale the Y axis to the true maximum.
-  let tau_max_plot = tau_max;
-  if (isComposite && ri > 0) {
-    tau_max_plot = Math.max(tau_max, tauAt(ri * 0.9999), tauAt(ri * 1.0001));
-  } else if (isHollow && ri > 0) {
-    tau_max_plot = Math.max(tau_max, tauAt(ri));
-  }
-
-  // If T_elem is zero, nothing to draw — just axes
-  function px(r) { return dL + (ro > 0 ? (r / ro) * dW : 0); }
-  function py(t) {
-    if (tau_max_plot < 1e-30) return dB;
-    return dB - (t / tau_max_plot) * dH;
-  }
-
-  // Subtle grid
-  ctx.strokeStyle = TH.rgba('txt',0.04);
-  ctx.lineWidth = 1;
-  for (let i = 1; i <= 4; i++) {
-    const yg = dB - (i / 4) * dH;
-    ctx.beginPath(); ctx.moveTo(dL, yg); ctx.lineTo(dR, yg); ctx.stroke();
-  }
-
-  // Axes
-  ctx.strokeStyle = TH.rgba('txt',0.22);
-  ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(dL, dB); ctx.lineTo(dR + 4, dB); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(dL, dT - 4); ctx.lineTo(dL, dB); ctx.stroke();
-
-  // Axis arrowheads
-  ctx.fillStyle = TH.rgba('txt',0.22);
-  ctx.beginPath(); ctx.moveTo(dR+4,dB-3); ctx.lineTo(dR+8,dB); ctx.lineTo(dR+4,dB+3); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(dL-3,dT-4); ctx.lineTo(dL,dT-8); ctx.lineTo(dL+3,dT-4); ctx.fill();
-
-  // Axis labels
-  ctx.font = '8px Geist Mono,monospace';
-  ctx.fillStyle = TH.rgba('txt',0.30);
-  ctx.textAlign = 'center';
-  ctx.fillText('r', dR + 10, dB + 2);
-  ctx.fillText('0', dL, dB + 12);
-  ctx.fillText('R', dR, dB + 12);
-  ctx.textAlign = 'left';
-  ctx.fillText('τ', dL - 14, dT - 6);
-
-  // ri marker
-  if (ri > 0) {
-    const riColor = isComposite ? TH.rgba('acc',0.50) : TH.rgba('txt',0.25);
-    ctx.setLineDash([2, 3]);
-    ctx.strokeStyle = riColor;
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(px(ri), dT); ctx.lineTo(px(ri), dB); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = riColor;
-    ctx.textAlign = 'center';
-    ctx.fillText(isComposite ? 'r\u1D62' : 'r\u1D62', px(ri), dB + 12);
-  }
-
-  // ── Plot τ(r) curve ───────────────────────────────────────────
-  if (tau_max > 1e-30) {
+  // ── geometría ──
+  const W = Math.max(300, host.clientWidth || 600), mob = W < 520;
+  const H = mob ? 196 : 214;
+  const R = Math.min(mob ? 56 : 70, (H - 60) / 2, W * 0.18);
+  const cx = R + 14, cy = H / 2 + 8;
+  const gx = cx + R + (mob ? 50 : 62);
+  const gw = Math.max(60, Math.min(W - gx - (mob ? 86 : 110), 440));
+  const k = gw / tMaxPlot;
+  const ry = r => cy - R * r / ro;
+  const f1 = v => (+v).toFixed(1);
+  const C = { ink: TH.c('txt'), ink2: TH.c('txt2'), ink3: TH.c('txt3'), beam: TH.c('beam'), red: TH.c('red'), bg: TH.c('bg2'), cap: TH.c('cylcap'), guide: TH.rgba('txt', 0.35), ax: TH.rgba('txt', 0.45) };
+  const MONO = 'font-family="Geist Mono, ui-monospace, monospace"';
+  const T_ = (x, y, t, o = {}) => `<text x="${f1(x)}" y="${f1(y)}" ${MONO} font-size="${o.size || 11.5}" fill="${o.fill || C.ink3}"${o.anchor ? ` text-anchor="${o.anchor}"` : ''}${o.weight ? ` font-weight="${o.weight}"` : ''}>${t}</text>`;
+  const o = [];
+  // sección
+  o.push(`<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(R)}" fill="${C.cap}" stroke="${C.beam}" stroke-width="2"/>`);
+  if (isHollow) o.push(`<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(R * ri / ro)}" fill="${C.bg}" stroke="${C.beam}" stroke-width="1.5"/>`);
+  if (isComposite) o.push(`<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(R * ri / ro)}" fill="${TH.rgba('txt', 0.08)}" stroke="${C.ink2}" stroke-width="1.2" stroke-dasharray="3 3"/>`);
+  o.push(`<line x1="${f1(cx - R - 8)}" y1="${f1(cy)}" x2="${f1(cx + R + 8)}" y2="${f1(cy)}" stroke="${C.ink3}" stroke-width=".8" stroke-dasharray="12 3 2 3"/><line x1="${f1(cx)}" y1="${f1(cy - R - 8)}" x2="${f1(cx)}" y2="${f1(cy + R + 8)}" stroke="${C.ink3}" stroke-width=".8" stroke-dasharray="12 3 2 3"/>`);
+  o.push(`<line x1="${f1(cx)}" y1="${f1(cy)}" x2="${f1(cx)}" y2="${f1(cy - R)}" stroke="${C.red}" stroke-width="1.6"/>`);
+  // guías de rₑ y rᵢ hasta el valor de τ
+  const tipX = t => gx + t * k;
+  // (cortadas donde va el número de r, para no tacharlo)
+  const guide = (r, tv, lab) => {
+    const cut = gx - 10 - (lab ? 7.2 * lab.length : 0);
+    o.push(`<line x1="${f1(cx)}" y1="${f1(ry(r))}" x2="${f1(cut)}" y2="${f1(ry(r))}" stroke="${C.guide}" stroke-width="1" stroke-dasharray="2 3"/>`);
+    if (tipX(tv) > gx + 1) o.push(`<line x1="${f1(gx)}" y1="${f1(ry(r))}" x2="${f1(tipX(tv))}" y2="${f1(ry(r))}" stroke="${C.guide}" stroke-width="1" stroke-dasharray="2 3"/>`);
+  };
+  const riLab = ri > 0 && R * ri / ro > 13 && R * (ro - ri) / ro > 13;
+  guide(ro, tO, mmS(ro));
+  if (ri > 0) guide(ri, Math.max(tRa, tRc), riLab ? mmS(ri) : '');
+  // ejes del gráfico
+  o.push(`<line x1="${f1(gx)}" y1="${f1(cy + 6)}" x2="${f1(gx)}" y2="${f1(ry(ro) - 12)}" stroke="${C.ax}" stroke-width="1.2"/><line x1="${f1(gx)}" y1="${f1(cy)}" x2="${f1(gx + gw + 10)}" y2="${f1(cy)}" stroke="${C.ax}" stroke-width="1.2"/>`);
+  const P = pts => pts.map(([a, b]) => f1(a) + ',' + f1(b)).join(' ');
+  const area = (pts, op) => o.push(`<polygon points="${P(pts)}" fill="${C.red}" opacity="${op}"/>`);
+  const line = (pts, w = 2.2, extra = '') => o.push(`<polyline points="${P(pts)}" fill="none" stroke="${C.red}" stroke-width="${w}" ${extra}/>`);
+  const dot = (x, y) => o.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="3" fill="${C.red}"/>`);
+  if (Math.abs(Tx) > 0 && tO > 0) {
     if (isComposite) {
-      // Core: 0 → ri, linear from origin (τ = T·r·G_core/GJ)
-      const tauRiCore = tauAt(ri * 0.9999);
-      ctx.beginPath();
-      ctx.moveTo(px(0), py(0));
-      ctx.lineTo(px(ri), py(tauRiCore));
-      ctx.strokeStyle = TH.rgba('acc',0.90);
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(px(0), dB);
-      ctx.lineTo(px(0), py(0));
-      ctx.lineTo(px(ri), py(tauRiCore));
-      ctx.lineTo(px(ri), dB);
-      ctx.closePath();
-      ctx.fillStyle = TH.rgba('acc',0.09);
-      ctx.fill();
-
-      // Annulus: ri → ro, linear starting at tauAt(ri+ε)
-      const tauRiAnn = tauAt(ri * 1.0001);
-      ctx.beginPath();
-      ctx.moveTo(px(ri), py(tauRiAnn));
-      ctx.lineTo(px(ro), py(tau_max));
-      ctx.strokeStyle = TH.rgba('red',0.90);
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(px(ri), dB);
-      ctx.lineTo(px(ri), py(tauRiAnn));
-      ctx.lineTo(px(ro), py(tau_max));
-      ctx.lineTo(px(ro), dB);
-      ctx.closePath();
-      ctx.fillStyle = TH.rgba('red',0.09);
-      ctx.fill();
-
-      // Jump marker at ri
-      ctx.strokeStyle = TH.rgba('txt',0.35);
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(px(ri), py(tauRiCore));
-      ctx.lineTo(px(ri), py(tauRiAnn));
-      ctx.stroke();
-
-      // Dots at kink
-      [py(tauRiCore), py(tauRiAnn)].forEach((yy, i) => {
-        ctx.beginPath();
-        ctx.arc(px(ri), yy, 3, 0, Math.PI*2);
-        ctx.fillStyle = i === 0 ? TH.rgba('acc',0.8) : TH.rgba('red',0.8);
-        ctx.fill();
-      });
-
+      area([[gx, cy], [tipX(tRc), ry(ri)], [gx, ry(ri)]], 0.12);
+      area([[gx, ry(ri)], [tipX(tRa), ry(ri)], [tipX(tO), ry(ro)], [gx, ry(ro)]], 0.2);
+      line([[gx, cy], [tipX(tRc), ry(ri)]], 2, 'stroke-dasharray="5 3"');
+      line([[tipX(tRa), ry(ri)], [tipX(tO), ry(ro)]]);
+      o.push(`<line x1="${f1(tipX(tRc))}" y1="${f1(ry(ri))}" x2="${f1(tipX(tRa))}" y2="${f1(ry(ri))}" stroke="${C.red}" stroke-width="1" stroke-dasharray="2 2"/>`);
+      dot(tipX(tRc), ry(ri)); dot(tipX(tRa), ry(ri));
     } else if (isHollow) {
-      // Trapezoidal: ri → ro
-      const tauRi = tauAt(ri);
-      ctx.beginPath();
-      ctx.moveTo(px(ri), py(tauRi));
-      ctx.lineTo(px(ro), py(tau_max));
-      ctx.strokeStyle = TH.rgba('red',0.90);
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(px(ri), dB);
-      ctx.lineTo(px(ri), py(tauRi));
-      ctx.lineTo(px(ro), py(tau_max));
-      ctx.lineTo(px(ro), dB);
-      ctx.closePath();
-      ctx.fillStyle = TH.rgba('red',0.10);
-      ctx.fill();
-
-      // Dashed zero for r < ri
-      ctx.setLineDash([3, 3]);
-      ctx.strokeStyle = TH.rgba('red',0.20);
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(px(0), dB); ctx.lineTo(px(ri), dB); ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Dot at ri
-      ctx.beginPath();
-      ctx.arc(px(ri), py(tauRi), 3, 0, Math.PI*2);
-      ctx.fillStyle = TH.rgba('red',0.8);
-      ctx.fill();
-
+      area([[gx, ry(ri)], [tipX(tRa), ry(ri)], [tipX(tO), ry(ro)], [gx, ry(ro)]], 0.2);
+      line([[tipX(tRa), ry(ri)], [tipX(tO), ry(ro)]]);
+      dot(tipX(tRa), ry(ri));
     } else {
-      // Solid: triangle 0 → ro
-      ctx.beginPath();
-      ctx.moveTo(px(0), py(0));
-      ctx.lineTo(px(ro), py(tau_max));
-      ctx.strokeStyle = TH.rgba('red',0.90);
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(px(0), dB);
-      ctx.lineTo(px(0), py(0));
-      ctx.lineTo(px(ro), py(tau_max));
-      ctx.lineTo(px(ro), dB);
-      ctx.closePath();
-      ctx.fillStyle = TH.rgba('red',0.10);
-      ctx.fill();
+      area([[gx, cy], [tipX(tO), ry(ro)], [gx, ry(ro)]], 0.2);
+      line([[gx, cy], [tipX(tO), ry(ro)]]);
     }
-
-    // τ_max label — use tau_max_plot so it always points to the top of the axis
-    const tauMaxDisp = si2u_stress(tau_max_plot);
-    ctx.font = 'bold 9px Geist Mono,monospace';
-    ctx.fillStyle = TH.rgba('red',0.90);
-    ctx.textAlign = 'right';
-    ctx.fillText(sgnS(tauMaxDisp) + ' ' + u.unitStress, dR, dT + 10);
-
-    // τ at ri label — composite: show both nucleus and annulus values
-    if ((isHollow || isComposite) && ri > 0) {
+    dot(tipX(tO), ry(ro));
+    o.push(T_(tipX(tO) + 8, ry(ro) + 4.5, st(tO), { size: 13, fill: C.ink, weight: 500 }));
+    if (ri > 0) {
       if (isComposite) {
-        // Annulus side
-        const tauRiAnnDisp = si2u_stress(tauAt(ri * 1.0001));
-        ctx.font = '8px Geist Mono,monospace';
-        ctx.fillStyle = TH.rgba('red',0.70);
-        ctx.textAlign = 'left';
-        ctx.fillText(sgnS(tauRiAnnDisp), px(ri) + 3, py(tauAt(ri * 1.0001)) - 3);
-        // Nucleus side (may be above annulus)
-        const tauRiCoreDisp = si2u_stress(tauAt(ri * 0.9999));
-        ctx.fillStyle = TH.rgba('acc',0.80);
-        ctx.textAlign = 'right';
-        ctx.fillText(sgnS(tauRiCoreDisp), px(ri) - 3, py(tauAt(ri * 0.9999)) - 3);
-      } else {
-        const tauRiVal  = tauAt(ri);
-        const tauRiDisp = si2u_stress(tauRiVal);
-        ctx.font = '8px Geist Mono,monospace';
-        ctx.fillStyle = TH.rgba('red',0.70);
-        ctx.textAlign = 'left';
-        ctx.fillText(sgnS(tauRiDisp), px(ri) + 3, py(tauRiVal) - 3);
-      }
+        const big = tRc > tRa, xr = tipX(Math.max(tRa, tRc)), xl = tipX(Math.min(tRa, tRc));
+        o.push(T_(xr + 8, ry(ri) + 4.5, st(Math.max(tRa, tRc)) + (big ? ' núcleo' : ' anillo'), { size: 12, fill: C.ink }));
+        const lowLab = st(Math.min(tRa, tRc)) + (big ? ' anillo' : ' núcleo');
+        if (xl - gx > 70) o.push(T_(xl - 8, ry(ri) + 4.5, lowLab, { size: 12, fill: C.ink2, anchor: 'end' }));
+        else o.push(T_(xl + 4, ry(ri) + 17, lowLab, { size: 12, fill: C.ink2 }));
+      } else o.push(T_(tipX(tRa) + 8, ry(ri) + 4.5, st(tRa), { size: 12, fill: C.ink }));
     }
   } else {
-    // T = 0 — note
-    ctx.font = '9px Geist Mono,monospace';
-    ctx.fillStyle = TH.rgba('txt',0.20);
-    ctx.textAlign = 'center';
-    ctx.fillText('T = 0 en este x', dL + dW/2, dB - dH/2);
+    o.push(T_(gx + 12, cy - R / 2, 'T = 0 en esta x: τ = 0', { size: 12, fill: C.ink2 }));
   }
+  // marcas de r (mm) y títulos de ejes
+  o.push(T_(gx - 6, ry(ro) + 4, mmS(ro), { anchor: 'end' }));
+  if (riLab) o.push(T_(gx - 6, ry(ri) + 4, mmS(ri), { anchor: 'end' }));
+  o.push(T_(gx - 6, cy + 4, '0', { anchor: 'end' }));
+  o.push(T_(gx, ry(ro) - 17, 'r [mm]', { anchor: 'middle' }));
+  o.push(T_(gx + gw + 10, cy + 18, 'τ [' + u.unitStress + ']', { anchor: 'end' }));
+  o.push('<g id="tSecHover" pointer-events="none"></g>');
+  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Sección en x = ${fmtX(x)} m, ${typeStr} ${dTxt}: τ(r) lineal con el radio, ${st(tO)} ${u.unitStress} en el borde" style="display:block;touch-action:none;cursor:crosshair">${o.join('')}</svg>`;
 
-  // ── Info strip below canvas ───────────────────────────────────
-  const mkChip = (lbl, val, col) =>
-    '<span style="color:var(--txt3);font-size:9px">' + lbl + '</span>&nbsp;' +
-    '<span style="color:' + col + ';font-size:11px">' + val + '</span>';
+  document.getElementById('stpXBadge').textContent = 'S' + (segIdx + 1) + ' · ' + typeStr + ' ' + dTxt;
+  document.getElementById('stpXTitle').textContent = 'x = ' + fmtX(x) + ' m';
+  const Jtxt = (() => {
+    const cm = /cm/.test(u.unitStress), f = cm ? 1e8 : 1e12;
+    return isComposite ? `GJ = ${fmtSI(GJx * (u.fromSI_GJ || 1))} ${u.unitGJ}`
+                       : `J = ${fmtSI(Jo * f)} ${cm ? 'cm⁴' : 'mm⁴'}`;
+  })();
+  const info = document.getElementById('stpInfo');
+  info.innerHTML = `<span>T = <b style="color:var(--blue)">${fmtSI(si2u_moment(Tx))} ${u.unitMoment}</b></span><span>${Jtxt}</span>` +
+    `<span>${isComposite ? 'τ = T·r·G / GJ (G del material en r)' : 'τ = T·r / J'}</span><span id="stpRead" class="stp-read"></span>`;
+  stpDiagState = { elemIdx, x, ro, ri, R, cx, cy, gx, k, ry, tauAt, isComposite, isHollow, sg };
+  stpAttachEvents(host);
+  } catch (e) { console.warn('drawSectionPanel error:', e); }
+}
 
-  const T_disp      = si2u_moment(T_elem);
-  const tau_ro_disp = si2u_stress(tau_max);
-
-  const chips = [
-    mkChip('x =', fmtX(xm) + ' m',                    'var(--txt2)'),
-    mkChip('seg.',  (segIdx+1) + ' — ' + typeStr,      'var(--txt2)'),
-    mkChip('D_e =', fmtX(de*1000) + ' mm',             segCol),
-  ];
-  if (ri > 0) chips.push(mkChip(isComposite ? 'D_int =' : 'D_i =', fmtX(di*1000) + ' mm', 'var(--txt2)'));
-  chips.push(mkChip('T =',     fmtSI(T_disp) + ' ' + u.unitMoment,     'var(--blue)'));
-  chips.push(mkChip('τ(r_e) =', sgnS(tau_ro_disp) + ' ' + u.unitStress,'var(--red)'));
-  if (isHollow) {
-    const v = si2u_stress(tauAt(ri));
-    chips.push(mkChip('τ(r_i) =', sgnS(v) + ' ' + u.unitStress, 'var(--orange)'));
-  }
-  if (isComposite) {
-    const vA = si2u_stress(tauAt(ri * 1.0001));
-    const vC = si2u_stress(tauAt(ri * 0.9999));
-    chips.push(mkChip('τ_anillo(r_i) =', sgnS(vA) + ' ' + u.unitStress, 'var(--orange)'));
-    chips.push(mkChip('τ_núcleo(r_i) =', sgnS(vC) + ' ' + u.unitStress, 'var(--acc)'));
-  }
-
-  const sep = '<span style="color:var(--brd2);margin:0 4px">|</span>';
-  document.getElementById('stpInfo').innerHTML = chips.join(sep);
-  document.getElementById('stpXBadge').textContent = 'x = ' + fmtX(xm) + ' m';
-
-  // Save diagram geometry for interactive hover/click
-  stpDiagState = { dL, dR, dB, dT, dW, dH, ro, ri, isHollow, isComposite, tauFn: tauAt, tauMaxPlot: tau_max_plot, s, elemIdx, xm, sgnT };
-  stpAttachEvents();
-
-  } catch(e) { console.warn('drawSectionPanel error:', e); }
+// lectura de τ en un radio: círculo de radio r en la sección, guía y punto en τ(r), valor abajo
+function stpHover(clientX, clientY) {
+  const S = stpDiagState, host = document.getElementById('tSecSvg');
+  if (!S || !host) return;
+  const svg = host.querySelector('svg'), g = svg && svg.querySelector('#tSecHover');
+  if (!g) return;
+  const b = svg.getBoundingClientRect(), mx = clientX - b.left, my = clientY - b.top;
+  let r;
+  if (mx < S.cx + S.R + 10) r = Math.hypot(mx - S.cx, my - S.cy) / S.R * S.ro;     // sobre la sección: distancia al centro
+  else r = (S.cy - my) / S.R * S.ro;                                                 // sobre el gráfico: altura
+  r = Math.max(0, Math.min(S.ro, r));
+  const inHole = S.isHollow && r < S.ri;
+  const core = S.isComposite && r <= S.ri;
+  const t = inHole ? 0 : S.tauAt(r, core), y = S.ry(r), rp = S.R * r / S.ro, tx = S.gx + t * S.k;
+  const red = TH.c('red'), ink = TH.c('txt');
+  g.innerHTML = `<circle cx="${S.cx}" cy="${S.cy}" r="${rp.toFixed(1)}" fill="none" stroke="${ink}" stroke-width="1" stroke-dasharray="3 3" opacity=".7"/>` +
+    `<line x1="${S.cx}" y1="${y.toFixed(1)}" x2="${tx.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${ink}" stroke-width="1" stroke-dasharray="2 3" opacity=".6"/>` +
+    (inHole ? '' : `<circle cx="${tx.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="${red}" stroke="${ink}" stroke-width="1.5"/>`);
+  const rd = document.getElementById('stpRead');
+  if (rd) rd.innerHTML = `r = <b>${fmtSI(r * 1000, 4, 2)} mm</b> → τ = <b style="color:var(--red)">${inHole ? '0 (hueco)' : fmtSI(S.sg * si2u_stress(t)) + ' ' + currentUnits.unitStress}</b>` +
+    (S.isComposite ? ` · ${core ? 'núcleo' : 'anillo'}` : '');
+}
+function stpHoverOff() {
+  const host = document.getElementById('tSecSvg'), g = host && host.querySelector('#tSecHover');
+  if (g) g.innerHTML = '';
+  const rd = document.getElementById('stpRead'); if (rd) rd.innerHTML = '';
+}
+function stpAttachEvents(host) {
+  if (host._stpOn) return;
+  host._stpOn = true;
+  host.addEventListener('pointermove', e => stpHover(e.clientX, e.clientY));
+  host.addEventListener('pointerdown', e => stpHover(e.clientX, e.clientY));
+  host.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') stpHoverOff(); });
 }
 
 function drawSectionPanelEmpty() {
-  const cvs = document.getElementById('cvSection');
-  if (!cvs) return;
-  const W = (cvs.parentElement ? cvs.parentElement.clientWidth : 0) || 500;
-  const H = Math.round(W * 0.38);
-  cvs.width = W; cvs.height = H;
-  const ctx = cvs.getContext('2d');
-  ctx.clearRect(0, 0, W, H);
-
-  // Left: dashed circle placeholder
-  const cx = W * 0.21, cy = H / 2, r = Math.min(cx - 14, cy - 12);
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.strokeStyle = TH.rgba('txt',0.07);
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([4, 5]);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Right: faint axes + diagonal hint of a curve
-  const dL = W * 0.42 + 36, dR = W - 14, dB = H - 22, dT = 22;
-  ctx.strokeStyle = TH.rgba('txt',0.08);
-  ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(dL, dB); ctx.lineTo(dR, dB); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(dL, dT); ctx.lineTo(dL, dB); ctx.stroke();
-  ctx.strokeStyle = TH.rgba('red',0.12);
-  ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(dL, dB); ctx.lineTo(dR, dT + 8); ctx.stroke();
-
-  ctx.fillStyle = TH.rgba('txt',0.13);
-  ctx.font = '10px Geist Mono, monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText('Hacé clic en cualquier gráfico', W / 2, H / 2 + 4);
+  const host = document.getElementById('tSecSvg');
+  if (!host) return;
+  stpDiagState = null;
+  const W = Math.max(300, host.clientWidth || 600), H = W < 520 ? 196 : 214, R = Math.min(W < 520 ? 56 : 70, (H - 60) / 2);
+  const cx = R + 14, cy = H / 2 + 8;
+  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Sección: todavía sin calcular" style="display:block">` +
+    `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${TH.rgba('txt', 0.18)}" stroke-width="1.5" stroke-dasharray="4 5"/>` +
+    `<text x="${cx + R + 30}" y="${cy + 4}" font-family="Geist, system-ui, sans-serif" font-size="13" fill="${TH.c('txt3')}">Calculá y tocá un diagrama para ver la sección en esa x.</text></svg>`;
+  const b = document.getElementById('stpXBadge'); if (b) b.textContent = '';
+  const t = document.getElementById('stpXTitle'); if (t) t.textContent = '';
+  const i = document.getElementById('stpInfo'); if (i) i.innerHTML = '';
 }
 
 function drawSectionPanelFromSelected() {
@@ -1789,161 +1539,6 @@ function drawSectionPanelResize() {
   } else {
     drawSectionPanelEmpty();
   }
-}
-
-// ── INTERACTIVE τ(r) DIAGRAM ──────────────────────────────────
-let _stpEventsAttached = false;
-
-function stpAttachEvents() {
-  if (_stpEventsAttached) return;
-  _stpEventsAttached = true;
-  const cvs = document.getElementById('cvSection');
-  const tip = document.getElementById('stpTooltip');
-  if (!cvs || !tip) return;
-
-  cvs.addEventListener('mousemove', e => stpHandlePointer(e, false));
-  cvs.addEventListener('click',     e => stpHandlePointer(e, true));
-  cvs.addEventListener('mouseleave', () => {
-    tip.style.display = 'none';
-    // Restore clean panel on leave
-    if (stpDiagState && !_stpRafPending) {
-      _stpRafPending = true;
-      requestAnimationFrame(() => {
-        _stpRafPending = false;
-        if (stpDiagState) drawSectionPanel(stpDiagState.elemIdx);
-      });
-    }
-  });
-}
-
-let _stpRafPending = false;
-let _stpPendingR = 0, _stpPendingTau = 0, _stpPendingVoid = false;
-
-function stpHandlePointer(e, isClick) {
-  if (!stpDiagState) return;
-  const { dL, dR, dB, dT, dW, dH, ro, ri, isHollow, isComposite, tauFn, s } = stpDiagState;
-  const u = currentUnits;
-  const tip = document.getElementById('stpTooltip');
-  const cvs = document.getElementById('cvSection');
-  if (!tip || !cvs) return;
-
-  const rect  = cvs.getBoundingClientRect();
-  const scaleX = cvs.width  / rect.width;
-  const scaleY = cvs.height / rect.height;
-  const mx = (e.clientX - rect.left)  * scaleX;
-  const my = (e.clientY - rect.top)   * scaleY;
-
-  // Only respond inside the diagram area (right side)
-  if (mx < dL - 8 || mx > dR + 8 || my < dT - 8 || my > dB + 8) {
-    tip.style.display = 'none';
-    return;
-  }
-
-  const rFrac = (mx - dL) / dW;
-  if (rFrac < -0.02 || rFrac > 1.02) { tip.style.display = 'none'; return; }
-
-  const r_m   = Math.max(0, Math.min(ro, rFrac * ro));
-  const inVoid = isHollow && r_m < ri;
-  const tau_SI = inVoid ? 0 : tauFn(r_m);
-  const tau_d  = si2u_stress(tau_SI);
-  const r_mm   = r_m * 1000;
-
-  let matLabel = '';
-  if (isComposite) {
-    matLabel = r_m <= ri
-      ? '<span style="color:var(--acc)">núcleo (mat 1)</span>'
-      : '<span style="color:var(--blue)">anillo (mat 2)</span>';
-  } else if (isHollow) {
-    matLabel = inVoid
-      ? '<span style="color:var(--txt3)">sin material (hueco)</span>'
-      : '<span style="color:var(--teal)">sección</span>';
-  }
-
-  tip.innerHTML =
-    '<span style="color:var(--txt3)">r =</span> <b style="color:var(--txt)">' + fmtSI(r_mm, 4, 3) + ' mm</b><br>' +
-    '<span style="color:var(--red)">τ =</span> <b style="color:var(--red)">' +
-    (inVoid ? '—' : fmtSI((stpDiagState.sgnT || 1) * tau_d) + ' ' + u.unitStress) + '</b>' +
-    (matLabel ? '<br>' + matLabel : '');
-
-  const tipW = 148, tipH = matLabel ? 58 : 44;
-  let tx = (e.clientX - rect.left) + 14;
-  let ty = (e.clientY - rect.top)  - tipH / 2;
-  if (tx + tipW > rect.width - 4)  tx = (e.clientX - rect.left) - tipW - 10;
-  if (ty < 2) ty = 2;
-  if (ty + tipH > rect.height - 2) ty = rect.height - tipH - 2;
-  tip.style.left    = tx + 'px';
-  tip.style.top     = ty + 'px';
-  tip.style.display = 'block';
-
-  // Throttled redraw with marker via rAF
-  _stpPendingR    = r_m;
-  _stpPendingTau  = tau_SI;
-  _stpPendingVoid = inVoid;
-
-  if (!_stpRafPending) {
-    _stpRafPending = true;
-    requestAnimationFrame(() => {
-      _stpRafPending = false;
-      // Redraw base panel without triggering event re-attach
-      if (stpDiagState) {
-        try { _stpBaseRedraw(); } catch(ex) {}
-        stpDrawMarker(_stpPendingR, _stpPendingTau, _stpPendingVoid);
-      }
-    });
-  }
-}
-
-// Redraw base canvas without re-saving stpDiagState (avoids recursion)
-function _stpBaseRedraw() {
-  if (!stpDiagState) return;
-  drawSectionPanel(stpDiagState.elemIdx);
-}
-
-function stpDrawMarker(r_m, tau_SI, inVoid) {
-  if (!stpDiagState) return;
-  const { dL, dR, dB, dT, dW, dH, ro } = stpDiagState;
-
-  const cvs = document.getElementById('cvSection');
-  if (!cvs) return;
-  const ctx = cvs.getContext('2d');
-
-  const tau_max = stpDiagState.tauMaxPlot || stpDiagState.tauFn(ro);
-  if (tau_max < 1e-30) return;
-
-  function px(r) { return dL + (ro > 0 ? (r / ro) * dW : 0); }
-  function py(t) { return dB - (t / tau_max) * dH; }
-
-  const xPx = px(r_m);
-  const yPx = inVoid ? dB : py(tau_SI);
-
-  ctx.save();
-
-  // Vertical hairline
-  ctx.strokeStyle = TH.rgba('txt',0.30);
-  ctx.lineWidth = 1;
-  ctx.setLineDash([3, 3]);
-  ctx.beginPath(); ctx.moveTo(xPx, dT); ctx.lineTo(xPx, dB); ctx.stroke();
-  ctx.setLineDash([]);
-
-  if (!inVoid) {
-    // Horizontal hairline to y axis
-    ctx.strokeStyle = TH.rgba('red',0.30);
-    ctx.lineWidth = 1;
-    ctx.setLineDash([2, 4]);
-    ctx.beginPath(); ctx.moveTo(dL, yPx); ctx.lineTo(xPx, yPx); ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Marker dot
-    ctx.beginPath();
-    ctx.arc(xPx, yPx, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = TH.c('red');
-    ctx.fill();
-    ctx.strokeStyle = TH.c('txt');
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
-
-  ctx.restore();
 }
 
 function drawSegBarData(cvs, xsE, dE, L) {
@@ -2114,39 +1709,39 @@ function tSchemeSVG(W, selX, span, extra = 0) {
   body.push(`<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${TH.c('cyl1')}"/><stop offset=".28" stop-color="${TH.c('cyl2')}"/><stop offset=".55" stop-color="${TH.c('cyl3')}"/><stop offset="1" stop-color="${TH.c('cyl4')}"/></linearGradient></defs>`);
   const R1 = s => rad(s.d), R2 = s => rad(s.d2 !== undefined ? s.d2 : s.d);
   const ri1 = s => rad(s.di || 0), ri2 = s => rad(s.di2 !== undefined ? s.di2 : (s.di || 0));
-  sg.forEach(s => {
+  // Vista: se mira desde −x y de frente (como los anillos de par: la mitad de adelante va a la derecha).
+  // Se ven las caras izquierdas (normal −x); el extremo derecho de cada tramo es solo su silueta (media
+  // elipse hacia la derecha). Se dibuja de derecha a izquierda: lo de la izquierda queda más cerca y tapa.
+  // · escalón que baja (grueso → fino): la silueta redondeada del grueso tapa el arranque del fino
+  // · escalón que sube (fino → grueso): se ve la cara izquierda del grueso (anillo) y el fino sale de ella
+  // · mismo diámetro: junta (mitad de adelante llena, la de atrás a trazos)
+  const ARC = (x, R, side) => `M${r1(x)},${r1(yb - R)} A${r1(0.34 * R)},${r1(R)} 0 0 ${side > 0 ? 1 : 0} ${r1(x)},${r1(yb + R)}`;
+  for (let i = sg.length - 1; i >= 0; i--) {
+    const s = sg[i], prv = sg[i - 1], nxt = sg[i + 1];
     const x0 = sx(s.xa), x1 = sx(s.xb), Ra = R1(s), Rb = R2(s);
-    body.push(`<polygon points="${r1(x0)},${r1(yb - Ra)} ${r1(x1)},${r1(yb - Rb)} ${r1(x1)},${r1(yb + Rb)} ${r1(x0)},${r1(yb + Ra)}" fill="url(#${gid})"/>`);
+    const round = nxt || kinds.B !== 'emp';                // contra el muro de B el extremo queda recto
+    const rxb = 0.34 * Rb;
+    body.push(`<path d="M${r1(x0)},${r1(yb - Ra)} L${r1(x1)},${r1(yb - Rb)}` + (round ? ` A${r1(rxb)},${r1(Rb)} 0 0 1 ${r1(x1)},${r1(yb + Rb)}` : ` L${r1(x1)},${r1(yb + Rb)}`) + ` L${r1(x0)},${r1(yb + Ra)} Z" fill="url(#${gid})"/>`);
     body.push(S.line(x0, yb - Ra, x1, yb - Rb, C.beam, 1.6) + S.line(x0, yb + Ra, x1, yb + Rb, C.beam, 1.6));
     if ((+s.di || 0) > 0) {
       const a = ri1(s), b = ri2(s), dash = s.composite ? 'stroke-dasharray="2 3"' : 'stroke-dasharray="6 4"';
       [-1, 1].forEach(k => body.push(S.line(x0 + 2, yb + k * a, x1 - 2, yb + k * b, s.composite ? C.ink2 : C.beam, 1, dash + ' opacity=".8"')));
     }
-    lab.add([x0, yb - Math.max(Ra, Rb) - 1, x1, yb + Math.max(Ra, Rb) + 1]);
-  });
-  // tapas (extremo derecho de cada tramo), juntas y escalones
-  sg.forEach((s, i) => {
-    const x1 = sx(s.xb), R = R2(s), nxt = sg[i + 1];
-    if (nxt && R1(nxt) > R + 0.5) return;                 // la tapa queda tapada por el tramo siguiente, más grueso
-    if (nxt && Math.abs(R1(nxt) - R) <= 0.5) {             // mismo diámetro: junta
-      body.push(`<path d="M${r1(x1)},${r1(yb - R)} A${r1(0.34 * R)},${r1(R)} 0 0 1 ${r1(x1)},${r1(yb + R)}" fill="none" stroke="${C.beam}" stroke-width="1.4"/>`);
-      body.push(`<path d="M${r1(x1)},${r1(yb - R)} A${r1(0.34 * R)},${r1(R)} 0 0 0 ${r1(x1)},${r1(yb + R)}" fill="none" stroke="${C.beam}" stroke-width="1" stroke-dasharray="3 3" opacity=".6"/>`);
-      return;
+    if (round) {
+      const junta = nxt && Math.abs(R1(nxt) - Rb) <= 0.5;
+      body.push(`<path d="${ARC(x1, Rb, 1)}" fill="none" stroke="${C.beam}" stroke-width="${junta ? 1.4 : 1.6}"/>`);
+      if (junta) body.push(`<path d="${ARC(x1, Rb, -1)}" fill="none" stroke="${C.beam}" stroke-width="1" stroke-dasharray="3 3" opacity=".6"/>`);
     }
-    if (!nxt && kinds.B === 'emp') return;                 // extremo empotrado: la tapa queda dentro del muro
-    body.push(`<ellipse cx="${r1(x1)}" cy="${r1(yb)}" rx="${r1(0.34 * R)}" ry="${r1(R)}" fill="${C.cap}" stroke="${C.beam}" stroke-width="1.6"/>`);
-    const ri = ri2(s);
-    if (ri > 0 && !s.composite) body.push(`<ellipse cx="${r1(x1)}" cy="${r1(yb)}" rx="${r1(0.34 * ri)}" ry="${r1(ri)}" fill="${C.bg}" stroke="${C.beam}" stroke-width="1.2"/>`);
-    if (ri > 0 && s.composite) body.push(`<ellipse cx="${r1(x1)}" cy="${r1(yb)}" rx="${r1(0.34 * ri)}" ry="${r1(ri)}" fill="none" stroke="${C.ink2}" stroke-width="1" stroke-dasharray="2 2"/>`);
-  });
-  sg.forEach((s, i) => {
-    if (!i) return;
-    const x0 = sx(s.xa), R = R1(s);
-    if (R > R2(sg[i - 1]) + 0.5) {
-      body.push(`<path d="M${r1(x0)},${r1(yb - R)} A${r1(0.34 * R)},${r1(R)} 0 0 1 ${r1(x0)},${r1(yb + R)}" fill="none" stroke="${C.beam}" stroke-width="1.6"/>`);
-      body.push(`<path d="M${r1(x0)},${r1(yb - R)} A${r1(0.34 * R)},${r1(R)} 0 0 0 ${r1(x0)},${r1(yb + R)}" fill="none" stroke="${C.beam}" stroke-width="1" stroke-dasharray="3 3" opacity=".6"/>`);
+    // cara izquierda a la vista: extremo A libre o con resorte, o escalón que sube
+    const faceL = prv ? R2(prv) < Ra - 0.5 : kinds.A !== 'emp';
+    if (faceL) {
+      body.push(`<ellipse cx="${r1(x0)}" cy="${r1(yb)}" rx="${r1(0.34 * Ra)}" ry="${r1(Ra)}" fill="${C.cap}" stroke="${C.beam}" stroke-width="1.6"/>`);
+      const ri = ri1(s);
+      if (ri > 0 && !s.composite) body.push(`<ellipse cx="${r1(x0)}" cy="${r1(yb)}" rx="${r1(0.34 * ri)}" ry="${r1(ri)}" fill="${C.bg}" stroke="${C.beam}" stroke-width="1.2"/>`);
+      if (ri > 0 && s.composite) body.push(`<ellipse cx="${r1(x0)}" cy="${r1(yb)}" rx="${r1(0.34 * ri)}" ry="${r1(ri)}" fill="none" stroke="${C.ink2}" stroke-width="1" stroke-dasharray="2 2"/>`);
     }
-  });
+    lab.add([x0 - (faceL ? 0.34 * Ra : 0), yb - Math.max(Ra, Rb) - 1, x1 + (round ? rxb : 0), yb + Math.max(Ra, Rb) + 1]);
+  }
   body.push(S.line(sx(0) - 14, yb, sx(L) + 14, yb, C.ink3, 0.8, 'stroke-dasharray="14 3 2 3" opacity=".9"'));
   // ── malla de elementos finitos (interruptor "Discretización") ──
   body.push(tDiscShaftOverlaySVG(sx, yb, Rmax));
@@ -2171,7 +1766,9 @@ function tSchemeSVG(W, selX, span, extra = 0) {
     front.push(o); lab.add([Math.min(X, X + side * 12) - 1, yb - hW - 1, Math.max(X, X + side * 12) + 1, yb + hW + 8]);
   };
   const spring = (X, side, k, name) => {
-    const R = Rx(side < 0 ? 0 : L), zz = [[X, yb], [X + side * 4, yb]];
+    const R = Rx(side < 0 ? 0 : L);
+    if (side > 0) X += 0.34 * R;                              // en B el resorte sale de la punta de la silueta redondeada
+    const zz = [[X, yb], [X + side * 4, yb]];
     for (let i = 1; i <= 6; i++) zz.push([X + side * (4 + i * 3.6), yb + (i % 2 ? -7 : 7)]);
     zz.push([X + side * 28, yb], [X + side * 31, yb]);
     let o = `<polyline points="${zz.map(p => r1(p[0]) + ',' + r1(p[1])).join(' ')}" fill="none" stroke="${C.spring}" stroke-width="1.8" stroke-linejoin="round"/>`;
@@ -2370,6 +1967,13 @@ function tDiscSelect(e, fromChart) {
 function tDiscRender() {
   const card = document.getElementById('tDiscCard');
   if (card) card.style.display = (tDiscOn && lastSolveData) ? '' : 'none';
+  // celular: pestaña Malla solo con la malla a la vista; si se apaga estando en ella, vuelve a Resultados
+  const mt = document.getElementById('tMobTabM');
+  if (mt) {
+    mt.hidden = !(tDiscOn && lastSolveData);
+    const mod = document.getElementById('moduleTorsion');
+    if (mt.hidden && mod && mod.classList.contains('mob-malla')) mobTab('t', 'res');
+  }
   const fw = document.getElementById('tFineWrap');
   if (fw) fw.style.display = tDiscOn ? '' : 'none';
   const fn = document.getElementById('tFineN');
@@ -2451,20 +2055,37 @@ function tDiscDrawMesh() {
   // elemento seleccionado: banda
   const sel = tDiscSel;
   if (sel !== null && sel < nEl) o.push(`<rect x="${sx(xN[sel]).toFixed(1)}" y="${yN + 4}" width="${(sx(xN[sel + 1]) - sx(xN[sel])).toFixed(1)}" height="${(ye + 6 - yN - 4).toFixed(1)}" fill="rgba(var(--acc-rgb),0.12)"/>`);
-  // elementos (cilindro de Ø equivalente en tramos de sección variable maciza)
+  // elementos (cilindro de Ø equivalente en tramos de sección variable maciza), en perspectiva como el
+  // esquema: vista desde −x; de derecha a izquierda; tono alternado; cara izquierda donde el eje engrosa
+  // (y en A si no está empotrado), silueta redondeada donde se afina (y en B si no está empotrado)
   let hayEq = false;
+  const RR = [];
   for (let e = 0; e < nEl; e++) {
     const g = segOf[e];
     let Ra = R(g.Di), Rb = R(g.Dj);
-    const tipo = tGetSecType(g.s);
-    if (tipo === 'variable') {
-      const Gsi = u2si_G(g.s.G);
-      const deq = Math.pow(32 * GJe[e] / (Math.PI * Gsi), 0.25);
+    if (tGetSecType(g.s) === 'variable') {
+      const deq = Math.pow(32 * GJe[e] / (Math.PI * u2si_G(g.s.G)), 0.25);
       Ra = Rb = R(deq); hayEq = true;
     }
-    const xa = sx(xN[e]), xb = sx(xN[e + 1]);
-    const d = `M${xa.toFixed(1)},${(yb - Ra).toFixed(1)} L${xb.toFixed(1)},${(yb - Rb).toFixed(1)} L${xb.toFixed(1)},${(yb + Rb).toFixed(1)} L${xa.toFixed(1)},${(yb + Ra).toFixed(1)} Z`;
-    o.push(`<path d="${d}" fill="${e % 2 ? TH.c('beamfill2') : TH.c('beamfill')}" stroke="${e === sel ? TH.c('acc') : TH.c('beam')}" stroke-width="${e === sel ? 2 : 1}" style="cursor:pointer" onclick="tDiscSelect(${e})"><title>Elemento ${e + 1} · nodos ${e + 1}–${e + 2}</title></path>`);
+    RR.push([Ra, Rb]);
+  }
+  const kinds = tSupportKinds(iBC());
+  const gidM = 'tmcyl' + Math.random().toString(36).slice(2, 7);
+  o.push(`<defs><linearGradient id="${gidM}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${TH.c('cyl1')}"/><stop offset=".28" stop-color="${TH.c('cyl2')}"/><stop offset=".55" stop-color="${TH.c('cyl3')}"/><stop offset="1" stop-color="${TH.c('cyl4')}"/></linearGradient></defs>`);
+  const f1 = v => v.toFixed(1);
+  for (let e = nEl - 1; e >= 0; e--) {
+    const [Ra, Rb] = RR[e], xa = sx(xN[e]), xb = sx(xN[e + 1]);
+    const round = e < nEl - 1 ? RR[e + 1][0] < Rb - 0.5 : kinds.B !== 'emp';
+    const face = e > 0 ? RR[e - 1][1] < Ra - 0.5 : kinds.A !== 'emp';
+    const d = `M${f1(xa)},${f1(yb - Ra)} L${f1(xb)},${f1(yb - Rb)}` + (round ? ` A${f1(0.34 * Rb)},${f1(Rb)} 0 0 1 ${f1(xb)},${f1(yb + Rb)}` : ` L${f1(xb)},${f1(yb + Rb)}`) + ` L${f1(xa)},${f1(yb + Ra)} Z`;
+    let g = `<path d="${d}" fill="url(#${gidM})"/>`;
+    if (e % 2) g += `<path d="${d}" fill="${TH.c('txt')}" opacity=".15" pointer-events="none"/>`;
+    g += `<path d="${d}" fill="none" stroke="${TH.c('beam')}" stroke-width="1" pointer-events="none"/>`;
+    if (face) g += `<ellipse cx="${f1(xa)}" cy="${yb}" rx="${f1(0.34 * Ra)}" ry="${f1(Ra)}" fill="${TH.c('cylcap')}" stroke="${TH.c('beam')}" stroke-width="1.1" pointer-events="none"/>`;
+    if (e === sel) g += `<path d="${d}" fill="none" stroke="${TH.c('acc')}" stroke-width="2" pointer-events="none"/>`;
+    // zona de clic: el elemento completo
+    g += `<path d="${d}" fill="transparent" style="cursor:pointer" onclick="tDiscSelect(${e})"><title>Elemento ${e + 1} · nodos ${e + 1}–${e + 2}</title></path>`;
+    o.push(g);
   }
   if (hayEq) {   // contorno real del cono a trazos
     for (let e = 0; e < nEl; e++) {

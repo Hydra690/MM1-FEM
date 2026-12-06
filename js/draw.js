@@ -392,6 +392,119 @@ const DGChart = (() => {
   };
   Chart._registry = registry;
   Chart.niceTicks = niceTicks;
+
+  // ── Diagrama a pantalla completa, con zoom ──
+  // Se dibuja otra instancia del mismo diagrama (mismos datos y anotaciones, sin los clics de la app)
+  // dentro de una caja con desplazamiento. Acercar = dibujarlo más grande: las letras quedan del mismo
+  // tamaño y la curva gana detalle. Ctrl + rueda o pellizco acercan; arrastrar mueve; doble clic alterna.
+  let Z = null;
+  function zoomClose() {
+    if (!Z) return;
+    const z = Z; Z = null;
+    try { z.chart.destroy(); } catch (e) {}
+    document.removeEventListener('keydown', z.onKey, true);
+    window.removeEventListener('resize', z.onResize);
+    z.ov.remove();
+    document.body.style.overflow = z.prevOverflow;
+    if (z.back && z.back.focus) z.back.focus();
+  }
+  Chart.zoomClose = zoomClose;
+  Chart.zoom = (id, title, back) => {
+    const src = registry[id];
+    if (!src) return;
+    zoomClose();
+    const ov = document.createElement('div');
+    ov.className = 'dgz'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+    ov.setAttribute('aria-label', 'Diagrama a pantalla completa' + (title ? ': ' + title : ''));
+    ov.innerHTML = `<div class="dgz-hd"><span class="dgz-t"></span><span class="dgz-btns">` +
+      `<button type="button" class="dgz-b" data-a="out" aria-label="Alejar">−</button><span class="dgz-pct" aria-live="polite">100 %</span>` +
+      `<button type="button" class="dgz-b" data-a="in" aria-label="Acercar">+</button>` +
+      `<button type="button" class="dgz-b" data-a="fit">Ajustar</button>` +
+      `<button type="button" class="dgz-b" data-a="close">Cerrar (Esc)</button></span></div>` +
+      `<div class="dgz-bd" tabindex="-1"><div class="dgz-host"></div></div><p class="dgz-help">Ctrl + rueda o pellizco para acercar · arrastrá para moverte · doble clic: acercar / ver todo</p>`;
+    ov.querySelector('.dgz-t').textContent = title || '';
+    document.body.appendChild(ov);
+    const bd = ov.querySelector('.dgz-bd'), host = ov.querySelector('.dgz-host'), pct = ov.querySelector('.dgz-pct');
+    const o = src.options || {}, plug = o.plugins || {};
+    const opts = Object.assign({}, o, { onClick: null, onHover: null, layout: {}, plugins: Object.assign({}, plug) });
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    let z = 1, baseW = 0, baseH = 0;
+    const chart = new Chart(host, { data: src.data, options: opts });
+    const base = () => { baseW = Math.max(280, bd.clientWidth - 24); baseH = Math.max(200, Math.min(bd.clientHeight - 24, baseW * 0.62)); };
+    const setZ = (nz, fx, fy) => {
+      nz = Math.max(1, Math.min(8, nz));
+      const r = bd.getBoundingClientRect();
+      if (fx === undefined) { fx = r.width / 2; fy = r.height / 2; }
+      const k = nz / z, sl = (bd.scrollLeft + fx) * k - fx, st = (bd.scrollTop + fy) * k - fy;
+      z = nz;
+      host.style.width = Math.round(baseW * z) + 'px'; host.style.height = Math.round(baseH * z) + 'px';
+      chart.render();
+      bd.scrollLeft = sl; bd.scrollTop = st;
+      pct.textContent = Math.round(z * 100) + ' %';
+    };
+    base(); setZ(1);
+    // ctrl + rueda (también el pellizco del touchpad)
+    bd.addEventListener('wheel', e => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const r = bd.getBoundingClientRect();
+      setZ(z * Math.exp(-e.deltaY * 0.0025), e.clientX - r.left, e.clientY - r.top);
+    }, { passive: false });
+    // arrastrar con el mouse para moverse; pellizco con dos dedos
+    const pts = new Map(); let drag = null, pinch = null;
+    bd.addEventListener('pointerdown', e => {
+      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()], r = bd.getBoundingClientRect();
+        pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z, fx: (a[0] + b[0]) / 2 - r.left, fy: (a[1] + b[1]) / 2 - r.top }; drag = null;
+      } else if (e.pointerType === 'mouse' && e.button === 0) { drag = { x: e.clientX, y: e.clientY, sl: bd.scrollLeft, st: bd.scrollTop }; bd.classList.add('drag'); }
+    });
+    bd.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pinch && pts.size === 2) { const [a, b] = [...pts.values()]; setZ(pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / (pinch.d || 1), pinch.fx, pinch.fy); }
+      else if (drag) { bd.scrollLeft = drag.sl - (e.clientX - drag.x); bd.scrollTop = drag.st - (e.clientY - drag.y); }
+    });
+    const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) { drag = null; bd.classList.remove('drag'); } };
+    bd.addEventListener('pointerup', up); bd.addEventListener('pointercancel', up); bd.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') up(e); });
+    bd.addEventListener('dblclick', e => { const r = bd.getBoundingClientRect(); setZ(z > 1.05 ? 1 : 2.5, e.clientX - r.left, e.clientY - r.top); });
+    ov.querySelector('.dgz-btns').addEventListener('click', e => {
+      const a = e.target.closest('[data-a]'); if (!a) return;
+      const act = a.dataset.a;
+      if (act === 'in') setZ(z * 1.5); else if (act === 'out') setZ(z / 1.5); else if (act === 'fit') setZ(1); else zoomClose();
+    });
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); zoomClose(); }
+      else if ((e.key === '+' || e.key === '=') && !e.ctrlKey) { e.preventDefault(); setZ(z * 1.5); }
+      else if (e.key === '-' && !e.ctrlKey) { e.preventDefault(); setZ(z / 1.5); }
+      else if (e.key === '0') setZ(1);
+      else if (e.key === 'Tab') {                    // el foco queda dentro
+        const f = [...ov.querySelectorAll('button')], i = f.indexOf(document.activeElement);
+        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+      }
+    };
+    const onResize = () => { base(); setZ(z); };
+    document.addEventListener('keydown', onKey, true);
+    window.addEventListener('resize', onResize);
+    Z = { ov, chart, onKey, onResize, back, prevOverflow };
+    ov.querySelector('[data-a="close"]').focus();
+  };
+  // Agrega el botón de pantalla completa a cada tarjeta de diagrama (.cc con .ct y .dg-host)
+  Chart.addZoomButtons = (root = document) => {
+    root.querySelectorAll('.cc').forEach(cc => {
+      const ct = cc.querySelector('.ct'), host = cc.querySelector('.dg-host');
+      if (!ct || !host || !host.id || ct.querySelector('.dgz-open')) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'dgz-open';
+      const name = () => ct.textContent.replace(/\s+/g, ' ').trim();
+      b.setAttribute('aria-label', 'Ver el diagrama a pantalla completa');
+      b.title = 'Pantalla completa';
+      b.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1,5V1h4M9,1h4v4M13,9v4H9M5,13H1V9" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+      b.addEventListener('click', () => Chart.zoom(host.id, name(), b));
+      ct.appendChild(b);
+    });
+  };
   return Chart;
 })();
 

@@ -241,6 +241,7 @@ function mnavReveal(el){
 }
 
 // Update nav highlight on scroll inside drawer
+document.addEventListener('DOMContentLoaded', () => { try { DGChart.addZoomButtons(); } catch (e) {} });
 document.addEventListener('DOMContentLoaded', () => {
   const mc = document.getElementById('manualContent');
   if(!mc) return;
@@ -292,19 +293,26 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = 
 const MOB_MOD = { t: 'moduleTorsion', f: 'moduleFlexion', a: 'moduleAxial' };
 function isMobileW() { return window.matchMedia('(max-width: 860px)').matches; }
 function mobHasData(p) { return p === 't' ? !!lastSolveData : p === 'f' ? !!fLastSolveData : p === 'a' ? !!(aCurSub === 'ejes' ? eLastSolveData : bLastSolveData) : false; }
+// Torsión tiene una tercera pestaña, Malla (solo con Discretización prendida): muestra la tarjeta de la
+// malla (esquema de elementos, elemento elegido, tabla y convergencia), que sale de Resultados.
 function mobTab(p, t) {
   const m = document.getElementById(MOB_MOD[p]);
   if (!m) return;
-  const res = t === 'res';
+  const malla = t === 'malla', res = t === 'res' || malla;
   m.classList.toggle('mob-res', res);
-  const d = document.getElementById(p + 'MobTabD'), r = document.getElementById(p + 'MobTabR');
+  m.classList.toggle('mob-malla', malla);
+  const d = document.getElementById(p + 'MobTabD'), r = document.getElementById(p + 'MobTabR'), mm = document.getElementById(p + 'MobTabM');
   if (d) { d.setAttribute('aria-selected', String(!res)); d.tabIndex = res ? -1 : 0; }
-  if (r) { r.setAttribute('aria-selected', String(res)); r.tabIndex = res ? 0 : -1; }
+  if (r) { r.setAttribute('aria-selected', String(res && !malla)); r.tabIndex = res && !malla ? 0 : -1; }
+  if (mm) { mm.setAttribute('aria-selected', String(malla)); mm.tabIndex = malla ? 0 : -1; }
   updateMobBar(p);
   if (isMobileW()) {
     const top = m.getBoundingClientRect().top + window.scrollY - 4;
     if (window.scrollY > top) window.scrollTo(0, top);
-    if (res && mobHasData(p)) requestAnimationFrame(() => { if (p === 't') drawShaftDiagram(); else if (p === 'f') drawBeamDiagram(); else if (p === 'a') aOnResize(); });
+    if (res && mobHasData(p)) requestAnimationFrame(() => {
+      if (p === 't') { if (malla) { tDiscDrawMesh(); tConvDraw(); } else drawShaftDiagram(); }
+      else if (p === 'f') drawBeamDiagram(); else if (p === 'a') aOnResize();
+    });
   }
 }
 function updateMobBar(p) {

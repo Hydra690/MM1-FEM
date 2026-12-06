@@ -158,7 +158,12 @@ signo menos tipográfico y `m·10ⁿ` fuera de [1e-4, 1e7). `fmtX(v)` para posic
 `b_for_tau_max`, `H_tot`. Las compuestas (`fCompositeSecProps`) usan la sección transformada con la
 capa 0 como material de referencia: nᵢ = Eᵢ/E₀, A_tr = Σ nᵢ·Aᵢ, I_tr = Σ nᵢ·(Iᵢ + Aᵢ·dᵢ²).
 
-**Visor de sección** (`drawFlexSection(x)`): σ(y) = N/A + M·(y − ȳ)/I y τ(y) = V·Q(y)/(I·b(y)).
+**Visor de sección** (`drawFlexSection(x)`, SVG): la sección a escala y, a la misma altura,
+σ(y) = N/A − M·(y − ȳ)/I (+ tracción; M > 0 tracciona abajo; en una compuesta σ = n·(…) con I* y A*
+transformados, y salta en cada unión) y τ(y) = V·Q(y)/(I·b(y)). Torsión (`drawSectionPanel`) muestra el
+círculo y τ(r) = T·r/J (en la compuesta T·r·G/GJ) con el eje r alineado con el radio; Ejes
+(`eDrawSectionAt`) muestra σ = N/A, o E·ε por material en una compuesta. Las tres van en la x de la
+lectura y al lado de la tabla de máximos en pantallas anchas (`.sec-row`).
 
 ### 4.3 Axial · Ejes (`axial.js → eSolve()`)
 
@@ -210,12 +215,18 @@ Las reacciones se muestran en valor absoluto con su sentido (texto o flecha en e
 
 ## 6. Interfaz de resultados
 
+- **Perspectiva de los ejes** (Torsión, Ejes y la vista de malla): se miran desde −x, igual que los anillos
+  de par. Se ven las caras izquierdas; el extremo derecho de cada tramo es su silueta redondeada. En un
+  escalón que baja, la silueta del tramo grueso tapa el arranque del fino; en uno que sube se ve la cara
+  (anillo) del grueso con el fino saliendo de ella.
 - **Esquemas SVG** por módulo (`tSchemeSVG`, `fSchemeSVG`, `eSchemeSVG`, `bSchemeSVG`): geometría,
   apoyos, cargas, reacciones después de calcular, cotas. Los rótulos se ubican sin superponerse;
   si no entran, el esquema se reintenta con más alto o con rótulos más cortos. La escala en x se toma
   del primer diagrama visible para que esquema y diagramas queden alineados.
 - **Diagramas** (`DGChart`): rotulan el máximo absoluto con su x (resaltado), el extremo de signo
-  contrario, los extremos no nulos y, si entran, los saltos. Casillas **Mostrar** por módulo
+  contrario, los extremos no nulos y, si entran, los saltos. Cada diagrama tiene un botón de pantalla
+  completa (`DGChart.zoom`): otra copia del diagrama en una caja con desplazamiento, que se acerca
+  dibujándola más grande (+ / −, Ctrl + rueda, pellizco, doble clic) y se mueve arrastrando. Casillas **Mostrar** por módulo
   (recordadas en `localStorage`: `mm1_tshow`, `mm1_fshow`, `mm1_eshow`, `mm1_bshow`).
 - **Lectura en x** (`lectInit` / `lectRender` / `lectSet` en `shared.js`): manija, puntos notables
   anterior/siguiente, valor de cada diagrama visible en x y botón para fijar el punto en la lámina.
@@ -232,7 +243,8 @@ Las reacciones se muestran en valor absoluto con su sentido (texto o flecha en e
   queda una fila ±. Solo cambia cómo se muestran: los valores calculados son los mismos.
 - **Saltos en la lectura**: `lectJumpAt(data, x)` detecta dos puntos con la misma x y la lectura
   muestra `izquierda / derecha`; lo menor que 1e-6 del salto se escribe 0.
-- **Celular (≤ 860 px)**: pestañas Datos / Resultados (`mobTab`), barra inferior con el máximo
+- **Celular (≤ 860 px)**: pestañas Datos / Resultados (`mobTab`; en Torsión, con Discretización prendida,
+  también Malla), barra inferior con el máximo
   principal, campos de 44 px y Lectura en x fija debajo de las pestañas.
 
 ---

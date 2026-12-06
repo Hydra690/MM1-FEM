@@ -390,666 +390,249 @@ function fSecGoToX(val) {
   drawFlexSection(xClamped);
 }
 
+// Sección en la x elegida (lectura o diagrama), en SVG: a la izquierda la sección dibujada a escala,
+// al medio σ(y) y a la derecha τ(y), los tres con la misma escala vertical (cada fibra a la misma altura).
+// σ(y) = n·(N/A* − M·(y − ȳ)/I*): + tracción hacia la derecha; en una compuesta salta en cada unión.
+// τ(y) = V·Q/(I·b) del barrido de la sección. Pasar el cursor (o tocar) lee σ y τ en esa fibra.
+let fSecDiagState = null;
 function drawFlexSection(xPos) {
-  const cvs   = document.getElementById('cvFlexSec');
+  const host  = document.getElementById('fSecSvg');
   const info  = document.getElementById('fSecInfo');
   const badge = document.getElementById('fSecBadge');
-  const xinput = document.getElementById('fSecXInput');
-  if (!cvs || !info) return;
-
-  const dpr = window.devicePixelRatio || 1;
-  const W   = cvs.offsetWidth || 600;
-  const H   = 280;
-  cvs.width  = W * dpr;
-  cvs.height = H * dpr;
-  cvs.style.height = H + 'px';
-  const ctx = cvs.getContext('2d');
-  ctx.scale(dpr, dpr);
-  ctx.clearRect(0, 0, W, H);
-
-  // Background
-  const bg = ctx.createLinearGradient(0,0,0,H);
-  bg.addColorStop(0,TH.rgba('bg3',0.8));
-  bg.addColorStop(1,TH.rgba('bg',0.8));
-  ctx.fillStyle = bg;
-  ctx.beginPath(); ctx.roundRect(0,0,W,H,8); ctx.fill();
-
-  if (!xPos && xPos !== 0) {
-    ctx.fillStyle=TH.rgba('txt',0.15);
-    ctx.font='12px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText('Hacé clic en un gráfico para', W/2, H/2-8);
-    ctx.fillText('ver la sección transversal', W/2, H/2+10);
-    badge.textContent = '—';
+  const xt    = document.getElementById('fSecXTitle');
+  if (!host || !info) return;
+  const W = Math.max(300, host.clientWidth || 600), mob = W < 560;
+  let H = mob ? 250 : 270;
+  if (xPos === null || xPos === undefined || !fLastSolveData) {
+    fSecDiagState = null;
+    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Sección: todavía sin calcular" style="display:block">` +
+      `<rect x="30" y="40" width="${Math.min(110, W * 0.22)}" height="${H - 90}" fill="none" stroke="${TH.rgba('txt', 0.18)}" stroke-width="1.5" stroke-dasharray="4 5"/>` +
+      `<text x="${Math.min(110, W * 0.22) + 56}" y="${H / 2}" font-family="Geist, system-ui, sans-serif" font-size="13" fill="${TH.c('txt3')}">Calculá y tocá un diagrama para ver la sección en esa x.</text></svg>`;
+    if (badge) badge.textContent = ''; if (xt) xt.textContent = '';
     info.innerHTML = '';
     return;
   }
-
-  // Find segment
-  const seg   = fSegs.find(s=>xPos>=s.xa-1e-9&&xPos<=s.xb+1e-9) || fSegs[fSegs.length-1];
+  try {
+  const seg = fSegs.find(q => xPos >= q.xa - 1e-9 && xPos <= q.xb + 1e-9) || fSegs[fSegs.length - 1];
   const props = fSecProps(seg);
-  badge.textContent = 'x = ' + xPos.toFixed(4) + ' m · seg. ' + (fSegs.indexOf(seg)+1);
-  if (xinput && document.activeElement !== xinput) xinput.value = xPos.toFixed(4);
-
-  // Section geometry
-  let H_tot, B_tot;
-  if      (seg.secType==='circ')                         { H_tot=seg.d||0.05;  B_tot=seg.d||0.05; }
-  else if (seg.secType==='circH')                        { H_tot=seg.d||0.10;  B_tot=seg.d||0.10; }
-  else if (seg.secType==='rect')                         { H_tot=seg.h||0.10;  B_tot=seg.b||0.05; }
-  else if (seg.secType==='rectH')                        { H_tot=seg.h||0.20;  B_tot=seg.b||0.10; }
-  else if (seg.secType==='Isym')                         { H_tot=2*(seg.tf||0.01)+(seg.hw||0.10); B_tot=seg.bf||0.10; }
-  else if (seg.secType==='Tsec'||seg.secType==='Tinv')   { H_tot=(seg.tf||0.01)+(seg.hw||0.10);   B_tot=seg.bf||0.10; }
-  else if (seg.secType==='composite') {
-    const bounds = fCompositeBounds(seg.layers||[]);
-    H_tot = props.H_tot || Math.max(bounds.yMax - bounds.yMin, 0.05);
-    B_tot = Math.max(bounds.xMax - bounds.xMin, 0.02);
-  }
-  else { H_tot=seg.h||0.10; B_tot=seg.b||0.05; }
-
-  // M and V at xPos
-  let M_at_x = 0, V_at_x = 0;
-  if (fLastSolveData) {
-    const { M_nodes, V_nodes, le, nEl, xN } = fLastSolveData;
-    const ni = fNodeNear(xPos);
-    M_at_x = fLastSolveData.M_R ? fMAtX(xPos) : (M_nodes[ni] || 0);
-    V_at_x = fLastSolveData.M_R ? fVAtX(xPos) : (V_nodes ? (V_nodes[ni] || 0) : 0);
-  }
-
   const isComposite = seg.secType === 'composite';
+  const segIdx = fSegs.indexOf(seg);
+  const M = fLastSolveData.M_R ? fMAtX(xPos) : 0, V = fLastSolveData.M_R ? fVAtX(xPos) : 0;
+  const N_SI = fGetN_at(xPos);
+  const sigma_N = props.A > 0 ? N_SI / props.A : 0;
+  const I = props.Ix;
+  // geometría: alto y ancho total; y medida desde la fibra inferior (yRef = y global de esa fibra)
+  let H_tot, B_tot, yRef = 0;
+  const T = seg.secType;
+  if (T === 'circ' || T === 'circH') { H_tot = B_tot = seg.d || (T === 'circ' ? 0.05 : 0.10); }
+  else if (T === 'rect')  { H_tot = seg.h || 0.10; B_tot = seg.b || 0.05; }
+  else if (T === 'rectH') { H_tot = seg.h || 0.20; B_tot = seg.b || 0.10; }
+  else if (T === 'Isym')  { H_tot = 2 * (seg.tf || 0.01) + (seg.hw || 0.10); B_tot = seg.bf || 0.10; }
+  else if (T === 'Tsec' || T === 'Tinv') { H_tot = (seg.tf || 0.01) + (seg.hw || 0.10); B_tot = seg.bf || 0.10; }
+  else if (isComposite) {
+    const bd = fCompositeBounds(seg.layers || []);
+    yRef = bd.yMin; H_tot = props.H_tot || Math.max(bd.yMax - bd.yMin, 0.05); B_tot = Math.max(bd.xMax - bd.xMin, 0.02);
+  } else { H_tot = seg.h || 0.10; B_tot = seg.b || 0.05; }
+  const ycG = isComposite ? props.yc_global : props.yc;          // centroide (eje neutro de flexión), y global
+  const nAt = yg => isComposite ? fNatY(seg, yg) : 1;
+  const sigAt = (yg, nOverride) => (nOverride !== undefined ? nOverride : nAt(yg)) * (sigma_N - (I > 0 ? M * (yg - ycG) / I : 0));
 
-  // ── 3-zone layout: [ST | σ(y) | τ(y)] ───────────────────────
-  const padTop  = 22, padBot = 10, padSide = 8;
-  const zW      = W / 3;
-  const drawH   = H - padTop - padBot;
-
-  // Scale: fit section entirely in zone 0
-  const stAvailW = zW - 2 * padSide;
-  let sc = Math.min(stAvailW / B_tot, drawH / H_tot) * 0.85;
-  sc = Math.max(sc, 15 / Math.max(B_tot, H_tot));
-
-  const secW = B_tot * sc;
-  const secH = H_tot * sc;
-
-  // Common y anchor: vertically centre the section across the full canvas height
-  const yBot    = padTop + (drawH + secH) / 2;   // canvas-y at y=0 (bottom fibre)
-  const yTop_px = yBot - secH;                    // canvas-y at y=H_tot (top fibre)
-  const toY     = yf => yBot - yf * sc;
-
-  // Composite coordinate offset
-  const yRef_c = isComposite ? fCompositeBounds(seg.layers||[]).yMin : 0;
-  const toYc_d = yg => yBot - (yg - yRef_c) * sc;
-
-  // Section x-centre (zone 0)
-  const cx = zW / 2;
-
-  // ── Zone dividers ─────────────────────────────────────────────
-  ctx.strokeStyle = TH.rgba('txt',0.07); ctx.lineWidth = 1;
-  [zW, 2*zW].forEach(x => {
-    ctx.beginPath(); ctx.moveTo(x, 2); ctx.lineTo(x, H-2); ctx.stroke();
-  });
-
-  // Zone labels
-  const lblY = padTop - 6;
-  ctx.font = '9px Geist Mono,monospace'; ctx.textAlign = 'center';
-  ctx.fillStyle = TH.rgba('txt',0.30);
-  ctx.fillText('sección transversal', zW/2, lblY);
-  ctx.fillStyle = TH.rgba('blue',0.65);
-  ctx.fillText('σ(y) · esfuerzo normal', zW + zW/2, lblY);
-  ctx.fillStyle = TH.rgba('orange',0.65);
-  ctx.fillText('τ(y) · esfuerzo tangencial', 2*zW + zW/2, lblY);
-
-  // ── Draw section geometry (zone 0) ────────────────────────────
-  const secColor = TH.c('orange');
-
-  function drawRectSec(y_bot_m, h_m, w_m, label, labelSide) {
-    const px = cx - w_m*sc/2;
-    const py = toY(y_bot_m + h_m);
-    const pw = w_m*sc, ph = h_m*sc;
-    ctx.fillStyle   = secColor+'22';
-    ctx.strokeStyle = secColor+'cc';
-    ctx.lineWidth   = 1.5;
-    ctx.fillRect(px,py,pw,ph); ctx.strokeRect(px,py,pw,ph);
-    if (label) {
-      ctx.fillStyle=TH.rgba('orange',0.55); ctx.font='9px Geist Mono,monospace';
-      ctx.textAlign = labelSide==='left' ? 'right' : 'left';
-      ctx.fillText(label, labelSide==='left' ? px-4 : px+pw+4, py+ph/2+3);
-    }
-  }
-
-  if (seg.secType==='circ') {
-    const r=(seg.d||0.05)/2*sc;
-    const pcy=toY((seg.d||0.05)/2);
-    ctx.beginPath(); ctx.arc(cx,pcy,r,0,Math.PI*2);
-    ctx.fillStyle=secColor+'22'; ctx.fill();
-    ctx.strokeStyle=secColor+'cc'; ctx.lineWidth=1.5; ctx.stroke();
-    ctx.strokeStyle=TH.rgba('orange',0.4); ctx.lineWidth=0.8; ctx.setLineDash([3,3]);
-    ctx.beginPath(); ctx.moveTo(cx-r-8,pcy); ctx.lineTo(cx+r+8,pcy); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle=TH.rgba('orange',0.7); ctx.font='10px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText('⌀ '+(((seg.d||0.05)*100).toFixed(1))+' cm', cx, Math.min(pcy+r+16, H-6));
-
-  } else if (seg.secType==='circH') {
-    const Ro=(seg.d||0.10)/2, t_m=Math.min(Math.max(seg.t||0.005,1e-4), Ro-1e-4);
-    const Ri=Ro-t_m;
-    const ro_px=Ro*sc, ri_px=Ri*sc;
-    const pcy=toY(Ro);
-    // Ring: outer filled, inner cleared (evenodd winding)
-    ctx.beginPath(); ctx.arc(cx,pcy,ro_px,0,Math.PI*2); ctx.arc(cx,pcy,ri_px,0,Math.PI*2,true);
-    ctx.fillStyle=secColor+'28'; ctx.fill('evenodd');
-    ctx.strokeStyle=secColor+'cc'; ctx.lineWidth=1.5;
-    ctx.beginPath(); ctx.arc(cx,pcy,ro_px,0,Math.PI*2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx,pcy,ri_px,0,Math.PI*2); ctx.stroke();
-    // Neutral axis
-    ctx.strokeStyle=TH.rgba('orange',0.4); ctx.lineWidth=0.8; ctx.setLineDash([3,3]);
-    ctx.beginPath(); ctx.moveTo(cx-ro_px-8,pcy); ctx.lineTo(cx+ro_px+8,pcy); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle=TH.rgba('orange',0.7); ctx.font='9px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText('⌀'+(Ro*2*100).toFixed(1)+' t='+(t_m*100).toFixed(1)+' cm', cx, Math.min(pcy+ro_px+14,H-6));
-    // Thickness annotation
-    ctx.strokeStyle=secColor+'90'; ctx.lineWidth=1;
-    ctx.beginPath(); ctx.moveTo(cx+ri_px,pcy); ctx.lineTo(cx+ro_px,pcy); ctx.stroke();
-    ctx.fillStyle=secColor+'bb'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='left';
-    ctx.fillText('t', cx+ro_px+4, pcy+3);
-
-  } else if (seg.secType==='rect') {
-    drawRectSec(0, seg.h||0.10, seg.b||0.05, null, null);
-    ctx.fillStyle=TH.rgba('orange',0.55); ctx.font='9px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText('b='+(((seg.b||0.05)*100).toFixed(1))+'cm', cx, Math.min(yBot+14, H-4));
-    ctx.textAlign='right';
-    ctx.fillText('h='+(((seg.h||0.10)*100).toFixed(1))+'cm', cx-secW/2-5, toY((seg.h||0.10)/2)+3);
-
-  } else if (seg.secType==='rectH') {
-    const B=seg.b||0.10, Hh=seg.h||0.20, t_m=Math.min(Math.max(seg.t||0.01,1e-4),Math.min(B,Hh)/2-1e-4);
-    const bi=B-2*t_m, hi=Hh-2*t_m;
-    const t_px=t_m*sc;
-    const ox=cx-B*sc/2, ow=B*sc, oh=Hh*sc, oy_top=toY(Hh);
-    // Draw 4 wall strips
-    ctx.fillStyle=secColor+'28'; ctx.strokeStyle=TH.rgba('field',0); ctx.lineWidth=0;
-    ctx.fillRect(ox,           oy_top,        ow,    t_px);         // top flange
-    ctx.fillRect(ox,           oy_top+oh-t_px, ow,   t_px);         // bottom flange
-    ctx.fillRect(ox,           oy_top+t_px,   t_px,  oh-2*t_px);    // left web
-    ctx.fillRect(ox+ow-t_px,   oy_top+t_px,   t_px,  oh-2*t_px);    // right web
-    // Outer outline
-    ctx.strokeStyle=secColor+'cc'; ctx.lineWidth=1.5;
-    ctx.strokeRect(ox, oy_top, ow, oh);
-    // Inner void outline
-    ctx.strokeStyle=secColor+'55'; ctx.lineWidth=1;
-    ctx.strokeRect(ox+t_px, oy_top+t_px, ow-2*t_px, oh-2*t_px);
-    // Dimension labels
-    ctx.fillStyle=TH.rgba('orange',0.65); ctx.font='9px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText('B='+(B*100).toFixed(1)+' H='+(Hh*100).toFixed(1)+' t='+(t_m*100).toFixed(1)+' cm',
-                 cx, Math.min(yBot+14, H-4));
-    // Inner dims
-    ctx.fillStyle=TH.rgba('orange',0.35); ctx.font='8px Geist Mono,monospace';
-    ctx.fillText((bi*100).toFixed(1)+'×'+(hi*100).toFixed(1), cx, toY(Hh/2)+3);
-
-  } else if (seg.secType==='Isym') {
-    const tf=seg.tf||0.01, hw=seg.hw||0.10, bf=seg.bf||0.10, tw=seg.tw||0.008;
-    drawRectSec(0,     tf, bf, 'ala',  'left');
-    drawRectSec(tf,    hw, tw, 'alma', 'left');
-    drawRectSec(tf+hw, tf, bf, 'ala',  'left');
-    ctx.fillStyle=TH.rgba('orange',0.45); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='left';
-    const rx = Math.min(cx+secW/2+4, zW-2);
-    ctx.fillText('bf='+((bf*100).toFixed(1))+'cm', rx, toY(tf+hw+tf/2)+3);
-    ctx.fillText('hw='+((hw*100).toFixed(1))+'cm', rx, toY(tf+hw/2)+3);
-    ctx.fillText('tf='+((tf*100).toFixed(1))+'cm', rx, toY(tf/2)+3);
-
-  } else if (seg.secType==='Tsec') {
-    const tf=seg.tf||0.01, hw=seg.hw||0.10, bf=seg.bf||0.10, tw=seg.tw||0.008;
-    drawRectSec(0,  hw, tw, 'alma', 'left');
-    drawRectSec(hw, tf, bf, 'ala',  'left');
-    ctx.fillStyle=TH.rgba('orange',0.45); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='left';
-    const rx=Math.min(cx+secW/2+4, zW-2);
-    ctx.fillText('bf='+((bf*100).toFixed(1))+'cm', rx, toY(hw+tf/2)+3);
-    ctx.fillText('hw='+((hw*100).toFixed(1))+'cm', rx, toY(hw/2)+3);
-
-  } else if (seg.secType==='Tinv') {
-    const tf=seg.tf||0.01, hw=seg.hw||0.10, bf=seg.bf||0.10, tw=seg.tw||0.008;
-    drawRectSec(0,  tf, bf, 'ala',  'left');
-    drawRectSec(tf, hw, tw, 'alma', 'left');
-    ctx.fillStyle=TH.rgba('orange',0.45); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='left';
-    const rx=Math.min(cx+secW/2+4, zW-2);
-    ctx.fillText('bf='+((bf*100).toFixed(1))+'cm', rx, toY(tf/2)+3);
-    ctx.fillText('hw='+((hw*100).toFixed(1))+'cm', rx, toY(tf+hw/2)+3);
-
-  } else if (seg.secType==='composite') {
-    const layerColors = [TH.c('blue'),TH.c('acc'),TH.c('teal'),TH.c('orange'),TH.c('purple'),TH.c('red')];
-    const layers = seg.layers || [];
-    const bounds = fCompositeBounds(layers);
-    const yRef   = bounds.yMin;
-    const toYc   = yg => yBot - (yg - yRef) * sc;
-    const pxCtr  = xc => cx + xc * sc;
-
-    function compBlock(pxL, pyT, pw, ph, col) {
-      ctx.fillStyle=col+'22'; ctx.strokeStyle=col+'cc'; ctx.lineWidth=1.5;
-      ctx.fillRect(pxL,pyT,pw,ph); ctx.strokeRect(pxL,pyT,pw,ph);
-    }
-    layers.forEach((lay, li) => {
-      const col  = layerColors[li % layerColors.length];
-      const dims = fLayerDims(lay);
-      const xc_lay = lay.x_center||0, yc_lay = lay.y_center||0;
-      const px_c = pxCtr(xc_lay);
-      const lbl  = `${li+1}`;
-      if (lay.type === 'rect') {
-        const pw=dims.w*sc, ph=dims.h*sc;
-        const pxL=px_c-pw/2, pyT=toYc(yc_lay+dims.h/2);
-        compBlock(pxL,pyT,pw,ph,col);
-        ctx.fillStyle=col+'dd'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-        ctx.fillText(((dims.w*100).toFixed(0))+'×'+((dims.h*100).toFixed(0)), pxL+pw/2, pyT+ph/2+3);
-        ctx.fillText(lbl, pxL+pw/2, pyT+9);
-      } else if (lay.type === 'circ') {
-        const r=dims.w/2*sc;
-        ctx.beginPath(); ctx.arc(px_c, toYc(yc_lay), r, 0, Math.PI*2);
-        ctx.fillStyle=col+'22'; ctx.fill(); ctx.strokeStyle=col+'cc'; ctx.lineWidth=1.5; ctx.stroke();
-        ctx.fillStyle=col+'dd'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-        ctx.fillText('⌀'+((dims.w*100).toFixed(0))+'·'+lbl, px_c, toYc(yc_lay)+r+11);
-      } else if (lay.type === 'Isym') {
-        const {bf,tf,hw,tw}={bf:lay.bf||0.10,tf:lay.tf||0.01,hw:lay.hw||0.10,tw:lay.tw||0.008};
-        const y0=yc_lay-dims.h/2;
-        compBlock(px_c-bf*sc/2, toYc(y0+tf),      bf*sc, tf*sc, col);
-        compBlock(px_c-tw*sc/2, toYc(y0+tf+hw),   tw*sc, hw*sc, col);
-        compBlock(px_c-bf*sc/2, toYc(y0+2*tf+hw), bf*sc, tf*sc, col);
-        ctx.fillStyle=col+'cc'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-        ctx.fillText('I·'+lbl, px_c, toYc(y0+tf+hw/2)+3);
-      } else if (lay.type === 'Tsec') {
-        const {bf,tf,hw,tw}={bf:lay.bf||0.10,tf:lay.tf||0.01,hw:lay.hw||0.10,tw:lay.tw||0.008};
-        const y0=yc_lay-dims.h/2;
-        compBlock(px_c-tw*sc/2, toYc(y0+hw),    tw*sc, hw*sc, col);
-        compBlock(px_c-bf*sc/2, toYc(y0+hw+tf), bf*sc, tf*sc, col);
-        ctx.fillStyle=col+'cc'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-        ctx.fillText('T↑·'+lbl, px_c, toYc(y0+hw/2)+3);
-      } else if (lay.type === 'Tinv') {
-        const {bf,tf,hw,tw}={bf:lay.bf||0.10,tf:lay.tf||0.01,hw:lay.hw||0.10,tw:lay.tw||0.008};
-        const y0=yc_lay-dims.h/2;
-        compBlock(px_c-bf*sc/2, toYc(y0+tf),    bf*sc, tf*sc, col);
-        compBlock(px_c-tw*sc/2, toYc(y0+tf+hw), tw*sc, hw*sc, col);
-        ctx.fillStyle=col+'cc'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-        ctx.fillText('T↓·'+lbl, px_c, toYc(y0+tf+hw/2)+3);
-      }
-    });
-  }
-
-  // ── Centroid dashed line (zone 0 only) ────────────────────────
-  const yc_px = toY(props.yc);
-  ctx.strokeStyle=TH.rgba('acc',0.55); ctx.lineWidth=1; ctx.setLineDash([5,4]);
-  ctx.beginPath();
-  ctx.moveTo(Math.max(cx - secW/2 - 10, 2), yc_px);
-  ctx.lineTo(Math.min(cx + secW/2 + 10, zW - 4), yc_px);
-  ctx.stroke(); ctx.setLineDash([]);
-  ctx.fillStyle=TH.rgba('acc',0.75); ctx.font='9px Geist Mono,monospace'; ctx.textAlign='center';
-  ctx.fillText('ȳ='+(props.yc*100).toFixed(2)+'cm (filo inf.)', cx, yc_px - 5);
-
-  // ── σ(y) zone (zone 1) ────────────────────────────────────────
-  const c_top = H_tot - props.yc;
-  const c_bot = props.yc;
-  const c_max = Math.max(c_top, c_bot);
-  const N_SI    = fGetN_at(xPos);
-  const sigma_N = props.A > 0 ? N_SI / props.A : 0;  // σ_N_tr for composite; σ_N actual for simple
-  let sig_top_SI, sig_bot_SI, sig_max_abs;
-  let _cmpLayers = null;  // sorted layer data for piecewise diagram (composite only)
+  // puntos de σ: fibras extremas y, en una compuesta, los dos lados de cada unión
+  const sigPts = [];   // [yg, σ]
   if (isComposite && props.layers_contribution && props.layers_contribution.length) {
-    const I_tr = props.Ix, yc_g = props.yc_global, sigma_N_tr = sigma_N;
-    _cmpLayers = props.layers_contribution.map((lc, li) => {
-      const lay = seg.layers[li];
-      const dims = fLayerDims(lay);
-      return { n: lc.n, y_b: (lay.y_center||0) - dims.h/2, y_t: (lay.y_center||0) + dims.h/2 };
-    }).sort((a, b) => a.y_b - b.y_b);
-    const bL = _cmpLayers[0], tL = _cmpLayers[_cmpLayers.length - 1];
-    sig_bot_SI = I_tr > 0 ? bL.n*(sigma_N_tr - M_at_x*(bL.y_b - yc_g)/I_tr) : bL.n*sigma_N_tr;
-    sig_top_SI = I_tr > 0 ? tL.n*(sigma_N_tr - M_at_x*(tL.y_t - yc_g)/I_tr) : tL.n*sigma_N_tr;
-    sig_max_abs = 1e-12;
-    _cmpLayers.forEach(({ n, y_b, y_t }) => {
-      [y_b, y_t].forEach(y => {
-        const s = I_tr > 0 ? n*(sigma_N_tr - M_at_x*(y - yc_g)/I_tr) : n*sigma_N_tr;
-        sig_max_abs = Math.max(sig_max_abs, Math.abs(s));
-      });
-    });
+    const L = props.layers_contribution.map((lc, li) => { const lay = seg.layers[li], d = fLayerDims(lay); return { n: lc.n, y_b: (lay.y_center || 0) - d.h / 2, y_t: (lay.y_center || 0) + d.h / 2 }; }).sort((p, q) => p.y_b - q.y_b);
+    L.forEach(l => { sigPts.push([l.y_b, sigAt(l.y_b, l.n)], [l.y_t, sigAt(l.y_t, l.n)]); });
   } else {
-    sig_top_SI = (props.Ix > 0 ? -M_at_x * c_top / props.Ix : 0) + sigma_N;
-    sig_bot_SI = (props.Ix > 0 ?  M_at_x * c_bot / props.Ix : 0) + sigma_N;
-    sig_max_abs = Math.max(Math.abs(sig_top_SI), Math.abs(sig_bot_SI), 1e-12);
+    sigPts.push([yRef, sigAt(yRef)], [yRef + H_tot, sigAt(yRef + H_tot)]);
   }
+  const sigMax = Math.max(1e-12, ...sigPts.map(q => Math.abs(q[1])));
 
-  // σ axis is centred in zone 1; diagram extends ± sigRange on each side
-  const sigAxisX = zW + zW / 2;          // centre of zone 1
-  const sigRange  = zW / 2 - padSide;   // max half-width
-
-  // Axis line (zero-stress line)
-  ctx.strokeStyle=TH.rgba('txt',0.18); ctx.lineWidth=0.8;
-  ctx.beginPath(); ctx.moveTo(sigAxisX, yTop_px - 8); ctx.lineTo(sigAxisX, yBot + 8); ctx.stroke();
-
-  // Top / bottom edge ticks
-  ctx.strokeStyle=TH.rgba('txt',0.15); ctx.lineWidth=0.6;
-  [yTop_px, yBot].forEach(py => {
-    ctx.beginPath(); ctx.moveTo(sigAxisX-4, py); ctx.lineTo(sigAxisX+4, py); ctx.stroke();
-  });
-
-  // N/A reference line (dashed) when axial load is present
-  if (N_SI !== 0) {
-    const sigma_N_px = sigAxisX + (sigma_N / sig_max_abs) * sigRange;
-    ctx.strokeStyle = TH.rgba('txt',0.28); ctx.lineWidth = 0.8; ctx.setLineDash([3,3]);
-    ctx.beginPath(); ctx.moveTo(sigma_N_px, yTop_px - 6); ctx.lineTo(sigma_N_px, yBot + 6); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = TH.rgba('txt',0.35); ctx.font = '8px Geist Mono,monospace'; ctx.textAlign = 'center';
-    ctx.fillText('N/A', sigma_N_px, yTop_px - 8);
-  }
-
-  // σ polygon — axis at centre, positive right, negative left
-  const sig_top_px = sigAxisX + (sig_top_SI/sig_max_abs)*sigRange;
-  const sig_bot_px = sigAxisX + (sig_bot_SI/sig_max_abs)*sigRange;
-
-  if (_cmpLayers) {
-    // Composite: piecewise trapezoidal σ diagram, one trapezoid per layer
-    const I_tr = props.Ix, yc_g = props.yc_global, sigma_N_tr = sigma_N;
-    _cmpLayers.forEach(({ n, y_b, y_t }) => {
-      const sig_b = I_tr > 0 ? n*(sigma_N_tr - M_at_x*(y_b - yc_g)/I_tr) : n*sigma_N_tr;
-      const sig_t = I_tr > 0 ? n*(sigma_N_tr - M_at_x*(y_t - yc_g)/I_tr) : n*sigma_N_tr;
-      const cy_b = yBot - (y_b - yRef_c) * sc;
-      const cy_t = yBot - (y_t - yRef_c) * sc;
-      const cx_b = sigAxisX + (sig_b/sig_max_abs)*sigRange;
-      const cx_t = sigAxisX + (sig_t/sig_max_abs)*sigRange;
-      const avgSig = (sig_b + sig_t) / 2;
-      ctx.beginPath();
-      ctx.moveTo(sigAxisX, cy_b); ctx.lineTo(cx_b, cy_b);
-      ctx.lineTo(cx_t, cy_t); ctx.lineTo(sigAxisX, cy_t);
-      ctx.closePath();
-      ctx.fillStyle = avgSig >= 0 ? TH.rgba('red',0.18) : TH.rgba('blue',0.18);
-      ctx.fill();
-      ctx.strokeStyle = avgSig >= 0 ? '#f07070dd' : '#60b8f5dd';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(cx_b, cy_b); ctx.lineTo(cx_t, cy_t); ctx.stroke();
-      if (sig_b * sig_t < 0) {  // zero crossing inside this layer
-        const t_frac = -sig_b / (sig_t - sig_b);
-        const cy_0 = cy_b + (cy_t - cy_b) * t_frac;
-        ctx.strokeStyle = TH.rgba('txt',0.4); ctx.lineWidth = 1; ctx.setLineDash([4,3]);
-        ctx.beginPath(); ctx.moveTo(sigAxisX-sigRange-4, cy_0); ctx.lineTo(sigAxisX+sigRange+4, cy_0); ctx.stroke();
-        ctx.setLineDash([]);
-      }
-    });
-  } else if (sig_top_SI * sig_bot_SI < 0) {
-    // Non-composite, sign changes — split into two colored triangles
-    const t = -sig_bot_SI / (sig_top_SI - sig_bot_SI);
-    const na_y = yBot + (yTop_px - yBot) * t;
-    const upperIsPos = sig_top_SI > 0;
-    ctx.beginPath();
-    ctx.moveTo(sigAxisX, yTop_px); ctx.lineTo(sig_top_px, yTop_px); ctx.lineTo(sigAxisX, na_y);
-    ctx.closePath();
-    ctx.fillStyle = upperIsPos ? TH.rgba('red',0.18) : TH.rgba('blue',0.18); ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(sigAxisX, na_y); ctx.lineTo(sig_bot_px, yBot); ctx.lineTo(sigAxisX, yBot);
-    ctx.closePath();
-    ctx.fillStyle = upperIsPos ? TH.rgba('blue',0.18) : TH.rgba('red',0.18); ctx.fill();
-    ctx.strokeStyle = TH.rgba('txt',0.4); ctx.lineWidth = 1; ctx.setLineDash([4,3]);
-    ctx.beginPath(); ctx.moveTo(sigAxisX - sigRange - 4, na_y); ctx.lineTo(sigAxisX + sigRange + 4, na_y); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.strokeStyle = upperIsPos ? '#f07070dd' : '#60b8f5dd'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(sig_top_px, yTop_px); ctx.lineTo(sig_bot_px, yBot); ctx.stroke();
-  } else {
-    ctx.beginPath();
-    ctx.moveTo(sigAxisX, yTop_px); ctx.lineTo(sig_top_px, yTop_px);
-    ctx.lineTo(sig_bot_px, yBot); ctx.lineTo(sigAxisX, yBot);
-    ctx.closePath();
-    const isPos = sig_top_SI >= 0;
-    ctx.fillStyle = isPos ? TH.rgba('red',0.18) : TH.rgba('blue',0.18); ctx.fill();
-    ctx.strokeStyle = isPos ? '#f07070dd' : '#60b8f5dd'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(sig_top_px, yTop_px); ctx.lineTo(sig_bot_px, yBot); ctx.stroke();
-  }
-
-  // σ labels — clipped to stay inside zone 1
-  const sig_top_u = fStressFromSI(sig_top_SI);
-  const sig_bot_u = fStressFromSI(sig_bot_SI);
-  ctx.font='9px Geist Mono,monospace';
-  ctx.fillStyle = sig_top_SI > 0 ? TH.c('red') : TH.c('blue');
-  ctx.textAlign = sig_top_px >= sigAxisX ? 'left' : 'right';
-  ctx.fillText(sig_top_u.toFixed(2)+' '+fStressLabel(),
-    sig_top_px + (sig_top_px>=sigAxisX ? 3 : -3), yTop_px + 10);
-  ctx.fillStyle = sig_bot_SI < 0 ? TH.c('red') : TH.c('blue');
-  ctx.textAlign = sig_bot_px >= sigAxisX ? 'left' : 'right';
-  ctx.fillText(sig_bot_u.toFixed(2)+' '+fStressLabel(),
-    sig_bot_px + (sig_bot_px>=sigAxisX ? 3 : -3), yBot - 4);
-
-  // ── τ(y) zone (zone 2) ────────────────────────────────────────
-  const scan  = isComposite ? fCompositeShearScan(seg) : fSimpleShearScan(seg);
+  // τ(y)
+  const scan = isComposite ? fCompositeShearScan(seg) : fSimpleShearScan(seg);
   const scanI = isComposite ? scan.I_tr : scan.I;
+  // en la unión exacta de dos capas el barrido da b ambiguo (Q/b = 0): se toma el promedio de los vecinos
+  const qob = (scan.QoB_arr || []).map((q, i, A) => (q === 0 && i > 0 && i < A.length - 1 && A[i - 1] > 0 && A[i + 1] > 0) ? (A[i - 1] + A[i + 1]) / 2 : q);
+  const tauOf = i => scanI > 0 ? Math.abs(V) * qob[i] / scanI : 0;
+  let tauMax = 0, yTauMax = ycG;
+  (scan.y_arr || []).forEach((yg, i) => { const t = tauOf(i); if (t > tauMax) { tauMax = t; yTauMax = yg; } });
 
-  let tau_max_SI_diag = 0;
-  if (scan.QoB_max > 0 && scanI > 0)
-    tau_max_SI_diag = Math.abs(V_at_x) * scan.QoB_max / scanI;
-
-  const tauAxisX = 2*zW + padSide;
-  const tauRange  = 3*zW - tauAxisX - padSide;
-  const tauScale  = tau_max_SI_diag > 1e-12 ? tau_max_SI_diag : 1;
-
-  // Axis line
-  ctx.strokeStyle=TH.rgba('txt',0.18); ctx.lineWidth=0.8;
-  ctx.beginPath(); ctx.moveTo(tauAxisX, yTop_px - 8); ctx.lineTo(tauAxisX, yBot + 8); ctx.stroke();
-
-  // Top / bottom edge ticks
-  ctx.strokeStyle=TH.rgba('txt',0.15); ctx.lineWidth=0.6;
-  [yTop_px, yBot].forEach(py => {
-    ctx.beginPath(); ctx.moveTo(tauAxisX-4, py); ctx.lineTo(tauAxisX+4, py); ctx.stroke();
-  });
-
-  if (scan.y_arr.length > 1) {
-    const pts = scan.y_arr.map((yg, i) => {
-      const tau_SI = scanI > 0 ? Math.abs(V_at_x) * scan.QoB_arr[i] / scanI : 0;
-      return [tauAxisX + (tau_SI / tauScale) * tauRange, toYc_d(yg)];
+  // ── diseño: tres zonas con la misma escala vertical ──
+  const top = 34, bot = isComposite ? 56 : 42, drawH = H - top - bot;
+  // la zona de la sección mide lo que ocupa la sección (más la cota y el rótulo EN); el resto, σ y τ
+  const zSmax = Math.min(W * (mob ? 0.34 : 0.3), 230);
+  let sc = Math.min((zSmax - 58) / B_tot, drawH / H_tot);
+  sc = Math.max(sc, 15 / Math.max(B_tot, H_tot));
+  const zS = Math.max(mob ? 96 : 120, Math.min(zSmax, B_tot * sc + 70));
+  const zSig = (W - zS) * 0.58;
+  const zTau = W - zS - zSig;
+  const secH = H_tot * sc;
+  H = Math.round(Math.max(mob ? 150 : 170, secH + top + bot + 16));   // sin aire de más arriba y abajo
+  const yBot = top + 8 + secH;
+  const toY = yg => yBot - (yg - yRef) * sc;
+  const cx = 30 + (zS - 30 - 26) / 2;
+  const f1 = v => (+v).toFixed(1);
+  const C = { ink: TH.c('txt'), ink2: TH.c('txt2'), ink3: TH.c('txt3'), beam: TH.c('beam'), cap: TH.c('cylcap'), sig: TH.c('blue'), tau: TH.c('red'), acc: TH.c('acc'), ax: TH.rgba('txt', 0.45), guide: TH.rgba('txt', 0.3) };
+  const MONO = 'font-family="Geist Mono, ui-monospace, monospace"';
+  const Tx = (x, y, t, o = {}) => `<text x="${f1(x)}" y="${f1(y)}" ${MONO} font-size="${o.size || 11.5}" fill="${o.fill || C.ink3}"${o.anchor ? ` text-anchor="${o.anchor}"` : ''}${o.weight ? ` font-weight="${o.weight}"` : ''}>${t}</text>`;
+  const cmS = v => fmtSI(v * 100, 4, 2).replace(/,?0+$/, '').replace(/,$/, '');
+  const nz = t => /·10/.test(t) ? t : t.replace(/(,\d*?)0+$/, '$1').replace(/,$/, '');   // sin ceros de más
+  const o = [];
+  // ── sección ──
+  const rect = (xl, yb, w, h, fill = C.cap, stroke = C.beam, sw = 1.6) => o.push(`<rect x="${f1(cx + xl * sc)}" y="${f1(toY(yRef + yb + h))}" width="${f1(w * sc)}" height="${f1(h * sc)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`);
+  const shapeI = (x0, y0, bf, tf, hw, tw, fill, stroke) => { rect(x0 - bf / 2, y0, bf, tf, fill, stroke); rect(x0 - tw / 2, y0 + tf, tw, hw, fill, stroke); rect(x0 - bf / 2, y0 + tf + hw, bf, tf, fill, stroke); };
+  const shapeT = (x0, y0, bf, tf, hw, tw, inv, fill, stroke) => { if (inv) { rect(x0 - bf / 2, y0, bf, tf, fill, stroke); rect(x0 - tw / 2, y0 + tf, tw, hw, fill, stroke); } else { rect(x0 - tw / 2, y0, tw, hw, fill, stroke); rect(x0 - bf / 2, y0 + hw, bf, tf, fill, stroke); } };
+  let desc = '';
+  if (T === 'circ') {
+    const r = H_tot / 2;
+    o.push(`<circle cx="${f1(cx)}" cy="${f1(toY(yRef + r))}" r="${f1(r * sc)}" fill="${C.cap}" stroke="${C.beam}" stroke-width="1.6"/>`);
+    desc = 'circular Ø ' + cmS(H_tot) + ' cm';
+  } else if (T === 'circH') {
+    const Ro = H_tot / 2, t = Math.min(Math.max(seg.t || 0.005, 1e-4), Ro - 1e-4);
+    o.push(`<circle cx="${f1(cx)}" cy="${f1(toY(yRef + Ro))}" r="${f1(Ro * sc)}" fill="${C.cap}" stroke="${C.beam}" stroke-width="1.6"/><circle cx="${f1(cx)}" cy="${f1(toY(yRef + Ro))}" r="${f1((Ro - t) * sc)}" fill="${TH.c('bg2')}" stroke="${C.beam}" stroke-width="1.2"/>`);
+    desc = 'tubo Ø ' + cmS(H_tot) + ' · e ' + cmS(t) + ' cm';
+  } else if (T === 'rect') {
+    rect(-B_tot / 2, 0, B_tot, H_tot); desc = 'rectangular ' + cmS(B_tot) + ' × ' + cmS(H_tot) + ' cm';
+  } else if (T === 'rectH') {
+    const t = Math.min(Math.max(seg.t || 0.01, 1e-4), Math.min(B_tot, H_tot) / 2 - 1e-4);
+    rect(-B_tot / 2, 0, B_tot, H_tot); rect(-B_tot / 2 + t, t, B_tot - 2 * t, H_tot - 2 * t, TH.c('bg2'), C.beam, 1.2);
+    desc = 'cajón ' + cmS(B_tot) + ' × ' + cmS(H_tot) + ' · e ' + cmS(t) + ' cm';
+  } else if (T === 'Isym') {
+    shapeI(0, 0, seg.bf || 0.10, seg.tf || 0.01, seg.hw || 0.10, seg.tw || 0.008, C.cap, C.beam);
+    desc = 'I ' + cmS(seg.bf || 0.10) + ' × ' + cmS(H_tot) + ' cm';
+  } else if (T === 'Tsec' || T === 'Tinv') {
+    shapeT(0, 0, seg.bf || 0.10, seg.tf || 0.01, seg.hw || 0.10, seg.tw || 0.008, T === 'Tinv', C.cap, C.beam);
+    desc = (T === 'Tinv' ? 'T invertida ' : 'T ') + cmS(seg.bf || 0.10) + ' × ' + cmS(H_tot) + ' cm';
+  } else if (isComposite) {
+    const pal = ['blue', 'orange', 'teal', 'purple', 'acc', 'red'];
+    const layers = seg.layers || [];
+    layers.forEach((lay, li) => {
+      const d = fLayerDims(lay), fill = TH.rgba(pal[li % pal.length], 0.22), st = C.beam;
+      const xc = lay.x_center || 0, y0 = (lay.y_center || 0) - d.h / 2 - yRef;
+      if (lay.type === 'rect') rect(xc - d.w / 2, y0, d.w, d.h, fill, st);
+      else if (lay.type === 'circ') o.push(`<circle cx="${f1(cx + xc * sc)}" cy="${f1(toY(yRef + y0 + d.h / 2))}" r="${f1(d.w / 2 * sc)}" fill="${fill}" stroke="${st}" stroke-width="1.6"/>`);
+      else if (lay.type === 'Isym') shapeI(xc, y0, lay.bf || 0.10, lay.tf || 0.01, lay.hw || 0.10, lay.tw || 0.008, fill, st);
+      else if (lay.type === 'Tsec' || lay.type === 'Tinv') shapeT(xc, y0, lay.bf || 0.10, lay.tf || 0.01, lay.hw || 0.10, lay.tw || 0.008, lay.type === 'Tinv', fill, st);
+      const eTxt = 'E = ' + nz(fmtSI(fEFromSI(lay.E || 200e9))) + (d.w * sc > 120 ? ' ' + fELabel() : '');
+      if (d.h * sc > 16 && eTxt.length * 6.6 < d.w * sc + 30) o.push(Tx(cx + xc * sc, toY(yRef + y0 + d.h / 2) + 4, eTxt, { size: 11, fill: C.ink2, anchor: 'middle' }));
     });
-
-    if (isComposite) {
-      (seg.layers || []).forEach(lay => {
-        const dims = fLayerDims(lay);
-        const yc_l = lay.y_center || 0;
-        [yc_l - dims.h/2, yc_l + dims.h/2].forEach(yb => {
-          const py = toYc_d(yb);
-          ctx.strokeStyle=TH.rgba('txt',0.12); ctx.lineWidth=0.6; ctx.setLineDash([3,3]);
-          ctx.beginPath(); ctx.moveTo(tauAxisX, py); ctx.lineTo(tauAxisX+tauRange+4, py); ctx.stroke();
-          ctx.setLineDash([]);
-        });
-      });
-    }
-
-    ctx.beginPath();
-    ctx.moveTo(tauAxisX, pts[0][1]);
-    pts.forEach(([px, py]) => ctx.lineTo(px, py));
-    ctx.lineTo(tauAxisX, pts[pts.length-1][1]);
-    ctx.closePath();
-    ctx.fillStyle=TH.rgba('orange',0.15); ctx.fill();
-
-    ctx.strokeStyle='#f0a060cc'; ctx.lineWidth=1.5;
-    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
-    pts.forEach(([px, py]) => ctx.lineTo(px, py));
-    ctx.stroke();
-
-    // τ_max label at the y of maximum τ
-    let y_at_max = isComposite
-      ? (props.yc_global != null ? props.yc_global : yRef_c + H_tot/2)
-      : props.yc;
-    let maxQoB = -Infinity;
-    scan.y_arr.forEach((yg, i) => {
-      if (scan.QoB_arr[i] > maxQoB) { maxQoB = scan.QoB_arr[i]; y_at_max = yg; }
-    });
-    const tau_max_u = fStressFromSI(tau_max_SI_diag);
-    ctx.fillStyle=TH.c('orange'); ctx.font='9px Geist Mono,monospace'; ctx.textAlign='left';
-    const tauLblX = Math.min(tauAxisX + tauRange + 2, W - 60);
-    ctx.fillText(tau_max_u.toFixed(2)+' '+fStressLabel(), tauLblX, toYc_d(y_at_max) + 3);
+    desc = 'compuesta · ' + layers.length + ' capa' + (layers.length === 1 ? '' : 's') + ' · ' + cmS(B_tot) + ' × ' + cmS(H_tot) + ' cm';
   }
+  // ancho abajo y alto a la izquierda
+  const xL = cx - B_tot * sc / 2, xR = cx + B_tot * sc / 2;
+  o.push(Tx(cx, yBot + 18, cmS(B_tot) + ' cm', { anchor: 'middle' }));
+  o.push(`<line x1="${f1(xL - 12)}" y1="${f1(yBot)}" x2="${f1(xL - 12)}" y2="${f1(yBot - secH)}" stroke="${C.ink3}" stroke-width="1"/><line x1="${f1(xL - 16)}" y1="${f1(yBot)}" x2="${f1(xL - 8)}" y2="${f1(yBot)}" stroke="${C.ink3}" stroke-width="1"/><line x1="${f1(xL - 16)}" y1="${f1(yBot - secH)}" x2="${f1(xL - 8)}" y2="${f1(yBot - secH)}" stroke="${C.ink3}" stroke-width="1"/>`);
+  o.push(`<text x="${f1(xL - 18)}" y="${f1(yBot - secH / 2)}" ${MONO} font-size="11.5" fill="${C.ink3}" text-anchor="middle" transform="rotate(-90 ${f1(xL - 18)} ${f1(yBot - secH / 2)})">${cmS(H_tot)} cm</text>`);
+  // eje neutro (centroide) cruzando la sección y σ(y)
+  const yEN = toY(ycG);
+  // ── σ(y) ──
+  const sx0 = zS + zSig / 2, sR = zSig / 2 - 44;
+  const sX = v => sx0 + v / sigMax * sR;
+  o.push(`<line x1="${f1(xL - 6)}" y1="${f1(yEN)}" x2="${f1(sx0 + sR + 10)}" y2="${f1(yEN)}" stroke="${C.acc}" stroke-width="1" stroke-dasharray="6 4" opacity=".8"/>`);
+  o.push(Tx(xR + 6, yEN - 4, N_SI !== 0 ? 'ȳ' : 'EN', { size: 11, fill: C.acc }));   // con N el eje neutro se corre: la línea es el centroide
+  o.push(`<line x1="${f1(sx0)}" y1="${f1(yBot + 8)}" x2="${f1(sx0)}" y2="${f1(yBot - secH - 8)}" stroke="${C.ax}" stroke-width="1.2"/>`);
+  o.push(Tx(sx0, top - 14, 'σ [' + fStressLabel() + ']', { anchor: 'middle', fill: C.sig }));
+  o.push(Tx(sx0 - 6, yBot + 30, mob ? '−' : '− compr.', { size: 10.5, anchor: 'end' }) + Tx(sx0 + 6, yBot + 30, mob ? '+ tracción' : '+ tracc.', { size: 10.5 }));
+  for (let i = 0; i < sigPts.length; i += 2) {
+    const [ya, sa] = sigPts[i], [yb, sb] = sigPts[i + 1];
+    const A = [sX(sa), toY(ya)], B = [sX(sb), toY(yb)];
+    o.push(`<polygon points="${f1(sx0)},${f1(A[1])} ${f1(A[0])},${f1(A[1])} ${f1(B[0])},${f1(B[1])} ${f1(sx0)},${f1(B[1])}" fill="${C.sig}" opacity=".2"/>`);
+    o.push(`<line x1="${f1(A[0])}" y1="${f1(A[1])}" x2="${f1(B[0])}" y2="${f1(B[1])}" stroke="${C.sig}" stroke-width="2"/>`);
+    o.push(`<line x1="${f1(sx0)}" y1="${f1(A[1])}" x2="${f1(A[0])}" y2="${f1(A[1])}" stroke="${C.sig}" stroke-width="1" opacity=".6"/><line x1="${f1(sx0)}" y1="${f1(B[1])}" x2="${f1(B[0])}" y2="${f1(B[1])}" stroke="${C.sig}" stroke-width="1" opacity=".6"/>`);
+  }
+  // rótulos de σ: fibra superior e inferior; en la compuesta, cada unión con sus dos lados
+  const fs = v => (v > 0 ? '+' : '') + fmtSI(fStressFromSI(v));
+  // a la derecha si es tracción y entra antes del gráfico de τ; si no, a la izquierda
+  // del lado del valor (tracción a la derecha); si no entra, del otro lado del eje; si tampoco, arriba o abajo
+  const sigLab = (yg, txt, v, vert) => {
+    const x = sX(v), y = toY(yg), w = 7.3 * txt.length, lo = xR + 22, hi = zS + zSig + 6;
+    o.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="2.8" fill="${C.sig}"/>`);
+    const fitR = x + 7 + w < hi, fitL = x - 7 - w > lo;
+    if (v >= 0 && fitR) o.push(Tx(x + 7, y + 4, txt, { size: 12, fill: C.ink }));
+    else if (v < 0 && fitL) o.push(Tx(x - 7, y + 4, txt, { size: 12, fill: C.ink, anchor: 'end' }));
+    else if (v >= 0 && !fitR && sx0 - 8 - w > lo) o.push(Tx(sx0 - 8, y + 4, txt, { size: 12, fill: C.ink, anchor: 'end' }));
+    else if (v < 0 && !fitL && sx0 + 8 + w < hi) o.push(Tx(sx0 + 8, y + 4, txt, { size: 12, fill: C.ink }));
+    else o.push(Tx(Math.max(lo + w / 2, Math.min(hi - w / 2, x)), y + (vert < 0 ? -9 : 17), txt, { size: 12, fill: C.ink, anchor: 'middle' }));
+  };
+  const sTop = sigPts[sigPts.length - 1], sBot = sigPts[0];
+  sigLab(sTop[0], fs(sTop[1]), sTop[1], -1);
+  sigLab(sBot[0], fs(sBot[1]), sBot[1], 1);
+  const joints = [];
+  if (isComposite) {
+    for (let i = 1; i < sigPts.length - 1; i += 2) {
+      const lo = sigPts[i], hi = sigPts[i + 1];
+      if (!hi || Math.abs(lo[0] - hi[0]) > 1e-9) continue;
+      const v = Math.abs(lo[1]) > Math.abs(hi[1]) ? lo[1] : hi[1];
+      // debajo de la unión, del lado contrario a donde baja la línea
+      const txt = fs(lo[1]) + ' / ' + fs(hi[1]), x = sX(v), y = toY(lo[0]), goesRight = sBot[1] >= v, w = 7.3 * txt.length;
+      o.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="2.8" fill="${C.sig}"/>`);
+      if (goesRight ? x - 6 - w > xR + 4 : x + 6 + w < zS + zSig + 6) o.push(Tx(goesRight ? x - 6 : x + 6, y + 17, txt, { size: 12, fill: C.ink, anchor: goesRight ? 'end' : null }));
+      else joints.push(txt);                                   // no entra: va en la línea de datos de abajo
+    }
+    o.push(Tx(sx0, yBot + 44, 'salta en cada unión de materiales', { size: 10.5, anchor: 'middle' }));
+  }
+  // ── τ(y) ──
+  const tx0 = zS + zSig + 14, tW = Math.max(30, zTau - 84);
+  o.push(`<line x1="${f1(tx0)}" y1="${f1(yBot + 8)}" x2="${f1(tx0)}" y2="${f1(yBot - secH - 8)}" stroke="${C.ax}" stroke-width="1.2"/>`);
+  o.push(Tx(tx0, top - 14, 'τ [' + fStressLabel() + ']', { anchor: 'middle', fill: C.tau }));
+  if (scan.y_arr && scan.y_arr.length > 1 && tauMax > 0) {
+    const pts = scan.y_arr.map((yg, i) => [tx0 + tauOf(i) / tauMax * tW, toY(yg)]);
+    o.push(`<polygon points="${f1(tx0)},${f1(pts[0][1])} ${pts.map(q => f1(q[0]) + ',' + f1(q[1])).join(' ')} ${f1(tx0)},${f1(pts[pts.length - 1][1])}" fill="${C.tau}" opacity=".18"/>`);
+    o.push(`<polyline points="${pts.map(q => f1(q[0]) + ',' + f1(q[1])).join(' ')}" fill="none" stroke="${C.tau}" stroke-width="2"/>`);
+    o.push(`<circle cx="${f1(tx0 + tW)}" cy="${f1(toY(yTauMax))}" r="2.8" fill="${C.tau}"/>`);
+    const tl = fmtSI(fStressFromSI(tauMax));
+    if (tx0 + tW + 9 + 7.3 * tl.length < W - 2) o.push(Tx(tx0 + tW + 7, toY(yTauMax) + 4, tl, { size: 12, fill: C.ink }));
+    else o.push(Tx(tx0 + tW - 4, toY(yTauMax) - 9, tl, { size: 12, fill: C.ink, anchor: 'end' }));
+  } else o.push(Tx(tx0 + 8, yBot - secH / 2, 'V = 0: τ = 0', { size: 11.5, fill: C.ink2 }));
+  const vt = 'con V = ' + fmtSI(fForceFromSI(V)) + ' ' + fForceLabel();
+  if (tx0 + 6.6 * vt.length < W - 2) o.push(Tx(tx0, yBot + 30, vt, { size: 10.5 }));   // en el celular no entra: V ya está abajo
+  o.push('<g id="fSecHover" pointer-events="none"></g>');
+  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Sección ${desc} en x = ${fmtX(xPos)} m: σ ${fs(sTop[1])} arriba y ${fs(sBot[1])} abajo, τ máx ${fmtSI(fStressFromSI(tauMax))} ${fStressLabel()}" style="display:block;touch-action:none;cursor:crosshair">${o.join('')}</svg>`;
 
-  // ── Save state for hover ──────────────────────────────────────
-  fSecDiagState = { xPos, seg, props, M_at_x, V_at_x, H_tot, B_tot,
-                    yBot, yTop_px, secH, sc, W, H,
-                    sigAxisX, sigRange, sig_max_abs, sigma_N,
-                    tauAxisX, tauRange, tauScale,
-                    scan, scanI, yRef_c, tau_max_SI_diag };
-  fAttachSecHover();
-
-  // ── Info panel (below canvas) ─────────────────────────────────
-  const Ix_cm4 = (props.Ix*1e8).toFixed(3), Iy_cm4 = (props.Iy*1e8).toFixed(3);
-  const A_cm2  = (props.A*1e4).toFixed(3),  yc_cm  = (props.yc*100).toFixed(3);
-  const c_cm   = (c_max*100).toFixed(3);
-  const EI_SI  = fERef(seg) * props.Ix;
-  const EI_str = EI_SI > 1e6 ? (EI_SI/1e6).toFixed(3)+' MN·m²' : EI_SI.toExponential(3)+' N·m²';
-  const M_u    = fMomentFromSI(M_at_x);
-  const V_u    = fForceFromSI(V_at_x);
-
-  const N_u   = fForceFromSI(N_SI);
-  const rows = [
-    ['Ix',      Ix_cm4+' cm⁴',   'var(--acc)'],
-    ['Iy',      Iy_cm4+' cm⁴',   'var(--txt2)'],
-    ['A',       A_cm2 +' cm²',   'var(--txt2)'],
-    ['ȳ',       yc_cm +' cm',    'var(--txt2)'],
-    ['c',       c_cm  +' cm',    'var(--orange)'],
-    ['EI',      EI_str,          'var(--blue)'],
-    ['M(x)',    M_u.toFixed(3)+' '+fMomentLabel(),                             'var(--acc)'],
-    ['V(x)',    V_u.toFixed(3)+' '+fForceLabel(),                              'var(--red)'],
-    ...(N_SI !== 0 ? [
-      ['N(x)',  N_u.toFixed(3)+' '+fForceLabel(),                              N_SI>0?'var(--red)':'var(--blue)'],
-      ['σ_N',   fStressFromSI(sigma_N).toFixed(3)+' '+fStressLabel(),          N_SI>0?'var(--red)':'var(--blue)'],
-    ] : []),
-    ['σ tope',  sig_top_u.toFixed(3)+' '+fStressLabel(), sig_top_SI>0?'var(--red)':'var(--blue)'],
-    ['σ bot',   sig_bot_u.toFixed(3)+' '+fStressLabel(), sig_bot_SI<0?'var(--red)':'var(--blue)'],
-    ['τ_v máx', fStressFromSI(tau_max_SI_diag).toFixed(3)+' '+fStressLabel(), 'var(--orange)'],
-  ];
-
-  info.innerHTML = rows.map(([k,v,c])=>`
-    <div style="display:flex;gap:4px;align-items:baseline;padding:2px 7px;border-radius:5px;background:rgba(var(--txt-rgb),0.03);white-space:nowrap">
-      <span style="color:var(--txt3);font-size:10px">${k}</span>
-      <span style="color:${c};font-weight:600;font-size:11px">${v}</span>
-    </div>`).join('');
+  if (badge) badge.textContent = 'S' + (segIdx + 1) + ' · ' + desc;
+  if (xt) xt.textContent = 'x = ' + fmtX(xPos) + ' m';
+  const lenU = 'cm';
+  const parts = [`M = <b style="color:var(--blue)">${fmtSI(fMomentFromSI(M))} ${fMomentLabel()}</b>`, `V = <b style="color:var(--red)">${fmtSI(fForceFromSI(V))} ${fForceLabel()}</b>`];
+  if (N_SI !== 0) parts.push(`N = <b>${fmtSI(fForceFromSI(N_SI))} ${fForceLabel()}</b>`);
+  parts.push(`I${isComposite ? '*' : ''} = ${fmtSI(I * 1e8)} ${lenU}⁴` + (isComposite ? ` (E ref. ${nz(fmtSI(fEFromSI(props.E_ref || 1)))} ${fELabel()})` : ''), `A${isComposite ? '*' : ''} = ${fmtSI(props.A * 1e4)} ${lenU}²`, `ȳ = ${fmtSI((ycG - yRef) * 100)} ${lenU} desde abajo`);
+  if (joints.length) parts.push('σ en la unión: ' + joints.join(' · ') + ' ' + fStressLabel());
+  info.innerHTML = parts.map(t => `<span>${t}</span>`).join('') + '<span id="fSecRead" class="stp-read"></span>';
+  fSecDiagState = { xPos, seg, yRef, H_tot, sc, yBot, toY, sX, tx0, tW, tauMax, tauOf, scan, sigAt, nAt, isComposite, zS };
+  fAttachSecHover(host);
+  } catch (e) { console.warn('drawFlexSection error:', e); }
 }
 
-// ── INTERACTIVE σ(y) HOVER ────────────────────────────────────
-// Store diagram geometry for hover hit-testing
-let fSecDiagState = null;
-
-function fAttachSecHover() {
-  const cvs = document.getElementById('cvFlexSec');
-  if (!cvs || cvs._secHoverAttached) return;
-  cvs._secHoverAttached = true;
-
-  function getYfromEvent(e) {
-    if (!fSecDiagState) return null;
-    const rect = cvs.getBoundingClientRect();
-    const my   = (e.clientY - rect.top) * (cvs.height / rect.height) / (window.devicePixelRatio||1);
-    const { yBot, secH, H_tot } = fSecDiagState;
-    // Convert pixel y → fiber y (0=bottom, H_tot=top)
-    const yf = (yBot - my) / (secH / H_tot);
-    if (yf < -H_tot*0.1 || yf > H_tot*1.1) return null;
-    return Math.max(0, Math.min(H_tot, yf));
+// lectura en una fibra: línea horizontal en las tres zonas, punto en σ y en τ, valores abajo
+function fSecHover(clientY) {
+  const S = fSecDiagState, host = document.getElementById('fSecSvg');
+  if (!S || !host) return;
+  const svg = host.querySelector('svg'), g = svg && svg.querySelector('#fSecHover');
+  if (!g) return;
+  const my = clientY - svg.getBoundingClientRect().top;
+  const yRel = Math.max(0, Math.min(S.H_tot, (S.yBot - my) / S.sc)), yg = S.yRef + yRel, py = S.toY(yg);
+  const sig = S.sigAt(yg);
+  let tau = 0;
+  if (S.scan && S.scan.y_arr && S.scan.y_arr.length > 1) {
+    let best = 0, bd = Infinity;
+    S.scan.y_arr.forEach((y2, i) => { const d = Math.abs(y2 - yg); if (d < bd) { bd = d; best = i; } });
+    tau = S.tauOf(best);
   }
-
-  function showHoverTip(e) {
-    const st = fSecDiagState;
-    if (!st) return;
-    const yf = getYfromEvent(e);
-    if (yf === null) { removeHoverTip(); return; }
-
-    const { props, seg, M_at_x, V_at_x, scan, scanI, yRef_c, sigma_N } = st;
-    const y_from_centroid = yf - props.yc;
-    const n_hover = fNatY(seg, yRef_c + yf);
-    const sigma_SI = n_hover * ((props.Ix > 0 ? -M_at_x * y_from_centroid / props.Ix : 0) + (sigma_N || 0));
-    const sigma_u  = fStressFromSI(sigma_SI);
-
-    // τ at yf: find closest scan point
-    let tau_SI = 0;
-    if (scan && scan.y_arr.length > 1 && scanI > 0) {
-      const yg_target = yRef_c + yf;
-      let minD = Infinity, idx = 0;
-      scan.y_arr.forEach((yg2, i) => {
-        const d = Math.abs(yg2 - yg_target);
-        if (d < minD) { minD = d; idx = i; }
-      });
-      tau_SI = Math.abs(V_at_x) * scan.QoB_arr[idx] / scanI;
-    }
-    const tau_u = fStressFromSI(tau_SI);
-
-    let tip = document.getElementById('fSecTip');
-    if (!tip) {
-      tip = document.createElement('div');
-      tip.id = 'fSecTip';
-      tip.style.cssText = 'position:absolute;pointer-events:none;background:rgba(var(--bg-rgb),0.95);border:1px solid rgba(var(--orange-rgb),0.4);border-radius:7px;padding:6px 10px;font-family:var(--mono);font-size:11px;z-index:100;white-space:nowrap;box-shadow:0 4px 16px rgba(var(--field-rgb),0.5)';
-      document.body.appendChild(tip);
-    }
-    const sigColor = sigma_SI > 0 ? TH.c('red') : TH.c('blue');
-    const yc_dist  = (y_from_centroid*100).toFixed(2);
-    tip.innerHTML =
-      `<span style="color:var(--txt3)">y = </span><span style="color:var(--orange)">${(yf*100).toFixed(2)} cm</span>` +
-      ` <span style="color:var(--txt3)">· Δy = </span><span style="color:var(--txt2)">${yc_dist} cm</span><br>` +
-      `<span style="color:var(--txt3)">σ = </span><span style="color:${sigColor};font-weight:700">${sigma_u.toFixed(3)} ${fStressLabel()}</span>` +
-      ` &nbsp;·&nbsp; ` +
-      `<span style="color:var(--txt3)">τ = </span><span style="color:var(--orange);font-weight:700">${tau_u.toFixed(3)} ${fStressLabel()}</span>`;
-
-    let tx = e.clientX + 14, ty = e.clientY - 20;
-    if (tx + 240 > window.innerWidth) tx = e.clientX - 250;
-    tip.style.left = tx + 'px'; tip.style.top = ty + 'px';
-
-    drawFlexSectionCrosshair(yf);
-  }
-
-  function removeHoverTip() {
-    const tip = document.getElementById('fSecTip');
-    if (tip) tip.style.display = 'none';
-    // Redraw without crosshair
-    if (fSecDiagState) drawFlexSection(fSecDiagState.xPos);
-  }
-
-  cvs.addEventListener('mousemove', e => {
-    const tip = document.getElementById('fSecTip');
-    if (tip) tip.style.display = '';
-    showHoverTip(e);
-  });
-  cvs.addEventListener('mouseleave', removeHoverTip);
-  cvs.addEventListener('touchmove', e => { e.preventDefault(); showHoverTip(e.touches[0]); }, {passive:false});
+  const ink = TH.c('txt'), W = +svg.getAttribute('width');
+  g.innerHTML = `<line x1="0" y1="${py.toFixed(1)}" x2="${W}" y2="${py.toFixed(1)}" stroke="${ink}" stroke-width="1" stroke-dasharray="3 3" opacity=".55"/>` +
+    `<circle cx="${S.sX(sig).toFixed(1)}" cy="${py.toFixed(1)}" r="4.5" fill="${TH.c('blue')}" stroke="${ink}" stroke-width="1.5"/>` +
+    (S.tauMax > 0 ? `<circle cx="${(S.tx0 + tau / S.tauMax * S.tW).toFixed(1)}" cy="${py.toFixed(1)}" r="4.5" fill="${TH.c('red')}" stroke="${ink}" stroke-width="1.5"/>` : '');
+  const rd = document.getElementById('fSecRead');
+  if (rd) rd.innerHTML = `y = <b>${fmtSI(yRel * 100, 4, 2)} cm</b> desde abajo → σ = <b style="color:var(--blue)">${(sig > 0 ? '+' : '') + fmtSI(fStressFromSI(sig))}</b> · τ = <b style="color:var(--red)">${fmtSI(fStressFromSI(tau))}</b> ${fStressLabel()}`;
 }
-
-function drawFlexSectionCrosshair(yf) {
-  const st = fSecDiagState;
-  if (!st) return;
-  drawFlexSection(st.xPos);
-
-  const cvs = document.getElementById('cvFlexSec');
-  if (!cvs) return;
-  const ctx = cvs.getContext('2d');
-  const { yBot, sc, W, props, M_at_x, V_at_x,
-          sigAxisX, sigRange, sig_max_abs, sigma_N,
-          tauAxisX, tauRange, tauScale, scan, scanI, yRef_c } = st;
-
-  const y_px = yBot - yf * sc;
-
-  // σ at yf — flexión compuesta: N/A + M·(y−ȳ)/I
-  const sigma_SI = (props.Ix > 0 ? M_at_x * (yf - props.yc) / props.Ix : 0) + (sigma_N || 0);
-  const sig_px   = sigAxisX + (sigma_SI / sig_max_abs) * sigRange;
-
-  // τ at yf: find closest scan point
-  let tau_SI = 0;
-  if (scan && scan.y_arr.length > 1 && scanI > 0) {
-    const yg_target = yRef_c + yf;
-    let minD = Infinity, idx = 0;
-    scan.y_arr.forEach((yg2, i) => {
-      const d = Math.abs(yg2 - yg_target);
-      if (d < minD) { minD = d; idx = i; }
-    });
-    tau_SI = Math.abs(V_at_x) * scan.QoB_arr[idx] / scanI;
-  }
-  const tau_px = tauAxisX + (tau_SI / tauScale) * tauRange;
-
-  ctx.save();
-  // Horizontal crosshair across all 3 zones
-  ctx.strokeStyle = TH.rgba('acc',0.55);
-  ctx.lineWidth = 1; ctx.setLineDash([3,3]);
-  ctx.beginPath(); ctx.moveTo(0, y_px); ctx.lineTo(W, y_px); ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Dot on σ curve (zone 1)
-  ctx.beginPath(); ctx.arc(sig_px, y_px, 4, 0, Math.PI*2);
-  ctx.fillStyle = sigma_SI > 0 ? TH.c('red') : TH.c('blue');
-  ctx.fill(); ctx.strokeStyle=TH.c('txt'); ctx.lineWidth=1; ctx.stroke();
-
-  // Dot on τ curve (zone 2)
-  ctx.beginPath(); ctx.arc(tau_px, y_px, 4, 0, Math.PI*2);
-  ctx.fillStyle = TH.c('orange');
-  ctx.fill(); ctx.strokeStyle=TH.c('txt'); ctx.lineWidth=1; ctx.stroke();
-
-  ctx.restore();
+function fAttachSecHover(host) {
+  if (host._secOn) return;
+  host._secOn = true;
+  host.addEventListener('pointermove', e => fSecHover(e.clientY));
+  host.addEventListener('pointerdown', e => fSecHover(e.clientY));
+  host.addEventListener('pointerleave', e => {
+    if (e.pointerType !== 'mouse') return;
+    const g = host.querySelector('#fSecHover'); if (g) g.innerHTML = '';
+    const rd = document.getElementById('fSecRead'); if (rd) rd.innerHTML = '';
+  });
 }
 
 // ── FLEXION INIT ──────────────────────────────────────────────

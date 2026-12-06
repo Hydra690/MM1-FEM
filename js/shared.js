@@ -788,8 +788,11 @@ function fmtSI(v, sig = 4, dec = null) {
     const ex = String(Math.abs(e)).split('').map(c => sup[+c]).join('');
     return fmtSI(v / Math.pow(10, e), sig) + '·10' + (e < 0 ? '⁻' : '') + ex;
   }
-  if (dec === null) dec = v === 0 ? 0 : Math.min(8, Math.max(0, sig - 1 - Math.floor(Math.log10(Math.abs(v)))));
-  const a = Math.abs(v).toFixed(dec);
+  const auto = dec === null;
+  if (auto) dec = v === 0 ? 0 : Math.min(8, Math.max(0, sig - 1 - Math.floor(Math.log10(Math.abs(v)))));
+  let a = Math.abs(v).toFixed(dec);
+  // al redondear puede ganar una cifra (999,99 → 1000,0): se quita un decimal para seguir en «sig» cifras
+  if (auto && dec > 0 && v !== 0 && +a >= Math.pow(10, Math.floor(Math.log10(Math.abs(v))) + 1)) a = Math.abs(v).toFixed(dec - 1);
   let [i, f] = a.split('.');
   if (i.length > 4) i = i.replace(/\B(?=(\d{3})+(?!\d))/g, '\u2009');
   const neg = v < 0 && +a !== 0;
