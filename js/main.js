@@ -266,7 +266,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = 
 // inferior muestra el máximo principal y vuelve a los resultados.
 const MOB_MOD = { t: 'moduleTorsion', f: 'moduleFlexion', a: 'moduleAxial' };
 function isMobileW() { return window.matchMedia('(max-width: 860px)').matches; }
-function mobHasData(p) { return p === 't' ? !!lastSolveData : p === 'f' ? !!fLastSolveData : false; }
+function mobHasData(p) { return p === 't' ? !!lastSolveData : p === 'f' ? !!fLastSolveData : p === 'a' ? !!(aCurSub === 'ejes' ? eLastSolveData : bLastSolveData) : false; }
 function mobTab(p, t) {
   const m = document.getElementById(MOB_MOD[p]);
   if (!m) return;
@@ -279,7 +279,7 @@ function mobTab(p, t) {
   if (isMobileW()) {
     const top = m.getBoundingClientRect().top + window.scrollY - 4;
     if (window.scrollY > top) window.scrollTo(0, top);
-    if (res && mobHasData(p)) requestAnimationFrame(() => { if (p === 't') drawShaftDiagram(); else if (p === 'f') drawBeamDiagram(); });
+    if (res && mobHasData(p)) requestAnimationFrame(() => { if (p === 't') drawShaftDiagram(); else if (p === 'f') drawBeamDiagram(); else if (p === 'a') aOnResize(); });
   }
 }
 function updateMobBar(p) {

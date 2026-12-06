@@ -1637,7 +1637,7 @@ aside{
 .f-scheme svg{ display:block; width:100%; height:auto; overflow:visible; }   /* los apoyos de x = 0 y x = L asoman sobre el margen */
 
 /* ═══ FLEXIÓN · PANEL DE DATOS EN UNA COLUMNA (etapa 3, parte 2) ═══════════ */
-@media (min-width: 861px){ #moduleFlexion.main, #moduleTorsion.main{ grid-template-columns:370px minmax(0,1fr); } }
+@media (min-width: 861px){ #moduleFlexion.main, #moduleTorsion.main, #moduleAxial.main{ grid-template-columns:370px minmax(0,1fr); } }
 .f-aside .aside-body{ display:flex; flex-direction:column; gap:18px; }
 .f-aside .sec{ margin:0; display:flex; flex-direction:column; gap:8px; }
 .sec-h{ display:flex; align-items:center; justify-content:space-between; gap:8px; border-bottom:1px solid var(--brd); padding-bottom:.4rem; }
@@ -1817,3 +1817,37 @@ table.maxv td.num{ font-family:var(--mono); font-size:13.5px; color:var(--txt); 
   .lect-range{ height:36px; }
   .lect-vals{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+@media (max-width: 860px){ #aResPanel .hero-mini{ display:none; } }
+
+/* ═══ AXIAL · BARRAS (etapa 5, parte 2) ═════════════════════════════════════ */
+.ri-2{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; }
+.ri-2 .ri-f{ grid-template-columns:auto minmax(0,1fr) auto; }
+.ri-f select{ height:32px; box-sizing:border-box; border:1px solid var(--brd); border-radius:4px; padding:0 6px; background:var(--bg); color:var(--txt);
+  font-family:var(--mono); font-size:13px; width:100%; min-width:0; outline:none; }
+.ri-f select:focus{ border-color:rgba(var(--acc-rgb),.55); box-shadow:0 0 0 3px rgba(var(--acc-rgb),.10); }
+.ri-pair{ display:flex; align-items:center; gap:6px; min-width:0; }
+.ri-pair select{ flex:1; }
+.ri-pair .ri-arr{ color:var(--txt3); font-size:12px; }
+.ri-bar .ri-tag{ font-family:var(--mono); font-style:normal; font-size:13px; color:var(--txt2); }
+.dtab-wrap{ overflow-x:auto; }
+table.dtab{ border-collapse:collapse; width:100%; font-size:13px; }
+table.dtab th{ font-family:var(--mono); font-size:10.5px; font-weight:400; letter-spacing:.04em; color:var(--txt3); text-align:right; padding:6px 10px 6px 0; white-space:nowrap; border-bottom:1px solid var(--brd2); }
+table.dtab th:first-child,table.dtab td:first-child{ text-align:left; }
+table.dtab td{ font-family:var(--mono); text-align:right; padding:6px 10px 6px 0; white-space:nowrap; color:var(--txt); border-top:1px solid var(--brd); }
+table.dtab td.mut{ color:var(--txt3); }
+table.dtab td.st{ font-family:var(--sans); text-align:left; }
+table.dtab .tr{ color:var(--red); }
+table.dtab .co{ color:var(--blue); }
+table.dtab .nu{ color:var(--txt3); }
+table.dtab td sub{ font-size:9px; }
+.b-lgd{ display:flex; flex-wrap:wrap; gap:4px 16px; font-family:var(--mono); font-size:11.5px; color:var(--txt2); margin-top:8px; }
+.b-lgd span{ display:inline-flex; align-items:center; gap:6px; }
+.b-lgd i{ display:inline-block; width:22px; height:0; border-top:3px solid currentColor; }
+.b-lgd i.dash{ border-top-style:dashed; border-top-width:2px; }
+@media (max-width: 860px){
+  .f-aside .ri-f select{ min-height:44px; font-size:16px; }
+  .f-aside .ri-2 .ri-f{ grid-template-columns:auto minmax(0,1fr) auto; }
+  table.dtab{ font-size:12.5px; }
+}
+.mostrar label.w{ font-family:var(--sans); font-style:normal; font-size:13px; }
+@media (max-width: 860px){ .mostrar label.w{ font-size:14px; } }

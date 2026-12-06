@@ -881,8 +881,9 @@ function lectSet(p, x, srcId, now) {
   const st = LECT[p]; if (!st) return;
   const L = st.cfg.L();
   st.x = Math.max(0, Math.min(L, +x || 0));
+  const fx = st.cfg.fmtX || fmtX, ux = st.cfg.unitX ? st.cfg.unitX() : 'm';
   const r = document.getElementById(p + 'LectR'); if (r && Math.abs(+r.value - st.x) > L / 4000) r.value = st.x;
-  const xEl = document.getElementById(p + 'LectX'); if (xEl) xEl.innerHTML = `x = <b>${fmtX(st.x)}</b> m`;
+  const xEl = document.getElementById(p + 'LectX'); if (xEl) xEl.innerHTML = `x = <b>${fx(st.x)}</b> ${ux}`;
   const wEl = document.getElementById(p + 'LectW'); if (wEl) wEl.textContent = st.cfg.where ? st.cfg.where(st.x) : '';
   // valores
   const vals = st.cfg.series().map(s => {
@@ -896,9 +897,9 @@ function lectSet(p, x, srcId, now) {
   // anterior / siguiente
   const pts = lectNotable(p), eps = (L || 1) * 1e-6;
   const prev = [...pts].reverse().find(q => q.x < st.x - eps), next = pts.find(q => q.x > st.x + eps);
-  const lbl = (q, dir) => q ? `<span class="lect-dir">${dir < 0 ? '‹ Punto anterior' : 'Punto siguiente ›'}</span><span class="lect-pt">${fmtX(q.x)} m · ${q.t.join(', ')}</span>` : `<span class="lect-dir">${dir < 0 ? '‹ Punto anterior' : 'Punto siguiente ›'}</span><span class="lect-pt">—</span>`;
+  const lbl = (q, dir) => q ? `<span class="lect-dir">${dir < 0 ? '‹ Punto anterior' : 'Punto siguiente ›'}</span><span class="lect-pt">${fx(q.x)} ${ux} · ${q.t.join(', ')}</span>` : `<span class="lect-dir">${dir < 0 ? '‹ Punto anterior' : 'Punto siguiente ›'}</span><span class="lect-pt">—</span>`;
   const pb = document.getElementById(p + 'LectPrev'), nb = document.getElementById(p + 'LectNext');
-  const aria = (q, t) => t + (q ? ': ' + fmtX(q.x) + ' m, ' + q.t.join(', ') : '');
+  const aria = (q, t) => t + (q ? ': ' + fx(q.x) + ' ' + ux + ', ' + q.t.join(', ') : '');
   if (pb) { pb.innerHTML = lbl(prev, -1); pb.disabled = !prev; pb.setAttribute('aria-label', aria(prev, 'Punto anterior')); }
   if (nb) { nb.innerHTML = lbl(next, 1); nb.disabled = !next; nb.setAttribute('aria-label', aria(next, 'Punto siguiente')); }
   // marcas en diagramas y esquema (una vez por cuadro)

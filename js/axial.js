@@ -107,7 +107,11 @@ function switchAxialSub(sub) {
   document.getElementById('aSubBtnBarras').className = 'sub-mod-btn' + (sub === 'barras' ? ' on' : '');
   document.getElementById('aEjesRes').style.display    = sub === 'ejes'   ? '' : 'none';
   document.getElementById('aBarrasRes').style.display  = sub === 'barras' ? '' : 'none';
+  const sc = document.getElementById('eSchemeCard'), cv = document.getElementById('aTrussWrap');
+  if (sc) sc.style.display = sub === 'ejes' ? '' : 'none';
+  if (cv) cv.style.display = sub === 'barras' ? '' : 'none';
   aShowErr('');
+  updateMobBar('a');
   setTimeout(() => { sub === 'ejes' ? eDrawDiagram() : bDrawTruss(); }, 60);
 }
 
@@ -628,25 +632,65 @@ function eRenderSegs() {
 }
 
 // ── BCs ───────────────────────────────────────────────────────
+// Extremos A y B en filas con fichas (el selector #eBC queda oculto: archivos y enlaces
+// siguen con FF, FC, CF, FS, SF, SC, SS). Libre–libre y libre–resorte no existen (mecanismo).
+const E_BC_CODE = { 'emp|emp': 'FF', 'emp|libre': 'FC', 'libre|emp': 'CF', 'emp|res': 'FS', 'res|emp': 'SF', 'res|libre': 'SC', 'res|res': 'SS' };
+function eSetEnd(end, kind) {
+  const k = eKinds(eIBC());
+  const A = end === 'A' ? kind : k.A, B = end === 'B' ? kind : k.B;
+  const code = E_BC_CODE[A + '|' + B];
+  if (!code) { aShowErr('Esa combinación deja la pieza libre de moverse: un extremo tiene que estar empotrado o con resorte del otro lado.'); setTimeout(() => aShowErr(''), 4000); return; }
+  if (code === eIBC()) return;
+  aPushUndo();
+  document.getElementById('eBC').value = code;
+  eRenderBCFields();
+}
 function eRenderBCFields() {
-  const bc  = eIBC();
-  const box = document.getElementById('eBCExtra');
+  const bc = eIBC(), k = eKinds(bc);
+  const box = document.getElementById('eEnds');
   if (!box) return;
-  let html = '';
-  if (bc[0]==='S') { if (eKAsi === null) eKAsi = _eKdef();
-    html += sciField({label:`K_A (${aUnitForce}/${aUnitLen})`, id:'eKA', value:_eKshow(eKAsi), min:0, onChangeFn:"eSetEndK('A',__v__)"}); }
-  if (bc[1]==='S') { if (eKBsi === null) eKBsi = _eKdef();
-    html += sciField({label:`K_B (${aUnitForce}/${aUnitLen})`, id:'eKB', value:_eKshow(eKBsi), min:0, onChangeFn:"eSetEndK('B',__v__)"}); }
-  if (bc[0]==='F') html += `<div class="f"><label>Δ_A — holgura extremo izq. (${aUnitLen})</label>
-    <input id="eGapAInput" type="number" value="${aLfromSI(eGapA).toFixed(4)}" step="0.001" min="0"
-      onchange="eGapA=aLtoSI(parseFloat(this.value)||0);eDrawDiagram()"></div>`;
-  if (bc[1]==='F') html += `<div class="f"><label>Δ_B — holgura extremo der. (${aUnitLen})</label>
-    <input id="eGapBInput" type="number" value="${aLfromSI(eGapB).toFixed(4)}" step="0.001" min="0"
-      onchange="eGapB=aLtoSI(parseFloat(this.value)||0);eDrawDiagram()"></div>`;
-  box.innerHTML = html;
-  box.style.display = html ? '' : 'none';
-  setTimeout(initSciBadges, 0);
-  eDrawDiagram();   // update canvas whenever BC changes
+  const chip = (end, kind, txt, on) => `<button type="button" class="chip${on ? ' on' : ''}" aria-pressed="${on}" onclick="eSetEnd('${end}','${kind}')">${txt}</button>`;
+  const name = kd => kd === 'emp' ? 'Empotrado' : kd === 'res' ? 'Resorte' : 'Libre';
+  const sub = kd => kd === 'emp' ? 'u = 0' : kd === 'res' ? 'R = k·u' : 'R = 0';
+  const fields = (end, kd) => {
+    if (kd === 'res') {
+      const v = end === 'A' ? (eKAsi === null ? (eKAsi = _eKdef()) : eKAsi) : (eKBsi === null ? (eKBsi = _eKdef()) : eKBsi);
+      return fRiF(`k<sub>${end}</sub>`, fRiTxt(_eKshow(v), `eSetEndK('${end}',parseSci(this.value))`, `class="spring" id="eK${end}" aria-label="Rigidez del resorte en ${end}"`), `${aUnitForce}/${aUnitLen}`);
+    }
+    if (kd === 'emp') {
+      const g = end === 'A' ? eGapA : eGapB;
+      return fRiF(`Δ<sub>${end}</sub>`, `<input type="number" inputmode="decimal" id="eGap${end}Input" value="${+aLfromSI(g).toFixed(6)}" step="any" min="0" onchange="aTrackEdit();eGap${end}=aLtoSI(Math.max(0,parseFloat(this.value)||0));eDrawDiagram();eUpdateEstado()" aria-label="Holgura entre el extremo ${end} y el muro">`, aUnitLen, 'Holgura entre el extremo y el muro (0 = apoyado)');
+    }
+    return '';
+  };
+  const row = (end, x, kd) => `<div class="ri">
+      <div class="ri-h"><span class="ri-tag">${end}</span><span class="ri-name">${name(kd)}<span class="ri-sub">${sub(kd)}<span class="ri-at">${x}</span></span></span><span></span></div>
+      <div class="ri-chips">${chip(end, 'emp', 'Empotrado', kd === 'emp')}${chip(end, 'libre', 'Libre', kd === 'libre')}${chip(end, 'res', 'Resorte', kd === 'res')}</div>
+      ${fields(end, kd)}
+    </div>`;
+  box.innerHTML = row('A', 'x = 0', k.A) + row('B', 'x = L', k.B);
+  eUpdateEstado();
+  eDrawDiagram();
+}
+// Cartel de estado: una ecuación (ΣF = 0); incógnitas = reacciones de los extremos
+// empotrados o con resorte. Las holguras hacen el problema no lineal (contacto).
+function eUpdateEstado() {
+  const el = document.getElementById('eEstado');
+  if (!el) return;
+  const k = eKinds(eIBC());
+  const n = (k.A !== 'libre' ? 1 : 0) + (k.B !== 'libre' ? 1 : 0), deg = n - 1;
+  const nS = (k.A === 'res' ? 1 : 0) + (k.B === 'res' ? 1 : 0) + eSegs.slice(0, -1).filter((_, i) => eIfTypeAt(i) === 'spr').length;
+  const nG = (k.A === 'emp' && eGapA > 0 ? 1 : 0) + (k.B === 'emp' && eGapB > 0 ? 1 : 0) + eSegs.slice(0, -1).filter((_, i) => eIfTypeAt(i) === 'gap' && (eGaps[i] || 0) > 1e-15).length;
+  const parts = [deg ? `Hiperestática (grado ${deg})` : 'Isostática'];
+  if (k.A === 'emp' && k.B === 'emp') parts.push('empotrada en A y B');
+  if (nS) parts.push(nS === 1 ? '1 resorte' : `${nS} resortes`);
+  if (nG) parts.push(nG === 1 ? '1 holgura' : `${nG} holguras`);
+  if (eLoads.some(l => l.tipo === 'temp')) parts.push('con temperatura');
+  const cls = eLoads.length ? 'ok' : 'warn';
+  if (!eLoads.length) parts.push('sin cargas');
+  const ico = cls === 'ok' ? '<path d="M20 6 9 17l-5-5"/>' : '<path d="M12 8v5"/><path d="M12 16.5v.5"/><circle cx="12" cy="12" r="9.5"/>';
+  el.className = 'estado ' + cls;
+  el.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">${ico}</svg><span>${parts.join(' · ')}</span>`;
 }
 // Spring K in user units (force/length) → SI N/m
 function eGetKA() {
@@ -696,106 +740,56 @@ function eSetLoad(id, field, rawVal) {
   _eRedrawTimer = setTimeout(eDrawDiagram, 120);
 }
 
+const E_LOAD_INFO = { pun: { tag: 'P', name: 'Puntual' }, dis: { tag: 'f', name: 'Distribuida' }, tri: { tag: 'f', name: 'Triangular' }, temp: { tag: 'ΔT', name: 'Temperatura' } };
+function eLoadSummary(l) {
+  const t = l.tipo || 'pun', q = `${aUnitForce}/${aUnitLen}`, lf = v => fmtX(aLfromSI(+v || 0));
+  const at = t === 'pun' ? `x = ${lf(l.x)} ${aUnitLen}` : `${lf(l.xa)} → ${lf(l.xb != null ? l.xb : eGetL())} ${aUnitLen}`;
+  const det = t === 'pun' ? `${fmtSI(+l.val || 0)} ${aUnitForce}` : t === 'dis' ? `${fmtSI(+l.val || 0)} ${q}` : t === 'tri' ? `${fmtSI(+l.va || 0)} → ${fmtSI(+l.vb || 0)} ${q}` : `${(+l.DT || 0) > 0 ? '+' : ''}${fmtSI(+l.DT || 0)} °C`;
+  return { det, at };
+}
+function eUpdateLoadSummary(l) {
+  const el = document.getElementById('eLsum' + l.id); if (!el) return;
+  const { det, at } = eLoadSummary(l);
+  el.innerHTML = `${escHtml(det)}<span class="ri-at">${escHtml(at)}</span>`;
+}
 function eRenderLoads() {
   eDrawDiagram();
   const hint = document.getElementById('eHLoad');
   if (hint) hint.style.display = eLoads.length ? 'none' : 'block';
   const cont = document.getElementById('eCLoad'); if (!cont) return;
-
-  const qUnit = `${aUnitForce}/${aUnitLen}`;
+  const q = `${aUnitForce}/${aUnitLen}`;
   cont.innerHTML = eLoads.map(l => {
-    const tipo = l.tipo || 'pun';
-    const badge = {pun:'b-pun', dis:'b-dis', tri:'b-dis', temp:'b-pol'}[tipo] || 'b-pun';
-    const label = {pun:'Puntual', dis:'Distribuida', tri:'Triangular', temp:'Temperatura'}[tipo];
-    let body = '';
-
-    if (tipo === 'pun') {
-      body = `<div class="r2">
-        <div class="f"><label>x (${aUnitLen})</label>
-          <input type="number" value="${aLfmt(l.x||0)}" step="0.01"
-            onchange="eSetLoad(${l.id},'x',this.value)">
-        </div>
-        ${sciField({label:`P (${aUnitForce}) <span style="font-size:8px;color:var(--txt3)">→+</span>`,
-          value:l.val||0, onChangeFn:`eSetLoad(${l.id},'val',__v__)`})}
-      </div>
-      <div class="ejoint-note" id="eJN${l.id}" style="display:none"></div>`;
-
-    } else if (tipo === 'dis') {
-      body = `<div class="r2">
-        <div class="f"><label>x inicio (${aUnitLen})</label>
-          <input type="number" value="${aLfmt(l.xa||0)}" step="0.01"
-            onchange="eSetLoad(${l.id},'xa',this.value)">
-        </div>
-        <div class="f"><label>x fin (${aUnitLen})</label>
-          <input type="number" value="${aLfmt(l.xb||eGetL())}" step="0.01"
-            onchange="eSetLoad(${l.id},'xb',this.value)">
-        </div>
-      </div>
-      <div class="r1">
-        ${sciField({label:`f (${qUnit}) <span style="font-size:8px;color:var(--txt3)">→+</span>`,
-          value:l.val||0, onChangeFn:`eSetLoad(${l.id},'val',__v__)`})}
-      </div>`;
-
-    } else if (tipo === 'tri') {
-      body = `<div class="r2">
-        <div class="f"><label>x inicio (${aUnitLen})</label>
-          <input type="number" value="${aLfmt(l.xa||0)}" step="0.01"
-            onchange="eSetLoad(${l.id},'xa',this.value)">
-        </div>
-        <div class="f"><label>x fin (${aUnitLen})</label>
-          <input type="number" value="${aLfmt(l.xb||eGetL())}" step="0.01"
-            onchange="eSetLoad(${l.id},'xb',this.value)">
-        </div>
-      </div>
-      <div class="r2">
-        ${sciField({label:`f_a (${qUnit})`, value:l.va||0, onChangeFn:`eSetLoad(${l.id},'va',__v__)`})}
-        ${sciField({label:`f_b (${qUnit})`, value:l.vb||0, onChangeFn:`eSetLoad(${l.id},'vb',__v__)`})}
-      </div>
-      <p class="subhint" style="margin-top:2px">q_a = intensidad en x inicio · q_b = intensidad en x fin · →+</p>`;
-
-    } else if (tipo === 'temp') {
-      body = `<div class="r2">
-        <div class="f"><label>x inicio (${aUnitLen})</label>
-          <input type="number" value="${aLfmt(l.xa||0)}" step="0.01"
-            onchange="eSetLoad(${l.id},'xa',this.value)">
-        </div>
-        <div class="f"><label>x fin (${aUnitLen})</label>
-          <input type="number" value="${aLfmt(l.xb||eGetL())}" step="0.01"
-            onchange="eSetLoad(${l.id},'xb',this.value)">
-        </div>
-      </div>
-      <div class="r2">
-        <div style="display:flex;gap:4px;align-items:flex-end;margin-bottom:4px">
-          <div style="flex:1">${sciField({
-            label: `α (${l.alphaUnit==='si'?'1/°C':'µ/°C'})`,
-            value: l.alphaUnit==='si' ? +(l.alpha||12e-6).toFixed(8) : +((l.alpha||12e-6)*1e6).toFixed(3),
-            onChangeFn:`eSetLoad(${l.id},'alpha',__v__)`
-          })}</div>
-          <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:2px">
-            <button class="sec-type-btn${l.alphaUnit!=='si'?' on':''}" style="font-size:9px;padding:2px 6px"
-              onclick="eLoads.find(l=>l.id===${l.id}).alphaUnit='micro';eRenderLoads()">µ/°C</button>
-            <button class="sec-type-btn${l.alphaUnit==='si'?' on':''}" style="font-size:9px;padding:2px 6px"
-              onclick="eLoads.find(l=>l.id===${l.id}).alphaUnit='si';eRenderLoads()">1/°C</button>
-          </div>
-        </div>
-        <div class="f"><label>ΔT (°C) &nbsp;<span style="font-size:8px;color:var(--txt3)">+ = calentamiento</span></label>
-          <input type="number" value="${l.DT??20}" step="1"
-            onchange="eSetLoad(${l.id},'DT',this.value)">
-        </div>
-      </div>
-      <p class="subhint" style="margin-top:2px">N_T = EA·α·ΔT · expansión libre bloqueda por apoyos</p>`;
+    const t = l.tipo || 'pun', info = E_LOAD_INFO[t] || E_LOAD_INFO.pun;
+    const xF = (field, sym, v) => fRiF(sym, `<input type="number" inputmode="decimal" value="${+aLfromSI(v || 0).toFixed(6)}" step="any" onchange="eSetLoad(${l.id},'${field}',this.value);eUpdateLoadSummary(eLoads.find(q=>q.id===${l.id}))">`, aUnitLen);
+    const vF = (field, sym, unit) => fRiF(sym, fRiTxt(l[field] != null ? l[field] : 0, `eSetLoad(${l.id},'${field}',this.value);eUpdateLoadSummary(eLoads.find(q=>q.id===${l.id}))`), unit);
+    let body;
+    if (t === 'pun') body = xF('x', 'x', l.x) + vF('val', 'P', aUnitForce + ' (+x)') + `<div class="ejoint-note" id="eJN${l.id}" style="display:none"></div>`;
+    else if (t === 'dis') body = xF('xa', 'x<sub>i</sub>', l.xa) + xF('xb', 'x<sub>f</sub>', l.xb != null ? l.xb : eGetL()) + vF('val', 'f', q + ' (+x)');
+    else if (t === 'tri') body = xF('xa', 'x<sub>i</sub>', l.xa) + xF('xb', 'x<sub>f</sub>', l.xb != null ? l.xb : eGetL()) + vF('va', 'f<sub>i</sub>', q) + vF('vb', 'f<sub>f</sub>', q);
+    else {
+      const au = l.alphaUnit === 'si', av = au ? +(l.alpha || 12e-6).toPrecision(6) : +((l.alpha || 12e-6) * 1e6).toPrecision(6);
+      body = xF('xa', 'x<sub>i</sub>', l.xa) + xF('xb', 'x<sub>f</sub>', l.xb != null ? l.xb : eGetL()) +
+        fRiF('ΔT', `<input type="number" inputmode="decimal" value="${l.DT ?? 20}" step="any" onchange="eSetLoad(${l.id},'DT',this.value);eUpdateLoadSummary(eLoads.find(q=>q.id===${l.id}))" class="${(+l.DT || 0) >= 0 ? 'hot' : 'cold'}">`, '°C') +
+        fRiF('α', fRiTxt(av, `eSetLoad(${l.id},'alpha',this.value)`), au ? '1/°C' : '10⁻⁶/°C') +
+        `<div class="ri-chips"><button type="button" class="chip${!au ? ' on' : ''}" onclick="eLoads.find(q=>q.id===${l.id}).alphaUnit='micro';eRenderLoads()">α en 10⁻⁶/°C</button><button type="button" class="chip${au ? ' on' : ''}" onclick="eLoads.find(q=>q.id===${l.id}).alphaUnit='si';eRenderLoads()">α en 1/°C</button></div>
+         <p class="ri-note">ΔT > 0 calienta. Si los apoyos impiden la dilatación libre aparece N = −EA·α·ΔT.</p>`;
     }
-
-    return `<div class="card">
-      <div class="card-head">
-        <span class="badge ${badge}">${label}</span>
-        <button class="del" onclick="eDelLoad(${l.id})">&#x2715;</button>
-      </div>
+    const { det, at } = eLoadSummary(l);
+    return `<div class="ri ri-load ri-${t}">
+      <div class="ri-h"><span class="ri-tag">${info.tag}</span><span class="ri-name">${info.name}<span class="ri-sub" id="eLsum${l.id}">${escHtml(det)}<span class="ri-at">${escHtml(at)}</span></span></span>
+        <button class="del" type="button" onclick="eDelLoad(${l.id})" aria-label="Quitar carga ${info.name}">&#x2715;</button></div>
       ${body}
     </div>`;
   }).join('');
   eUpdateJointNotes();
-  setTimeout(initSciBadges, 0);
+  eUpdateEstado();
+}
+
+function aSolveUI() {
+  aSolve();
+  const ok = !(document.getElementById('aErrBox').textContent || '').trim() && (aCurSub === 'ejes' ? eLastSolveData : bLastSolveData);
+  if (ok && isMobileW()) mobTab('a', 'res');
+  updateMobBar('a');
 }
 
 // ── Solver helpers ────────────────────────────────────────────
@@ -1136,7 +1130,7 @@ function eSolve() {
     return { i: sp.i, x: X[sp.k], k: sp.ks, delta: d, F: sp.ks * d };
   });
 
-  eLastSolveData = { u, N, sig, eps, le, nEl, L, EAe, Ae_arr, X, springInfo, ends };
+  eLastSolveData = { u, N, sig, eps, le, nEl, L, EAe, Ae_arr, X, springInfo, ends, reacA, reacB, contactInfo, bc };
   eShowResults(u, N, sig, eps, le, nEl, L, reacA, reacB, contactInfo, X, springInfo, ends);
 }
 
@@ -1151,13 +1145,6 @@ function eShowResults(u, N, sig, eps, le, nEl, L, reacA, reacB, contactInfo, X, 
   const NMax  = ends ? absMax(ends.NL, ends.NR) : absMax(N);
   const sMax  = ends ? absMax(ends.sL, ends.sR) : absMax(sig);
   const epsMax= ends ? absMax(ends.eL, ends.eR) : absMax(eps);
-
-  document.getElementById('eMrow').innerHTML = [
-    {l:'<span class="sym">u</span> máx', v:(uMax*1e3).toFixed(4), u:'mm'},
-    {l:'N máx', v:aFfmt(NMax), u:aUnitForce},
-    {l:'<span class="sym">σ</span> máx', v:aStressFromSI(sMax).toFixed(3), u:aStressLbl()},
-    {l:'<span class="sym">ε</span> máx', v:(epsMax*1e6).toFixed(2), u:'µε'},
-  ].map(m=>`<div class="met"><p class="ml">${m.l}</p><p class="mv">${m.v}<span class="mu"> ${m.u}</span></p></div>`).join('');
 
   const Xn  = X || Array.from({length:nEl+1},(_,i)=>i*le);
   const xs  = Xn.map(x => +x.toFixed(5));
@@ -1182,64 +1169,147 @@ function eShowResults(u, N, sig, eps, le, nEl, L, reacA, reacB, contactInfo, X, 
     eMkChart('ecEps', xsE, eps.map(v=>v*1e6),            TH.c('teal'), 'µε',        true,  true,  2);
   }
 
-  // Reactions
-  const fmtR = v => v===null?'libre':aFfromSI(v).toFixed(3)+' '+aUnitForce;
-  document.getElementById('eReact').innerHTML =
-    `<div class="ir"><span class="ik">R_A</span><span class="iv">${fmtR(reacA)}</span></div>
-     <div class="ir"><span class="ik">R_B</span><span class="iv">${fmtR(reacB)}</span></div>`;
-
-  // Contact / gap status
-  const gapBox = document.getElementById('eGapStatus');
-  if (gapBox) {
-    if (contactInfo && contactInfo.length) {
-      gapBox.style.display = '';
-      gapBox.innerHTML = contactInfo.map(c => {
-        const inContact = c.state === 'CONTACTO';
-        const col = inContact ? TH.c('acc') : TH.c('blue');
-        const icon = inContact ? '⚡' : '↔';
-        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 0">
-          <span style="font-size:9px;color:var(--txt3)">${icon} ${c.label}</span>
-          <span style="font-family:var(--mono);font-size:9px;color:${col}">${c.state}
-            <span style="color:var(--txt3);font-size:8px"> (Δ=${aLfromSI(c.delta).toFixed(4)} ${aUnitLen}, u_libre=${(c.u_free*1e3).toFixed(3)} mm)</span>
-          </span>
-        </div>`;
-      }).join('');
-    } else {
-      gapBox.style.display = 'none';
-    }
-    if (springInfo && springInfo.length) {
-      gapBox.style.display = '';
-      gapBox.innerHTML += springInfo.map((r, n) => {
-        const dU = aLfromSI(r.delta);
-        const st = Math.abs(r.delta) < 1e-15 ? 'sin carga' : r.delta < 0 ? 'se acorta' : 'se alarga';
-        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 0">
-          <span style="font-size:9px;color:var(--txt3)">⌇ Resorte unión ${r.i+1} (x = ${aLfmt(r.x)} ${aUnitLen})</span>
-          <span style="font-family:var(--mono);font-size:9px;color:var(--acc)">Δ = ${dU.toExponential(3)} ${aUnitLen} (${st})
-            <span style="color:var(--txt3);font-size:8px"> · F = ${aFfmt(r.F)} ${aUnitForce}</span>
-          </span>
-        </div>`;
-      }).join('');
-    }
-  }
-
-  // Resultante de cargas externas: puntual = val; distribuida = val·longitud;
-  // triangular = (va+vb)/2·longitud; temperatura = 0 (antes se sumaba solo val, y
-  // con cargas distribuidas el error de equilibrio salía enorme).
-  const totF = eLoads.reduce((s,l)=>{
-    const t = l.tipo || 'pun';
-    const len = aLfromSI((l.xb ?? L) - (l.xa || 0));
-    if (t === 'pun') return s + aFtoSI(l.val||0);
-    if (t === 'dis') return s + aFtoSI((l.val||0) * len);
-    if (t === 'tri') return s + aFtoSI(((l.va||0) + (l.vb||0)) / 2 * len);
-    return s;
-  },0);
-  const totR = (reacA||0)+(reacB||0);
-  const err  = totF+totR===0 ? 0 : Math.abs((totF+totR)/(Math.abs(totF)||1));
-  document.getElementById('eEq').innerHTML =
-    `<div class="ir"><span class="ik">ΣF ext</span><span class="iv">${aFfmt(totF)} ${aUnitForce}</span></div>
-     <div class="ir"><span class="ik">ΣR</span><span class="iv">${aFfmt(-totR)} ${aUnitForce}</span></div>
-     <div class="ir"><span class="ik">Error</span><span class="iv" style="color:${err<1e-4?TH.c('teal'):TH.c('red')}">${(err*100).toFixed(4)}%</span></div>`;
+  eRenderSummary(eLastSolveData);
+  eApplyShow();
+  setTimeout(() => { eDrawDiagram(); if (LECT.a) { LECT.a.x = eLectX0(); eReadX = null; lectRender('a'); } }, 60);
 }
+
+// ── RESUMEN Y TABLA "MÁXIMOS Y VERIFICACIÓN" (Ejes) ───────────
+// R positivo = hacia +x. El equilibrio ΣF = cargas + R_A + R_B se arma aparte con las
+// cargas tal como se ingresaron (la temperatura no aporta fuerza externa).
+function eRenderSummary(d) {
+  const { L, nEl, X, ends, reacA, reacB, springInfo, contactInfo, bc } = d;
+  const FU = aUnitForce, SU = aStressLbl(), Lu = aUnitLen;
+  const kd = eKinds(bc || eIBC());
+  const xs = x => `x = ${fmtX(aLfromSI(x))} ${Lu}`;
+  const segN = x => { const i = eSegs.findIndex(q => x >= q.xa - 1e-12 && x <= q.xb + 1e-12); return 'S' + ((i < 0 ? eSegs.length - 1 : i) + 1); };
+  const dir = v => v > 0 ? 'hacia +x' : v < 0 ? 'hacia −x' : '';
+  const tiles = [], rows = [];
+  const Rsc = Math.max(Math.abs(reacA || 0), Math.abs(reacB || 0));
+  [['A', reacA, 0, kd.A], ['B', reacB, L, kd.B]].forEach(([n, R, x, k]) => {
+    if (k === 'libre' || R === null || R === undefined) return;
+    if (Math.abs(R) <= Rsc * 1e-6) R = 0;                       // tope que no toca: 0 exacto
+    tiles.push({ l: `R<sub>${n}</sub>`, v: fmtSI(aFfromSI(Math.abs(R))), u: FU, n: (k === 'res' ? 'resorte · ' : '') + dir(R) });
+    rows.push([`R<sub>${n}</sub>`, `${fmtSI(aFfromSI(Math.abs(R)))} ${FU}`, [xs(x), dir(R) || (R === 0 ? 'no toca el muro' : ''), k === 'res' ? 'resorte' : ''].filter(Boolean).join(' · ')]);
+  });
+  // σ y N por extremo de elemento
+  let sT = 0, xT = null, sC = 0, xC = null, Nm = 0, xN = 0, sN = 1;
+  for (let e = 0; e < nEl; e++) {
+    [[ends.sL[e], ends.NL[e], X[e]], [ends.sR[e], ends.NR[e], X[e + 1]]].forEach(([sg, N, x]) => {
+      if (sg > sT) { sT = sg; xT = x; } if (sg < sC) { sC = sg; xC = x; }
+      if (Math.abs(N) > Nm) { Nm = Math.abs(N); xN = x; sN = Math.sign(N); }
+    });
+  }
+  { const sm = Math.max(Math.abs(sT), Math.abs(sC)); if (sT <= sm * 1e-6) xT = null; if (-sC <= sm * 1e-6) xC = null; }   // ruido numérico ≈ 0
+  if (xT !== null) tiles.push({ l: 'σ máx', v: fmtSI(aStressFromSI(sT)), u: SU, n: 'tracción · ' + xs(xT), hl: Math.abs(sT) >= Math.abs(sC) });
+  if (xC !== null) tiles.push({ l: 'σ mín', v: fmtSI(aStressFromSI(sC)), u: SU, n: 'compresión · ' + segN(xC), hl: Math.abs(sC) > Math.abs(sT) });
+  rows.push(['|N|<sub>máx</sub>', `${fmtSI(aFfromSI(Nm))} ${FU}`, xs(xN) + ' · ' + (sN >= 0 ? 'tracción' : 'compresión')]);
+  if (xT !== null) rows.push(['σ<sub>máx</sub> tracción', `${fmtSI(aStressFromSI(sT))} ${SU}`, xs(xT) + ' · ' + segN(xT)]);
+  if (xC !== null) rows.push(['σ<sub>máx</sub> compresión', `${fmtSI(aStressFromSI(Math.abs(sC)))} ${SU}`, xs(xC) + ' · ' + segN(xC)]);
+  // u
+  const up = ends.uPts || [];
+  let iu = 0; up.forEach((p, i) => { if (Math.abs(p.y) > Math.abs(up[iu].y)) iu = i; });
+  const umm = up.length ? up[iu].y * 1e3 : 0;
+  if (!(springInfo && springInfo.length)) tiles.push({ l: '|u| máx', v: fmtSI(Math.abs(umm)), u: 'mm', n: up.length ? xs(up[iu].x) : '' });
+  rows.push(['|u|<sub>máx</sub>', `${fmtSI(Math.abs(umm))} mm`, (up.length ? xs(up[iu].x) : '') + (umm > 0 ? ' · hacia +x' : umm < 0 ? ' · hacia −x' : '')]);
+  // x₀ (N = 0 dentro de un tramo)
+  const x0s = [];
+  for (let e = 0; e < nEl; e++) if (ends.NL[e] * ends.NR[e] < 0) x0s.push(X[e] + (X[e + 1] - X[e]) * ends.NL[e] / (ends.NL[e] - ends.NR[e]));
+  if (x0s.length) rows.push(['x<sub>0</sub>', x0s.map(x => fmtX(aLfromSI(x))).join(' · ') + ' ' + Lu, 'N = 0: ahí u tiene un extremo']);
+  // resortes y holguras
+  (springInfo || []).forEach((r, i) => {
+    const dmm = r.delta * 1e3, st = Math.abs(r.delta) < 1e-15 ? 'sin carga' : r.delta < 0 ? 'se acorta' : 'se alarga';
+    if (i === 0) tiles.push({ l: 'Δ resorte', v: fmtSI(Math.abs(dmm)), u: 'mm', n: st });
+    rows.push([`Δ resorte ${r.i + 1}`, `${fmtSI(Math.abs(dmm))} mm`, `${xs(r.x)} · ${st} · F = ${fmtSI(aFfromSI(r.F))} ${FU}`]);
+  });
+  (contactInfo || []).forEach(c => rows.push([c.label, c.state === 'CONTACTO' ? 'se cierra' : 'queda abierta',
+    `Δ = ${fmtSI(aLfromSI(c.delta))} ${Lu}`]));
+  // equilibrio
+  let F = 0, sc = 0;
+  eLoads.forEach(l => {
+    const t = l.tipo || 'pun', len = (l.xb ?? L) - (l.xa || 0);
+    let f = 0;
+    if (t === 'pun') f = aFtoSI(+l.val || 0);
+    else if (t === 'dis') f = aFtoSI(+l.val || 0) / aLtoSI(1) * len;
+    else if (t === 'tri') f = aFtoSI(((+l.va || 0) + (+l.vb || 0)) / 2) / aLtoSI(1) * len;
+    F += f; sc += Math.abs(f);
+  });
+  const RA = kd.A === 'libre' ? 0 : (reacA || 0), RB = kd.B === 'libre' ? 0 : (reacB || 0);
+  const sum = F + RA + RB; sc += Math.abs(RA) + Math.abs(RB);
+  const ok = Math.abs(sum) <= 1e-4 * Math.max(sc, 1e-12);
+  const dec = Math.min(8, Math.max(0, 3 - Math.floor(Math.log10(Math.max(aFfromSI(sc), 1e-12)))));
+  const eq = [`<span class="${ok ? 'eq-ok' : 'eq-bad'}" title="residuo ${fmtSI(aFfromSI(sum))} ${FU}">ΣF = cargas + R<sub>A</sub> + R<sub>B</sub> = ${fmtSI(ok ? 0 : aFfromSI(sum), 4, ok ? dec : null)} ${FU} ${ok ? '✓' : '⚠'}</span>`];
+  if (!sc) eq.push('<span>sin fuerzas externas: N solo por temperatura o holguras</span>');
+  document.getElementById('eMrow').innerHTML = tiles.map(t =>
+    `<div class="rs${t.hl ? ' hl' : ''}"><span class="rs-l">${t.l}</span><span class="rs-v"><b>${t.v}</b> <span class="rs-u">${t.u}</span></span><span class="rs-n">${t.n || '&nbsp;'}</span></div>`).join('');
+  document.getElementById('eTMaxV').innerHTML =
+    `<table class="maxv"><tbody>${rows.map(([a, b, c]) => `<tr><th scope="row">${a}</th><td class="num">${b}</td><td>${c}</td></tr>`).join('')}</tbody></table>
+     <div class="eqline">${eq.join('')}</div>`;
+  const mb = document.getElementById('aMobMax');
+  const sm = Math.abs(sT) >= Math.abs(sC) ? sT : sC;
+  if (mb) mb.innerHTML = `<span class="rs-l">|σ| máx</span> <b>${fmtSI(aStressFromSI(Math.abs(sm)))}</b> <span class="rs-u">${SU}</span>`;
+}
+function eLectX0() {
+  const d = eLastSolveData; if (!d || !d.ends) return 0;
+  let m = 0, x = 0;
+  for (let e = 0; e < d.nEl; e++) { if (Math.abs(d.ends.sL[e]) > m * (1 + 1e-9)) { m = Math.abs(d.ends.sL[e]); x = d.X[e]; } if (Math.abs(d.ends.sR[e]) > m * (1 + 1e-9)) { m = Math.abs(d.ends.sR[e]); x = d.X[e + 1]; } }
+  return x;
+}
+
+// ── DIAGRAMAS A MOSTRAR (Ejes) ────────────────────────────────
+const E_SHOW_DEF = { N: true, u: true, sig: true, eps: false };
+const E_SHOW_LBL = { N: 'N', u: 'u', sig: 'σ', eps: 'ε' };
+const eShow = (() => {
+  let o = {};
+  try { o = JSON.parse(localStorage.getItem('mm1_eshow') || '{}') || {}; } catch (e) { o = {}; }
+  const r = {}; for (const k in E_SHOW_DEF) r[k] = typeof o[k] === 'boolean' ? o[k] : E_SHOW_DEF[k];
+  return r;
+})();
+function eToggleShow(k, on) {
+  eShow[k] = !!on;
+  try { localStorage.setItem('mm1_eshow', JSON.stringify(eShow)); } catch (e) {}
+  eApplyShow();
+  if (eLastSolveData && LECT.a && LECT.a.x !== null) lectSet('a', LECT.a.x, null, true);
+}
+function eApplyShow() {
+  document.querySelectorAll('#eCharts .cc[data-k]').forEach(el => el.classList.toggle('off', !eShow[el.dataset.k]));
+  if (eLastSolveData) requestAnimationFrame(() => eDrawDiagram());
+  const bar = document.getElementById('eShow');
+  if (!bar) return;
+  bar.innerHTML = '<span class="mostrar-l">Mostrar</span>' + Object.keys(E_SHOW_DEF)
+    .map(k => `<label><input type="checkbox"${eShow[k] ? ' checked' : ''} onchange="eToggleShow('${k}',this.checked)"><span class="sym">${E_SHOW_LBL[k]}</span></label>`).join('');
+}
+
+// ── LECTURA EN x (Ejes) ──────────────────────────────────────
+lectInit('a', {
+  host: 'eLect',
+  L: () => (eLastSolveData && eLastSolveData.L) || eGetL(),
+  fmtX: x => fmtX(aLfromSI(x)), unitX: () => aUnitLen,
+  series: () => [['N', 'ecN', 'blue', () => aUnitForce], ['u', 'ecU', 'purple', () => 'mm'], ['sig', 'ecSig', 'red', () => aStressLbl()], ['eps', 'ecEps', 'teal', () => 'µε']]
+    .filter(([k]) => eShow[k]).map(([k, id, c, u]) => ({ id, sym: E_SHOW_LBL[k], unit: u(), col: TH.c(c) })),
+  extra: x => { const s = eSegs.find(q => x >= q.xa - 1e-12 && x <= q.xb + 1e-12) || eSegs[eSegs.length - 1]; return s ? [{ sym: 'A', val: fmtSI(eGetAAtXm(s, x) * 1e4), unit: 'cm²' }] : []; },
+  where: x => { const i = eSegs.findIndex(q => x >= q.xa - 1e-12 && x <= q.xb + 1e-12); return 'S' + ((i < 0 ? eSegs.length - 1 : i) + 1); },
+  notable: () => {
+    const L = (eLastSolveData && eLastSolveData.L) || eGetL(), out = [{ x: 0, t: 'A' }, { x: L, t: 'B' }];
+    eSegs.slice(0, -1).forEach((s, i) => out.push({ x: +s.xb, t: 'unión ' + (i + 1) }));
+    eLoads.forEach(l => { if ((l.tipo || 'pun') === 'pun') out.push({ x: +l.x, t: 'P' }); else { out.push({ x: +l.xa || 0, t: 'inicio de carga' }); out.push({ x: l.xb != null ? +l.xb : L, t: 'fin de carga' }); } });
+    const d = eLastSolveData;
+    if (d && d.ends) {
+      for (let e = 0; e < d.nEl; e++) if (d.ends.NL[e] * d.ends.NR[e] < 0) out.push({ x: d.X[e] + (d.X[e + 1] - d.X[e]) * d.ends.NL[e] / (d.ends.NL[e] - d.ends.NR[e]), t: 'N = 0' });
+      out.push({ x: eLectX0(), t: '|σ| máx' });
+    }
+    return out;
+  },
+  onX: (x, srcId) => {
+    if (!eLastSolveData) return;
+    eReadX = x;
+    Object.keys(eCharts).forEach(id => { const ch = eCharts[id]; if (ch && ch._args) eMkChart(...ch._args); });
+    eDrawDiagram();
+    const Xs = eLastSolveData.X; let e = 0;
+    if (Xs) while (e < eLastSolveData.N.length - 1 && Xs[e + 1] <= x + 1e-12) e++;
+    try { eDrawSectionAt(Math.min(e, eLastSolveData.N.length - 1)); } catch (err) { console.warn(err); }
+  },
+});
 
 // ── Section preview (flexion-quality) ────────────────────────
 function eDrawSegPreview(s) {
@@ -1463,6 +1533,7 @@ function eDrawSectionAt(eIdx) {
     </div>`;
 }
 
+const E_CHART_SYM = { ecN: '|N|', ecU: '|u|', ecSig: '|σ|', ecEps: '|ε|' };
 function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
   const cvs = document.getElementById(id);
   if (!cvs) return;
@@ -1471,64 +1542,44 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
   const n = ys.length;
   if (!n) return;
 
-  // ── min/max annotations ────────────────────────────────────────
-  let maxIdx = 0, minIdx = 0;
-  for (let i = 1; i < n; i++) {
-    if (ys[i] > ys[maxIdx]) maxIdx = i;
-    if (ys[i] < ys[minIdx]) minIdx = i;
-  }
-
-  const threshold = Math.max(...ys.map(Math.abs)) * 0.001;
+  // Rótulos (como en Flexión y Torsión): |máx| con su x, resaltado; extremo de signo
+  // contrario; extremos no nulos; optativos en los saltos; en N(x), x₀ donde N = 0.
+  const xl = x => fmtX(aLfromSI(+x)) + ' ' + aUnitLen;
+  let iMax = 0;
+  for (let i = 1; i < n; i++) if (Math.abs(ys[i]) > Math.abs(ys[iMax])) iMax = i;
+  const threshold = Math.abs(ys[iMax]) * 1e-3;
   const annotations = {};
-
-  function mkAnn(idx, isMax) {
-    const val = ys[idx];
-    if (Math.abs(val) < threshold && threshold > 0) return null;
-    return {
-      type: 'point',
-      xValue: xs[idx],
-      yValue: val,
-      radius: 4,
-      backgroundColor: color,
-      borderColor: TH.c('bg'),
-      borderWidth: 2,
-      label: {
-        display: true,
-        content: fmtVal(val, dec) + ' ' + unit,
-        position: 'center',
-        backgroundColor: TH.c('bg3'),
-        borderColor: color + '60',
-        borderWidth: 1,
-        borderRadius: 3,
-        color: color,
-        font: { family: 'Geist Mono, monospace', size: 10 },
-        padding: { x: 5, y: 3 },
-        xAdjust: 0,
-        yAdjust: isMax ? -18 : 18,
-      }
-    };
+  const sym = E_CHART_SYM[id] || '|y|';
+  const seenV = [];   // un mismo valor se rotula una sola vez (tramos constantes, extremos)
+  const pt = (key, xv, yv, content, hl, up, opt) => {
+    if (!/^x0/.test(key)) { if (!hl && seenV.some(v => Math.abs(v - yv) <= Math.abs(ys[iMax]) * 1e-6)) return; seenV.push(yv); }
+    annotations[key] = { type: 'point', xValue: xv, yValue: yv, radius: hl ? 4.5 : 3.5, backgroundColor: color, borderColor: TH.c('bg'), borderWidth: 2,
+      label: { display: true, content, hl, optional: !!opt, yAdjust: up ? -18 : 18 } };
+  };
+  if (Math.abs(ys[iMax]) > 0)
+    pt('pt' + iMax, xs[iMax], ys[iMax], `${sym} máx = ${fmtSI(Math.abs(ys[iMax]))} ${unit}` + (maxOnRange(xs, ys, iMax) ? '' : ` · x = ${xl(xs[iMax])}`), true, ys[iMax] >= 0);
+  let iOpp = -1;
+  for (let i = 0; i < n; i++) if (ys[i] * ys[iMax] < 0 && (iOpp < 0 || Math.abs(ys[i]) > Math.abs(ys[iOpp]))) iOpp = i;
+  if (iOpp >= 0 && Math.abs(ys[iOpp]) > threshold) pt('pt' + iOpp, xs[iOpp], ys[iOpp], `${fmtSI(ys[iOpp])} ${unit}`, false, ys[iOpp] >= 0);
+  [0, n - 1].forEach(i => { if (!annotations['pt' + i] && Math.abs(ys[i]) > threshold) pt('pt' + i, xs[i], ys[i], `${fmtSI(ys[i])} ${unit}`, false, ys[i] >= 0); });
+  for (let i = 0; i + 1 < n; i++) {
+    if (+xs[i] !== +xs[i + 1] || !(Math.abs(ys[i] - ys[i + 1]) > threshold)) continue;
+    [[i, ys[i] >= ys[i + 1]], [i + 1, ys[i + 1] > ys[i]]].forEach(([j, up]) => {
+      if (!annotations['pt' + j] && Math.abs(ys[j]) > threshold) pt('pt' + j, xs[j], ys[j], `${fmtSI(ys[j])} ${unit}`, false, up, true);
+    });
   }
-
-  const added = new Set();
-  const midIdx = Math.floor(n / 2);
-  const candidates = [
-    [maxIdx, true],
-    [minIdx, false],
-    [0,      ys[0] >= 0],
-    [n - 1,  ys[n-1] >= 0],
-    [midIdx, ys[midIdx] >= 0],
-  ];
-  candidates.forEach(([idx, up], ci) => {
-    if (added.has(idx)) return;
-    let tooClose = false;
-    for (const ai of added) {
-      if (Math.abs(ai - idx) < Math.floor(n / 8)) { tooClose = true; break; }
-    }
-    if (tooClose && ci > 1) return;
-    added.add(idx);
-    const ann = mkAnn(idx, up);
-    if (ann) annotations['pt' + idx] = ann;
-  });
+  if (id === 'ecN') for (let i = 0; i + 1 < n; i++) {
+    const p = ys[i], q = ys[i + 1];
+    if (+xs[i] === +xs[i + 1] || !(p * q < 0)) continue;
+    const x0 = +xs[i] + (+xs[i + 1] - +xs[i]) * p / (p - q);
+    pt('x0_' + i, x0, 0, `x₀ = ${xl(x0)}`, false, true);
+  }
+  // marca de la lectura en x
+  if (eReadX !== null) {
+    const k = lectNearestIdx(xs, eReadX);
+    annotations['selLine'] = { type: 'line', xMin: xs[k], xMax: xs[k], borderColor: color, borderWidth: 1, borderDash: [3, 3] };
+    annotations['selPt'] = { type: 'point', xValue: xs[k], yValue: ys[k], radius: 5, backgroundColor: TH.c('txt'), borderColor: color, borderWidth: 2 };
+  }
 
   const hasNeg = ys.some(v => v < -threshold);
   const hasPos = ys.some(v => v >  threshold);
@@ -1568,9 +1619,11 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
       responsive: true, maintainAspectRatio: false,
       animation: { duration: 280 },
       interaction: { mode: 'nearest', intersect: false },
+      layout: { padLeft: E_PAD_L, padRight: E_PAD_R },
       onClick: (evt, _items, chartInstance) => {
         const points = chartInstance.getElementsAtEventForMode(evt, 'nearest', { intersect: false }, true);
         if (!points.length || !eLastSolveData) return;
+        if (LECT.a) { const xi = +chartInstance.data.datasets[0].data[points[0].index].x; setTimeout(() => lectSet('a', xi, id, true), 0); return; }
         const xp = chartInstance.data.datasets[0].data[points[0].index].x;
         const Xs = eLastSolveData.X;
         let eIdx = 0;
@@ -1594,8 +1647,8 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
           titleFont: { family: 'Geist Mono', size: 10 },
           bodyFont:  { family: 'Geist Mono', size: 12 },
           callbacks: {
-            title: items => 'x = ' + parseFloat(aLfromSI(items[0].parsed.x).toFixed(4)) + ' ' + aUnitLen,
-            label: c => 'y = ' + fmtVal(c.parsed.y, dec) + ' ' + unit
+            title: items => 'x = ' + fmtX(aLfromSI(items[0].parsed.x)) + ' ' + aUnitLen,
+            label: c => 'y = ' + fmtSI(c.parsed.y) + ' ' + unit
           }
         }
       },
@@ -1604,205 +1657,259 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
           type: 'linear', min: +xs[0], max: +xs[xs.length-1],
           grid: { color: TH.rgba('txt',0.03) },
           ticks: { color: TH.c('txt4'), font: { family: 'Geist Mono', size: 10 },
-            maxTicksLimit: 6, callback: v => parseFloat(aLfromSI(+v).toFixed(3)) }
+            maxTicksLimit: 6, callback: v => fmtX(aLfromSI(+v)) }
         },
         y: yConfig
       }
     }
   });
+  eCharts[id]._args = [id, xs, ys, color, unit, fill, stepped, dec];
 }
 
-// ── Ejes Diagram Canvas ────────────────────────────────────────
+// ── ESQUEMA DE "EJES" (SVG) ───────────────────────────────────
+// Tablero "Axial · ejes" del lienzo: tramos como cilindros (sección circular) o prismas
+// (rectangular), huecos punteados, núcleo compuesto, uniones (rígida / holgura / resorte)
+// dibujadas, extremos (empotrado con holgura, resorte, libre), cargas axiales (puntuales,
+// franja para f(x) con flechitas sobre el eje), temperatura, reacciones y cotas.
+// Escala x tomada del primer diagrama visible (E_PAD_L / E_PAD_R iguales a los de DGChart).
+const E_PAD_L = 60, E_PAD_R = 40;
+let eSchemeOverlaps = 0, eReadX = null;
+function eSelectedX() {
+  if (eReadX !== null && eLastSolveData) return eReadX;
+  return null;
+}
+function eKinds(bc) { return { A: bc[0] === 'F' ? 'emp' : bc[0] === 'S' ? 'res' : 'libre', B: bc[1] === 'F' ? 'emp' : bc[1] === 'S' ? 'res' : 'libre' }; }
+
+function eSchemeSVG(W, selX, span, extra = 0) {
+  const L = eGetL() || 1, compact = W < 600;
+  const X0 = span ? span[0] : E_PAD_L, X1 = span ? span[1] : W - E_PAD_R;
+  const sx = x => X0 + (X1 - X0) * (+x) / L;
+  const C = { ink: TH.c('txt'), ink2: TH.c('txt2'), ink3: TH.c('txt3'), beam: TH.c('beam'), load: TH.c('teal'), spring: TH.c('acc'),
+              halo: TH.c('bg2'), acc: TH.c('acc'), bg: TH.c('bg'), cap: TH.c('cylcap'), hot: TH.c('orange'), cold: TH.c('cold') };
+  const S = DGSym, r1 = v => Math.round(v * 10) / 10, FS = 12, FU = aUnitForce, QU = aUnitForce + '/' + aUnitLen;
+  const v4 = v => fmtSI(v);
+  const sg = eSegs.length ? eSegs : [eMkSeg(0, 0, 1)];
+  const Rmax = compact ? 18 : 22;
+  const big = s => { const st = s.secType || 'circ'; return st.startsWith('rect') || st === 'compRect' ? Math.max(+s.h || 0, s.variable && s.h2 ? +s.h2 : 0) : Math.max(+s.d || 0, s.variable && s.d2 ? +s.d2 : 0); };
+  const dmax = Math.max(...sg.map(big)) || 1, k = 2 * Rmax / dmax;
+  const half = (s, end) => { const st = s.secType || 'circ', isR = st.startsWith('rect') || st === 'compRect';
+    const a = isR ? +s.h || 0 : +s.d || 0, b = s.variable ? (isR ? (s.h2 !== undefined ? +s.h2 : a) : (s.d2 !== undefined ? +s.d2 : a)) : a; return (end ? b : a) / 2 * k; };
+  const inner = (s, end) => { const st = s.secType || 'circ';
+    if (st === 'circH' || st === 'compCirc') { const a = +s.di || 0, b = s.variable && s.di2 !== undefined ? +s.di2 : a; return (end ? b : a) / 2 * k; }
+    if (st === 'compRect') return (+s.hI || 0) / 2 * k;
+    if (st === 'rectH') { const t = +s.t || 0; return Math.max(0, half(s, end) - t * k); }
+    return 0; };
+  const dist = eLoads.filter(l => l.tipo === 'dis' || l.tipo === 'tri');
+  const temps = eLoads.filter(l => l.tipo === 'temp' && Math.abs(+l.DT || 0) > 0);
+  const top = 6, conv = !compact, hs = compact ? 22 : 26;
+  const hasP = eLoads.some(l => (l.tipo || 'pun') === 'pun' && +l.val);
+  const yb = top + (conv ? 20 : 4) + (dist.length ? hs + 14 : 0) + Rmax + 18 + (hasP && !dist.length ? 16 : 0);
+  const ysb = yb - Rmax - 10;                          // base de la franja de f(x)
+  const yTemp = yb + Rmax + 8;
+  const res = eLastSolveData, solved = !!(res && Math.abs((res.L || L) - L) < 1e-9);
+  const yc = yb + (compact ? 96 : 84) + (temps.length ? 14 : 0) + extra, ys = yc + 24;
+  const H = ys + (eSegs.length ? 26 : 4);
+  const lab = S.Labeler(W, top, H, C.halo, FS);
+  const placeBest = (variants, col, cands, weight, optional) => {
+    let best = variants[0], bp = Infinity;
+    for (const v of variants) { const p = lab.test(v, cands); if (p < bp) { bp = p; best = v; } if (!p) break; }
+    if (optional && bp > 0) return;
+    lab.place(best, col, cands, weight);
+  };
+  const back = [], body = [], front = [], late = [], jobs = [];
+  if (conv) {
+    const t = 'x desde A · (+) tracción';
+    late.push(`<text x="${W - 4}" y="${top + 12}" text-anchor="end" font-size="11" fill="${C.ink3}">${S.esc(t)}</text>`);
+    lab.add([W - 4 - t.length * 11 * 0.61 - 2, top, W - 2, top + 16]);
+  }
+  const bc = eIBC(), kd = eKinds(bc);
+  // extremos visuales de cada tramo: las uniones con holgura o resorte separan los tramos
+  const gapPx = i => { const t = eIfTypeAt(i); return t === 'spr' && eSprings[i] > 0 ? 13 : t === 'gap' && (eGaps[i] || 0) > 1e-15 ? 4 : 0; };
+  const xs0 = sg.map((s, i) => sx(s.xa) + (i ? gapPx(i - 1) : 0)), xs1 = sg.map((s, i) => sx(s.xb) - (i < sg.length - 1 ? gapPx(i) : 0));
+  // ── f(x): franja arriba del eje, flechitas sobre el eje ──
+  let fmax = 0;
+  const fOf = l => x => l.tipo === 'dis' ? (+l.val || 0) : (+l.va || 0) + ((+l.vb || 0) - (+l.va || 0)) * (x - (+l.xa || 0)) / (((+l.xb || L) - (+l.xa || 0)) || 1);
+  dist.forEach(l => { const f = fOf(l); fmax = Math.max(fmax, Math.abs(f(+l.xa || 0)), Math.abs(f(l.xb != null ? +l.xb : L))); });
+  dist.forEach(l => {
+    const f = fOf(l), xa = Math.max(0, +l.xa || 0), xb = Math.min(L, l.xb != null ? +l.xb : L);
+    if (!(xb > xa) || !fmax) return;
+    const kk = hs / fmax, Xa = sx(xa), Xb = sx(xb);
+    const pts = []; for (let i = 0; i <= 40; i++) { const x = xa + (xb - xa) * i / 40; pts.push([sx(x), ysb - kk * Math.abs(f(x))]); }
+    const poly = [[Xa, ysb], ...pts, [Xb, ysb]].map(p => r1(p[0]) + ',' + r1(p[1])).join(' ');
+    back.push(`<polygon points="${poly}" fill="${C.load}" opacity=".10"/>`);
+    const nh = Math.floor((Xb - Xa) / 7);
+    for (let i = 1; i < nh; i++) { const X = Xa + (Xb - Xa) * i / nh, v = f(xa + (xb - xa) * i / nh); if (Math.abs(v) > 0.02 * fmax) back.push(S.line(X, ysb, X, ysb - kk * Math.abs(v), C.load, 1, 'opacity=".35"')); }
+    back.push(`<polyline points="${poly}" fill="none" stroke="${C.load}" stroke-width="1.6" stroke-linejoin="round"/>`);
+    lab.add([Xa - 2, ysb - hs - 2, Xb + 2, ysb + 2]);
+    const na = Math.max(2, Math.floor((Xb - Xa) / (compact ? 34 : 44)));
+    for (let i = 0; i < na; i++) {
+      const x = xa + (xb - xa) * (i + 0.5) / na, v = f(x); if (Math.abs(v) < 0.04 * fmax) continue;
+      const X = sx(x), d = v > 0 ? 1 : -1;
+      front.push(S.arrow(X - d * 7, yb, X + d * 7, yb, C.load, 1.6, 6));
+    }
+    const ymin = Math.min(...pts.map(p => p[1]));
+    const put = (xr, txt) => { const Xr = sx(xr), an = Math.abs(xr - xa) < 1e-12 ? 'start' : Math.abs(xr - xb) < 1e-12 ? 'end' : 'middle', dx = an === 'start' ? 4 : an === 'end' ? -4 : 0;
+      jobs.push(() => placeBest([txt], C.load, [[Xr + dx, ymin - 6, an], [Xr + dx, ymin - 20, an]], 500)); };
+    if (l.tipo === 'dis') put((xa + xb) / 2, 'f = ' + v4(+l.val || 0) + ' ' + QU);
+    else { if (+l.va) put(xa, v4(+l.va) + ' ' + QU); if (+l.vb) put(xb, v4(+l.vb) + ' ' + QU); }
+  });
+  // ── tramos ──
+  const gid = 'ecyl' + Math.random().toString(36).slice(2, 7);
+  const gidR = gid + 'r';
+  body.push(`<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${TH.c('cyl1')}"/><stop offset=".28" stop-color="${TH.c('cyl2')}"/><stop offset=".55" stop-color="${TH.c('cyl3')}"/><stop offset="1" stop-color="${TH.c('cyl4')}"/></linearGradient>` +
+    `<linearGradient id="${gidR}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${TH.c('cyl2')}"/><stop offset="1" stop-color="${TH.c('cyl3')}"/></linearGradient></defs>`);
+  sg.forEach((s, i) => {
+    const st = s.secType || 'circ', isR = st.startsWith('rect') || st === 'compRect';
+    const x0 = xs0[i], x1 = xs1[i], Ra = half(s, 0), Rb = half(s, 1);
+    body.push(`<polygon points="${r1(x0)},${r1(yb - Ra)} ${r1(x1)},${r1(yb - Rb)} ${r1(x1)},${r1(yb + Rb)} ${r1(x0)},${r1(yb + Ra)}" fill="url(#${isR ? gidR : gid})"${isR ? ` stroke="${C.beam}" stroke-width="1.4"` : ''}/>`);
+    if (!isR) body.push(S.line(x0, yb - Ra, x1, yb - Rb, C.beam, 1.6) + S.line(x0, yb + Ra, x1, yb + Rb, C.beam, 1.6));
+    const ia = inner(s, 0), ib = inner(s, 1);
+    if (ia > 0) {
+      const comp = st.startsWith('comp'), dash = comp ? 'stroke-dasharray="2 3"' : 'stroke-dasharray="6 4"';
+      [-1, 1].forEach(q => body.push(S.line(x0 + 2, yb + q * ia, x1 - 2, yb + q * ib, comp ? C.ink2 : C.beam, 1, dash + ' opacity=".8"')));
+    }
+    // tapa derecha (circular) si el tramo siguiente no la tapa
+    const nxt = sg[i + 1], sepRight = i < sg.length - 1 && gapPx(i) > 0;
+    if (!isR && (!nxt || sepRight || half(nxt, 0) < Rb - 0.5) && !(!nxt && kd.B === 'emp' && !(eGapB > 0))) {
+      body.push(`<ellipse cx="${r1(x1)}" cy="${r1(yb)}" rx="${r1(0.34 * Rb)}" ry="${r1(Rb)}" fill="${C.cap}" stroke="${C.beam}" stroke-width="1.4"/>`);
+      if (ib > 0 && st === 'circH') body.push(`<ellipse cx="${r1(x1)}" cy="${r1(yb)}" rx="${r1(0.34 * ib)}" ry="${r1(ib)}" fill="${C.bg}" stroke="${C.beam}" stroke-width="1.1"/>`);
+    } else if (!isR && nxt && !sepRight && Math.abs(half(nxt, 0) - Rb) <= 0.5) {
+      body.push(`<path d="M${r1(x1)},${r1(yb - Rb)} A${r1(0.34 * Rb)},${r1(Rb)} 0 0 1 ${r1(x1)},${r1(yb + Rb)}" fill="none" stroke="${C.beam}" stroke-width="1.3"/>`);
+    }
+    if (i && !isR && gapPx(i - 1) === 0 && Ra > half(sg[i - 1], 1) + 0.5)
+      body.push(`<path d="M${r1(x0)},${r1(yb - Ra)} A${r1(0.34 * Ra)},${r1(Ra)} 0 0 1 ${r1(x0)},${r1(yb + Ra)}" fill="none" stroke="${C.beam}" stroke-width="1.5"/>`);
+    lab.add([x0, yb - Math.max(Ra, Rb) - 1, x1, yb + Math.max(Ra, Rb) + 1]);
+  });
+  body.push(S.line(sx(0) - 12, yb, sx(L) + 12, yb, C.ink3, 0.8, 'stroke-dasharray="14 3 2 3" opacity=".9"'));
+  // ── uniones con resorte u holgura ──
+  for (let i = 0; i < sg.length - 1; i++) {
+    const t = eIfTypeAt(i), xj = sx(sg[i].xb);
+    if (t === 'spr' && eSprings[i] > 0) {
+      const a = xs1[i], b = xs0[i + 1], zz = [[a, yb]];
+      for (let q = 1; q <= 6; q++) zz.push([a + (b - a) * q / 7, yb + (q % 2 ? -6 : 6)]);
+      zz.push([b, yb]);
+      front.push(`<polyline points="${zz.map(p => r1(p[0]) + ',' + r1(p[1])).join(' ')}" fill="none" stroke="${C.spring}" stroke-width="1.8" stroke-linejoin="round"/>`);
+      const txt = 'k = ' + v4(_eKshow(eSprings[i])) + ' ' + QU;
+      jobs.push(() => placeBest([txt], C.spring, [[xj, yb - Rmax - 8, 'middle'], [xj + 6, yb - Rmax - 8, 'start'], [xj - 6, yb - Rmax - 8, 'end'], [xj, yb + Rmax + 22, 'middle'], [xj, yb - Rmax - 24, 'middle']], 400, compact));
+    } else if (t === 'gap' && (eGaps[i] || 0) > 1e-15) {
+      const txt = 'Δ = ' + v4(aLfromSI(eGaps[i])) + ' ' + aUnitLen;
+      jobs.push(() => placeBest([txt], C.acc, [[xj, yb - Rmax - 8, 'middle'], [xj, yb + Rmax + 22, 'middle'], [xj, yb - Rmax - 24, 'middle']], 400, compact));
+    }
+  }
+  // ── temperatura: franja debajo del eje ──
+  temps.forEach(l => {
+    const xa = Math.max(0, +l.xa || 0), xb = Math.min(L, l.xb != null ? +l.xb : L), DT = +l.DT || 0, c = DT > 0 ? C.hot : C.cold;
+    late.push(`<rect x="${r1(sx(xa))}" y="${r1(yTemp)}" width="${r1(sx(xb) - sx(xa))}" height="4" fill="${c}" opacity=".85"/>`);
+    lab.add([sx(xa), yTemp - 1, sx(xb), yTemp + 5]);
+    const txt = 'ΔT = ' + (DT > 0 ? '+' : '') + v4(DT) + ' °C';
+    const cands = [];
+    for (let yy = yTemp + 18; yy <= yc - 22; yy += 16) cands.push([(sx(xa) + sx(xb)) / 2, yy, 'middle'], [sx(xa) + 4, yy, 'start'], [sx(xb) - 4, yy, 'end']);
+    jobs.push(() => placeBest([txt], c, cands, 500));
+  });
+  // ── extremos ──
+  const hW = Rmax + 12;
+  const wall = (X, side) => {
+    let o = S.line(X, yb - hW, X, yb + hW, C.beam, 2.4);
+    for (let q = -hW + 2; q < hW; q += 7) o += S.line(X, yb + q, X + side * 9, yb + q + 7, C.beam, 1.1);
+    front.push(o); lab.add([Math.min(X, X + side * 12) - 1, yb - hW - 1, Math.max(X, X + side * 12) + 1, yb + hW + 6]);
+  };
+  const spring = (X, side, kv, name) => {
+    const zz = [[X, yb], [X + side * 4, yb]];
+    for (let q = 1; q <= 6; q++) zz.push([X + side * (4 + q * 3.6), yb + (q % 2 ? -7 : 7)]);
+    zz.push([X + side * 28, yb], [X + side * 31, yb]);
+    let o = `<polyline points="${zz.map(p => r1(p[0]) + ',' + r1(p[1])).join(' ')}" fill="none" stroke="${C.spring}" stroke-width="1.8" stroke-linejoin="round"/>`;
+    const Xw = X + side * 31, h = 13;
+    o += S.line(Xw, yb - h, Xw, yb + h, C.beam, 2.2);
+    for (let q = -h + 2; q < h; q += 6) o += S.line(Xw, yb + q, Xw + side * 7, yb + q + 6, C.beam, 1);
+    front.push(o); lab.add([Math.min(X, Xw + side * 8) - 1, yb - h - 2, Math.max(X, Xw + side * 8) + 1, yb + h + 6]);
+    const vk = v4(_eKshow(kv)) + ' ' + QU, an = side < 0 ? 'start' : 'end', d = side < 0 ? -2 : 2;
+    jobs.push(() => placeBest(['k_' + name + ' = ' + vk, ['k_' + name + ' =', vk]], C.spring, [[X + d, yb - Rmax - 12, an], [X - side * 12, yb - Rmax - 26, an], [X + d, yb + Rmax + 40, an]], 400, compact));
+  };
+  const gapEnd = (X, side, g, name) => {           // holgura entre el extremo y el muro
+    const txt = 'Δ_' + name + ' = ' + v4(aLfromSI(g)) + ' ' + aUnitLen;
+    const an = side < 0 ? 'start' : 'end';
+    jobs.push(() => placeBest([txt], C.acc, [[X - side * 4, yb - Rmax - 12, an], [X - side * 4, yb + Rmax + 40, an], [X - side * 4, yb - Rmax - 28, an], [X - side * 40, yb - Rmax - 12, an], [X - side * 4, yb + Rmax + 56, an]], 400, compact));
+  };
+  if (kd.A === 'emp') { wall(sx(0) - (eGapA > 0 ? 5 : 0), -1); if (eGapA > 0) gapEnd(sx(0), -1, eGapA, 'A'); }
+  else if (kd.A === 'res') spring(sx(0), -1, eGetKA(), 'A');
+  if (kd.B === 'emp') { wall(sx(L) + (eGapB > 0 ? 5 : 0), 1); if (eGapB > 0) gapEnd(sx(L), 1, eGapB, 'B'); }
+  else if (kd.B === 'res') spring(sx(L), 1, eGetKB(), 'B');
+  // ── cargas puntuales ──
+  eLoads.filter(l => (l.tipo || 'pun') === 'pun').forEach(l => {
+    const val = +l.val || 0; if (!val) return;
+    const X = sx(Math.max(0, Math.min(L, +l.x || 0))), d = val > 0 ? 1 : -1, y = yb - Rmax - 8;
+    front.push(S.line(X, y + 2, X, yb - 2, C.load, 1, 'opacity=".6"') + S.arrow(X - d * 26, y, X, y, C.load, 2.2, 8));
+    lab.add([Math.min(X, X - d * 26) - 2, y - 5, Math.max(X, X - d * 26) + 2, y + 5]);
+    const txt = 'P = ' + v4(Math.abs(val)) + ' ' + FU, an = d > 0 ? 'end' : 'start';
+    const cands = [[X - d * 30, y + 4, an], [X, y - 10, 'middle'], [X - d * 30, y - 12, an], [X + d * 4, y + 4, d > 0 ? 'start' : 'end'], [X, y - 26, 'middle'], [X - 4, y - 26, 'end'], [X + 4, y - 26, 'start']];
+    for (let yy = yb + Rmax + 40; yy <= yc - 22; yy += 16) cands.push([X, yy, 'middle'], [X - 4, yy, 'end'], [X + 4, yy, 'start']);
+    jobs.push(() => placeBest([txt, ['P =', v4(Math.abs(val)) + ' ' + FU]], C.load, cands, 500));
+  });
+  // ── reacciones (después de calcular) ──
+  if (solved) {
+    const Rsc = Math.max(Math.abs(res.reacA || 0), Math.abs(res.reacB || 0));
+    [[0, res.reacA, 'A', 1], [L, res.reacB, 'B', -1]].forEach(([x, R, n, lado]) => {
+      if (R === null || R === undefined || !(Math.abs(R) > Rsc * 1e-6)) return;   // reacción nula (tope que no toca)
+      const X = sx(x) + lado * 6, y = yb + Rmax + 22, d = R > 0 ? 1 : -1;
+      const a0 = lado > 0 ? X : X - 34, a1 = lado > 0 ? X + 34 : X;
+      late.push(d > 0 ? S.arrow(a0, y, a1, y, C.ink2, 1.5, 7) : S.arrow(a1, y, a0, y, C.ink2, 1.5, 7));
+      lab.add([a0 - 2, y - 5, a1 + 2, y + 5]);
+      const val = v4(aFfromSI(Math.abs(R))) + ' ' + FU, an = lado > 0 ? 'start' : 'end';
+      jobs.unshift(() => placeBest(['R_' + n + ' = ' + val, ['R_' + n + ' =', val]], C.ink2,
+        [[lado > 0 ? a1 + 6 : a0 - 6, y + 4, an], [X, y + 20, an], [X, y + 36, an]], 400));
+    });
+  }
+  lab.add([0, yc - 18, W, H]);
+  jobs.forEach(f => f());
+  // ── cotas y rótulo por segmento ──
+  const lf = v => fmtX(aLfromSI(v));
+  const ks = [...new Set([0, L, ...sg.map(s => +s.xb), ...eLoads.filter(l => (l.tipo || 'pun') === 'pun').map(l => +l.x),
+    ...eLoads.filter(l => l.tipo !== 'pun' && l.tipo).flatMap(l => [+l.xa || 0, l.xb != null ? +l.xb : L])].map(x => +Math.max(0, Math.min(L, x)).toFixed(12)))].sort((a, b) => a - b);
+  for (let i = 0; i + 1 < ks.length; i++) {
+    const a = ks[i], b = ks[i + 1]; if (b - a < L * 1e-6) continue;
+    const txt = lf(b - a) + ' ' + aUnitLen, w = txt.length * 12 * 0.61;
+    late.push(S.line(sx(a), yc, sx(b), yc, C.ink3, 1) + S.line(sx(a) - 4, yc + 4, sx(a) + 4, yc - 4, C.ink3, 1.2) + S.line(sx(b) - 4, yc + 4, sx(b) + 4, yc - 4, C.ink3, 1.2));
+    if (sx(b) - sx(a) > w + 8) late.push(`<text x="${r1((sx(a) + sx(b)) / 2)}" y="${yc - 6}" text-anchor="middle" font-size="12" fill="${C.ink2}">${txt}</text>`);
+  }
+  if (eSegs.length) sg.forEach((s, i) => {
+    const a = sx(s.xa), b = sx(s.xb), mm = v => fmtX((+v || 0) * 1000), st = s.secType || 'circ', arr = compact ? '→' : ' → ', va = s.variable;
+    let d;
+    if (st === 'circ') d = 'Ø ' + mm(s.d) + (va && s.d2 !== undefined ? arr + mm(s.d2) : '');
+    else if (st === 'circH') d = 'Ø ' + mm(s.d) + (va && s.d2 !== undefined ? arr + mm(s.d2) : '') + ' / ' + mm(s.di) + (va && s.di2 !== undefined ? arr + mm(s.di2) : '');
+    else if (st === 'compCirc') d = 'Ø ' + mm(s.d) + ' · núcleo ' + mm(s.di);
+    else if (st === 'rect') d = mm(s.b) + '×' + mm(s.h) + (va && s.h2 !== undefined ? arr + mm(s.b2 !== undefined ? s.b2 : s.b) + '×' + mm(s.h2) : '');
+    else if (st === 'rectH') d = mm(s.b) + '×' + mm(s.h) + ' · e ' + mm(s.t);
+    else d = mm(s.b) + '×' + mm(s.h) + ' · núcleo ' + mm(s.bI) + '×' + mm(s.hI);
+    const cands = ['S' + (i + 1) + ' · ' + d + ' mm', 'S' + (i + 1) + ' · ' + d, 'S' + (i + 1)];
+    const txt = cands.find(t => t.length * 12 * 0.61 < b - a - 8);
+    late.push(S.line(a + 3, ys - 4, b - 3, ys - 4, C.beam, 1, 'opacity=".5"') + S.line(a + 3, ys - 8, a + 3, ys, C.beam, 1, 'opacity=".5"') + S.line(b - 3, ys - 8, b - 3, ys, C.beam, 1, 'opacity=".5"'));
+    if (txt) late.push(`<text x="${r1((a + b) / 2)}" y="${ys + 14}" text-anchor="middle" font-size="12" fill="${C.ink2}">${S.esc(txt)}</text>`);
+  });
+  if (selX !== null && selX !== undefined) late.push(S.line(sx(selX), top + 18, sx(selX), yc - 14, C.acc, 1.2, 'stroke-dasharray="4 3"'));
+  eSchemeOverlaps = lab.overlaps();
+  return { svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${S.FONT}" role="img" aria-label="Esquema de la pieza con apoyos, uniones, cargas axiales y reacciones">${back.join('')}${body.join('')}${front.join('')}${late.join('')}${lab.svg()}</svg>`, H };
+}
+
 function eDrawDiagram() {
   eUpdateJointNotes();
   if (aCurSub !== 'ejes') return;
-  const cvs = document.getElementById('cvAxial');
-  if (!cvs) return;
-  const W = (cvs.parentElement?.clientWidth||600);
-  const H = 120;
-  cvs.width=W; cvs.height=H;
-  const ctx=cvs.getContext('2d');
-  ctx.clearRect(0,0,W,H);
-
-  if (!eSegs.length) return;
-  const L=eGetL(), PAD=46;
-  const sY=Math.round(H*0.55);
-  const bX1=PAD, bX2=W-PAD, bW=bX2-bX1;
-  const toX=x=>bX1+(x/L)*bW;
-
-  const maxDim = Math.max(...eSegs.map(s=>{
-    if (s.secType==='rect') return Math.max(s.b,s.h);
-    return s.d||0.05;
-  }));
-  const maxH = H*0.38;
-  const pal=[TH.c('acc'),TH.c('blue'),TH.c('orange'),TH.c('teal'),TH.c('purple'),TH.c('red')];
-
-  eSegs.forEach((s,i)=>{
-    const x1=toX(s.xa), x2=toX(s.xb);
-    const dim = s.secType==='rect' ? Math.max(s.b,s.h) : (s.d||0.05);
-    const hh = Math.max(6, dim/maxDim*maxH);
-    const col=pal[i%pal.length];
-    ctx.fillStyle=col+'28'; ctx.fillRect(x1,sY-hh/2,x2-x1,hh);
-    ctx.strokeStyle=col+'80'; ctx.lineWidth=1; ctx.strokeRect(x1,sY-hh/2,x2-x1,hh);
-    // hollow cutout
-    if ((s.secType==='circH')&&s.di>0) {
-      const hi=Math.max(3,s.di/maxDim*maxH);
-      ctx.fillStyle=TH.rgba('bg',0.92);
-      ctx.fillRect(x1,sY-hi/2,x2-x1,hi);
-      ctx.strokeStyle=col+'30'; ctx.lineWidth=0.5;
-      ctx.strokeRect(x1,sY-hi/2,x2-x1,hi);
-    }
-  });
-
-  // centerline
-  ctx.save(); ctx.strokeStyle=TH.rgba('txt',0.10); ctx.lineWidth=0.8;
-  ctx.setLineDash([4,3]); ctx.beginPath(); ctx.moveTo(bX1,sY); ctx.lineTo(bX2,sY); ctx.stroke();
-  ctx.setLineDash([]); ctx.restore();
-
-  // BCs
-  const bc=eIBC();
-  function drawWall(x,side){
-    const w=9,hh2=maxH+14,rx=side==='left'?x-w:x;
-    ctx.fillStyle=TH.rgba('blue',0.16); ctx.fillRect(rx,sY-hh2/2,w,hh2);
-    ctx.strokeStyle=TH.rgba('blue',0.80); ctx.lineWidth=1.4; ctx.strokeRect(rx,sY-hh2/2,w,hh2);
-    ctx.strokeStyle=TH.rgba('blue',0.30); ctx.lineWidth=1;
-    for(let yy=sY-hh2/2+5;yy<sY+hh2/2;yy+=5){
-      const ex=side==='left'?rx:rx+w,dx=side==='left'?-5:5;
-      ctx.beginPath();ctx.moveTo(ex,yy);ctx.lineTo(ex+dx,yy+4);ctx.stroke();
-    }
+  const host = document.getElementById('eScheme');
+  if (!host) return;
+  const W = host.clientWidth;
+  if (!W) return;
+  let span = null;
+  const ref = [...document.querySelectorAll('#eCharts .cc:not(.off) .dg-host')].find(e => e.offsetParent), hb = host.getBoundingClientRect();
+  if (ref) {
+    const rr = ref.getBoundingClientRect();
+    if (rr.width > 100) span = [rr.left - hb.left + E_PAD_L, rr.right - hb.left - E_PAD_R];
+    if (span && (span[0] < 30 || span[1] > W - 30)) span = null;
   }
-  function drawSpringH(x,side){
-    const nCoil=4,amp=5,step=5,dir=side==='left'?-1:1;
-    ctx.strokeStyle=TH.rgba('orange',0.90); ctx.lineWidth=1.4;
-    ctx.beginPath(); let cx=x; ctx.moveTo(cx,sY); cx+=dir*3; ctx.lineTo(cx,sY);
-    for(let i=0;i<nCoil*2;i++){cx+=dir*step;ctx.lineTo(cx,sY+(i%2===0?amp:-amp));}
-    cx+=dir*3; ctx.lineTo(cx,sY); ctx.stroke();
-    ctx.strokeStyle=TH.rgba('orange',0.90); ctx.lineWidth=1.5;
-    ctx.beginPath();ctx.moveTo(cx,sY-8);ctx.lineTo(cx,sY+8);ctx.stroke();
-    ctx.strokeStyle=TH.rgba('orange',0.30); ctx.lineWidth=1;
-    for(let yy=sY-8;yy<=sY+8;yy+=4){ctx.beginPath();ctx.moveTo(cx,yy);ctx.lineTo(cx+dir*4,yy+3);ctx.stroke();}
-  }
-  function drawFree(x){
-    ctx.strokeStyle=TH.rgba('txt',0.20); ctx.lineWidth=1.5;
-    ctx.beginPath();ctx.moveTo(x,sY-maxH/2-4);ctx.lineTo(x,sY+maxH/2+4);ctx.stroke();
-  }
-  if (bc[0]==='F') drawWall(bX1,'left');
-  else if(bc[0]==='S') drawSpringH(bX1,'left');
-  else drawFree(bX1);
-  if (bc[1]==='F') drawWall(bX2,'right');
-  else if(bc[1]==='S') drawSpringH(bX2,'right');
-  else drawFree(bX2);
-
-  // Resortes en las uniones: zigzag amarillo sobre la junta, con k
-  for (let i = 0; i < eSegs.length - 1; i++) {
-    if (eIfTypeAt(i) !== 'spr' || !(eSprings[i] > 0)) continue;
-    const xj = toX(eSegs[i].xb), hw = 9, amp = 6, n = 6;
-    ctx.fillStyle = TH.rgba('bg',0.95); ctx.fillRect(xj-hw, sY-maxH/2-2, hw*2, maxH+4);
-    ctx.strokeStyle = TH.rgba('acc',0.95); ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.moveTo(xj-hw, sY);
-    for (let k = 0; k < n; k++) ctx.lineTo(xj-hw+3+(2*hw-6)*(k+0.5)/n, sY+(k%2?amp:-amp));
-    ctx.lineTo(xj+hw, sY); ctx.stroke();
-    ctx.font='9px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('acc',0.95); ctx.textAlign='center';
-    ctx.fillText('k = ' + fmtSciPreview(aFfromSI(eSprings[i]) * aLtoSI(1)), xj, sY+maxH/2+12);
-  }
-
-  // Labels A / B
-  ctx.font='9px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('txt',0.40);
-  ctx.textAlign='center';
-  ctx.fillText('A',bX1-(bc[0]==='F'?18:bc[0]==='S'?22:6),sY+4);
-  ctx.fillText('B',bX2+(bc[1]==='F'?18:bc[1]==='S'?22:6),sY+4);
-
-  // ── Loads ─────────────────────────────────────────────────────
-  const loadCol  = TH.rgba('teal',0.90);
-  const loadFnt  = TH.rgba('teal',0.55);
-  const tempHot  = TH.rgba('red',0.75);
-  const tempLbl  = TH.rgba('red',0.90);
-
-  function hArrow(px, color, dir) {
-    // Horizontal arrow: tip at px, shaft going opposite to dir
-    const AH=26, tip=8;
-    const ax1=px-dir*AH;
-    ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=1.8;
-    ctx.beginPath(); ctx.moveTo(ax1,sY); ctx.lineTo(px,sY); ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(px,sY);
-    ctx.lineTo(px-dir*tip, sY-5);
-    ctx.lineTo(px-dir*tip, sY+5);
-    ctx.closePath(); ctx.fill();
-  }
-
-  eLoads.forEach(l => {
-    const tipo = l.tipo || 'pun';
-
-    if (tipo === 'pun') {
-      const val = l.val||0; if (Math.abs(val)<1e-15) return;
-      const px  = toX(l.x||0), dir = val>0?1:-1;
-      hArrow(px, loadCol, dir);
-      ctx.font='9px Geist Mono,monospace'; ctx.fillStyle=loadCol; ctx.textAlign='center';
-      ctx.fillText(fmtSciPreview(Math.abs(val)), px-dir*13, sY-12);
-
-    } else if (tipo === 'dis') {
-      const val=l.val||0; if (Math.abs(val)<1e-15) return;
-      const x1=toX(l.xa||0), x2=toX(l.xb||L);
-      const dir=val>0?1:-1, sp=22;
-      for (let px=x1+sp/2; px<=x2-sp/4; px+=sp) hArrow(px, loadFnt, dir);
-      ctx.strokeStyle=TH.rgba('teal',0.30); ctx.lineWidth=1;
-      const lineY = sY - (dir>0?1:-1)*38;
-      ctx.beginPath(); ctx.moveTo(x1,lineY); ctx.lineTo(x2,lineY); ctx.stroke();
-      ctx.font='9px Geist Mono,monospace'; ctx.fillStyle=loadCol; ctx.textAlign='center';
-      ctx.fillText(fmtSciPreview(Math.abs(val)), (x1+x2)/2, lineY-(dir>0?8:-18));
-
-    } else if (tipo === 'tri') {
-      const va=l.va||0, vb=l.vb||0;
-      const maxAbs=Math.max(Math.abs(va),Math.abs(vb))||1;
-      const x1=toX(l.xa||0), x2=toX(l.xb||L);
-      const nArr=Math.max(3, Math.round((x2-x1)/22));
-      const domDir=(Math.abs(va)>=Math.abs(vb)?(va||vb):(vb||va))>=0?1:-1;
-      for (let i=0; i<=nArr; i++) {
-        const frac=i/nArr, px=x1+(x2-x1)*frac;
-        const qv=va*(1-frac)+vb*frac; if (Math.abs(qv)<1e-12*maxAbs) continue;
-        const len=22*Math.abs(qv)/maxAbs, dir=qv>=0?1:-1;
-        const tip=8*Math.abs(qv)/maxAbs;
-        ctx.strokeStyle=loadFnt; ctx.fillStyle=loadFnt; ctx.lineWidth=1.4;
-        ctx.beginPath(); ctx.moveTo(px-dir*len,sY); ctx.lineTo(px,sY); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(px,sY); ctx.lineTo(px-dir*tip,sY-4); ctx.lineTo(px-dir*tip,sY+4); ctx.closePath(); ctx.fill();
-      }
-
-    } else if (tipo === 'temp') {
-      const DT=l.DT||0; if (Math.abs(DT)<1e-10) return;
-      const x1=toX(l.xa||0), x2=toX(l.xb||L);
-      const segH = maxH/2+3;
-      ctx.fillStyle = DT>0 ? TH.rgba('red',0.18) : TH.rgba('blue',0.18);
-      ctx.fillRect(x1, sY-segH, x2-x1, segH*2);
-      ctx.strokeStyle = DT>0 ? TH.rgba('red',0.55) : TH.rgba('blue',0.55);
-      ctx.lineWidth=1; ctx.strokeRect(x1, sY-segH, x2-x1, segH*2);
-      const col2 = DT>0 ? tempLbl : TH.rgba('blue',0.90);
-      ctx.font='9px Geist Mono,monospace'; ctx.fillStyle=col2; ctx.textAlign='center';
-      const aDisp = l.alphaUnit==='si'
-        ? `α=${(l.alpha||12e-6).toExponential(2)}/°C`
-        : `α=${((l.alpha||12e-6)*1e6).toFixed(1)}µ/°C`;
-      ctx.fillText(`ΔT=${DT>0?'+':''}${DT}°C  ${aDisp}`, (x1+x2)/2, sY-segH-5);
-    }
-  });
-
-  // x-axis ticks
-  ctx.font='8px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('txt',0.22);
-  ctx.strokeStyle=TH.rgba('txt',0.08); ctx.lineWidth=0.5;
-  const nT=Math.min(6,Math.floor(bW/60));
-  for(let i=0;i<=nT;i++){
-    const frac=i/nT, px=bX1+frac*bW;
-    ctx.textAlign='center';
-    ctx.fillText((frac*L).toFixed(3)+'m',px,sY+maxH/2+16);
-    ctx.beginPath();ctx.moveTo(px,sY+maxH/2+2);ctx.lineTo(px,sY+maxH/2+6);ctx.stroke();
-  }
-
-  // Positive direction indicator → +
-  ctx.save();
-  ctx.font='bold 9px Geist Mono,monospace';
-  ctx.fillStyle=TH.rgba('teal',0.55);
-  ctx.textAlign='left';
-  ctx.fillText('→ +', bX2 + 4, sY + 3);
-  ctx.restore();
+  const selX = eSelectedX();
+  let out = null;
+  for (const extra of [0, 22, 44]) { out = eSchemeSVG(W, selX, span, extra); if (!eSchemeOverlaps) break; }
+  host.innerHTML = out.svg;
+  const badge = document.getElementById('eSchemeBadge');
+  if (badge) badge.textContent = selX !== null ? 'x = ' + fmtX(aLfromSI(selX)) + ' ' + aUnitLen : '—';
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -1841,22 +1948,52 @@ function bSetNode(id, field, val) {
   n[field]=aLtoSI(v);
   bDrawTruss();
 }
+// Nudos con letras (A, B, C…) y su apoyo en la misma fila
+function bNodeName(i) { return i < 26 ? String.fromCharCode(65 + i) : 'N' + (i + 1); }
+function bSetNodeSupport(nodeId, type) {
+  aPushUndo();
+  const i = bSupports.findIndex(q => q.nodeId === nodeId);
+  if (type === 'libre') { if (i >= 0) bSupports.splice(i, 1); }
+  else if (i >= 0) bSupports[i].type = type;
+  else bSupports.push({ id: ++bSpid, nodeId, type });
+  bRenderNodes(); bDrawTruss();
+}
 function bRenderNodes() {
-  const cont=document.getElementById('abNodes'); if(!cont) return;
-  const hint=document.getElementById('abHNodes');
-  if(hint) hint.style.display=bNodes.length?'none':'block';
-  cont.innerHTML=bNodes.map((n,i)=>`<div class="card">
-    <div class="card-head"><span class="badge b-seg">N${i+1}</span><button class="del" onclick="bDelNode(${n.id})">&#x2715;</button></div>
-    <div class="r2">
-      <div class="f"><label>x (${aUnitLen})</label><input type="number" value="${aLfmt(n.x)}" step="0.01" onchange="bSetNode(${n.id},'x',this.value);bRenderNodes()"></div>
-      <div class="f"><label>y (${aUnitLen})</label><input type="number" value="${aLfmt(n.y)}" step="0.01" onchange="bSetNode(${n.id},'y',this.value);bRenderNodes()"></div>
-    </div>
-  </div>`).join('');
+  const cont = document.getElementById('abNodes'); if (!cont) return;
+  { const ae = document.activeElement; if (ae && cont.contains(ae)) ae.blur(); }   // el change pendiente se aplica antes de redibujar
+  const hint = document.getElementById('abHNodes');
+  if (hint) hint.style.display = bNodes.length ? 'none' : 'block';
+  const chip = (id, t, txt, on, title) => `<button type="button" class="chip${on ? ' on' : ''}" aria-pressed="${on}" onclick="bSetNodeSupport(${id},'${t}')" title="${title}">${txt}</button>`;
+  cont.innerHTML = bNodes.map((n, i) => {
+    const sp = bSupports.find(q => q.nodeId === n.id), t = sp ? sp.type : 'libre';
+    return `<div class="ri">
+      <div class="ri-h"><span class="ri-tag">${bNodeName(i)}</span><span class="ri-name">Nudo<span class="ri-sub">${(() => { const k = bBars.filter(b => b.nA === n.id || b.nB === n.id).length; return k ? k + ' barra' + (k > 1 ? 's' : '') : 'sin barras'; })()}</span></span>
+        <button class="del" type="button" onclick="bDelNode(${n.id})" aria-label="Quitar nudo ${bNodeName(i)}">&#x2715;</button></div>
+      <div class="ri-2">${fRiF('x', `<input type="number" inputmode="decimal" value="${+aLfromSI(n.x).toFixed(6)}" step="any" onchange="bSetNode(${n.id},'x',this.value);bRenderNodes();bRenderBars()">`, aUnitLen)}${fRiF('y', `<input type="number" inputmode="decimal" value="${+aLfromSI(n.y).toFixed(6)}" step="any" onchange="bSetNode(${n.id},'y',this.value);bRenderNodes();bRenderBars()">`, aUnitLen)}</div>
+      <div class="ri-chips">${chip(n.id, 'libre', 'Libre', t === 'libre', 'Sin apoyo')}${chip(n.id, 'pin', 'Articulado', t === 'pin', 'u = v = 0')}${chip(n.id, 'rollerH', 'Móvil ↔', t === 'rollerH', 'v = 0, se mueve en x')}${chip(n.id, 'rollerV', 'Móvil ↕', t === 'rollerV', 'u = 0, se mueve en y')}</div>
+    </div>`;
+  }).join('');
+  bUpdateEstado();
+}
+// Cartel de estado: b + r frente a 2n
+function bUpdateEstado() {
+  const el = document.getElementById('bEstado'); if (!el) return;
+  const nb = bBars.length, nn = bNodes.length;
+  const r = bSupports.reduce((t, q) => t + (q.type === 'pin' ? 2 : 1), 0);
+  const deg = nb + r - 2 * nn;
+  let cls = 'ok', txt;
+  if (!nn || !nb) { cls = 'warn'; txt = 'Agregá nudos y barras'; }
+  else if (deg < 0) { cls = 'bad'; txt = `Mecanismo: b + r = ${nb} + ${r} = ${nb + r} < 2n = ${2 * nn}`; }
+  else txt = (deg ? `Hiperestático (grado ${deg})` : 'Isostático') + ` · b + r = ${nb} + ${r} = ${nb + r} ${deg ? '>' : '='} 2n = ${2 * nn}`;
+  if (deg >= 0 && nn && nb && !bLoads.length && !bBars.some(q => q.delta)) { cls = 'warn'; txt += ' · sin cargas'; }
+  const ico = cls === 'ok' ? '<path d="M20 6 9 17l-5-5"/>' : '<path d="M12 8v5"/><path d="M12 16.5v.5"/><circle cx="12" cy="12" r="9.5"/>';
+  el.className = 'estado ' + cls;
+  el.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">${ico}</svg><span>${txt}</span>`;
 }
 
 // ── Bars ──────────────────────────────────────────────────────
 function bAddBar() {
-  if(bNodes.length<2){aShowErr('Necesitás al menos 2 nodos para agregar una barra.');return;}
+  if(bNodes.length<2){aShowErr('Necesitás al menos 2 nudos para agregar una barra.');return;}
   aShowErr('');
   aPushUndo();
   const n1=bNodes[0],n2=bNodes[1];
@@ -1881,81 +2018,34 @@ function bSetBar(id, field, rawVal) {
   else if(field==='nA'||field==='nB') b[field]=parseInt(rawVal);
   bDrawTruss();
 }
-function bNodeLabel(id) {
-  const i=bNodes.findIndex(n=>n.id===id); return i>=0?`N${i+1}`:'?';
-}
 function bRenderBars() {
-  const cont=document.getElementById('abBars'); if(!cont) return;
-  const hint=document.getElementById('abHBars');
-  if(hint) hint.style.display=bBars.length?'none':'block';
-  const nodeOpts=bNodes.map((n,i)=>`<option value="${n.id}">N${i+1} (${aLfmt(n.x)}, ${aLfmt(n.y)})</option>`).join('');
-  cont.innerHTML=bBars.map((b,i)=>{
-    const dx=bNodes.find(n=>n.id===b.nB)?.x-bNodes.find(n=>n.id===b.nA)?.x||0;
-    const dy=bNodes.find(n=>n.id===b.nB)?.y-bNodes.find(n=>n.id===b.nA)?.y||0;
-    const L=Math.sqrt(dx*dx+dy*dy);
-    return `<div class="card">
-      <div class="card-head"><span class="badge b-dis">Barra ${i+1}</span><button class="del" onclick="bDelBar(${b.id})">&#x2715;</button></div>
-      <div class="r2">
-        <div class="f"><label>Nodo A</label><select onchange="bSetBar(${b.id},'nA',this.value)">${nodeOpts.replace(`value="${b.nA}"`,`value="${b.nA}" selected`)}</select></div>
-        <div class="f"><label>Nodo B</label><select onchange="bSetBar(${b.id},'nB',this.value)">${nodeOpts.replace(`value="${b.nB}"`,`value="${b.nB}" selected`)}</select></div>
-      </div>
-      <div class="r2">
-        ${sciField({label:`E (${aELbl()})`, value:+(b.E/_aE[aUnitE]).toFixed(3), min:0.001, onChangeFn:`bSetBar(${b.id},'E',__v__)`})}
-        ${sciField({label:`A (${aUnitLen}²)`, value:+aAreaFromSI(b.A).toFixed(6), min:1e-9, onChangeFn:`bSetBar(${b.id},'A',__v__)`})}
-      </div>
-      <div class="r2">
-        <div class="f"><label>ΔL error montaje (${aUnitLen})</label><input type="number" value="${aLfmt(b.delta||0)}" step="0.0001" onchange="bSetBar(${b.id},'delta',this.value)"></div>
-        <div class="f seg-ghost"><label>L barra (${aUnitLen})</label><input type="text" value="${aLfmt(L)}" disabled></div>
-      </div>
+  const cont = document.getElementById('abBars'); if (!cont) return;
+  { const ae = document.activeElement; if (ae && cont.contains(ae)) ae.blur(); }   // el change pendiente se aplica antes de redibujar
+  const hint = document.getElementById('abHBars');
+  if (hint) hint.style.display = bBars.length ? 'none' : 'block';
+  const opts = sel => bNodes.map((n, i) => `<option value="${n.id}"${n.id === sel ? ' selected' : ''}>${bNodeName(i)}</option>`).join('');
+  const nm = id => { const i = bNodes.findIndex(n => n.id === id); return i >= 0 ? bNodeName(i) : '?'; };
+  cont.innerHTML = bBars.map((b, i) => {
+    const A = bNodes.find(n => n.id === b.nA), B = bNodes.find(n => n.id === b.nB);
+    const L = A && B ? Math.hypot(B.x - A.x, B.y - A.y) : 0;
+    return `<div class="ri ri-bar">
+      <div class="ri-h"><span class="ri-tag">${i + 1}</span><span class="ri-name">Barra ${nm(b.nA)}–${nm(b.nB)}<span class="ri-sub">L = ${fmtSI(aLfromSI(L))} ${aUnitLen}${b.delta ? ` · ΔL = ${fmtSI(aLfromSI(b.delta))} ${aUnitLen}` : ''}</span></span>
+        <button class="del" type="button" onclick="bDelBar(${b.id})" aria-label="Quitar barra ${i + 1}">&#x2715;</button></div>
+      <div class="ri-f"><span class="ri-sym">nudos</span><span class="ri-pair"><select onchange="bSetBar(${b.id},'nA',this.value);bRenderBars();bRenderNodes()" aria-label="Nudo inicial">${opts(b.nA)}</select><span class="ri-arr">—</span><select onchange="bSetBar(${b.id},'nB',this.value);bRenderBars();bRenderNodes()" aria-label="Nudo final">${opts(b.nB)}</select></span><span class="ri-u"></span></div>
+      <div class="ri-2">${fRiF('E', fRiTxt(+(b.E / _aE[aUnitE]).toPrecision(6), `bSetBar(${b.id},'E',this.value)`), aELbl())}${fRiF('A', fRiTxt(+aAreaFromSI(b.A).toPrecision(6), `bSetBar(${b.id},'A',this.value)`), aUnitLen + '²')}</div>
+      ${fRiF('ΔL', fRiTxt(+aLfromSI(b.delta || 0).toPrecision(6), `bSetBar(${b.id},'delta',this.value);bRenderBars()`), aUnitLen, 'Error de montaje o ajuste (tornillo, tensor): + la barra es más larga que la distancia entre nudos')}
     </div>`;
   }).join('');
-  setTimeout(initSciBadges,0);
+  bUpdateEstado();
 }
 
-// ── Supports ──────────────────────────────────────────────────
-function bAddSupport() {
-  if(!bNodes.length){aShowErr('Agrega nodos primero.');return;}
-  aShowErr('');
-  aPushUndo();
-  bSupports.push({id:++bSpid, nodeId:bNodes[0].id, type:'pin'});
-  bRenderSupports(); bDrawTruss();
-}
-function bDelSupport(id) {
-  const i=bSupports.findIndex(s=>s.id===id);
-  if(i<0) return;
-  aPushUndo();
-  bSupports.splice(i,1);
-  bRenderSupports(); bDrawTruss();
-}
-function bSetSupport(id, field, val) {
-  const s=bSupports.find(s=>s.id===id); if(!s) return;
-  aTrackEdit();
-  if(field==='nodeId') s.nodeId=parseInt(val);
-  else s[field]=val;
-  bDrawTruss();
-}
-function bRenderSupports() {
-  const cont=document.getElementById('abSupports'); if(!cont) return;
-  const hint=document.getElementById('abHSupports');
-  if(hint) hint.style.display=bSupports.length?'none':'block';
-  const nodeOpts=bNodes.map((n,i)=>`<option value="${n.id}">N${i+1}</option>`).join('');
-  const typeOpts=[
-    ['pin','1er género / Pin (ux=uy=0)'],
-    ['rollerH','2do género horizontal (uy=0)'],
-    ['rollerV','2do género vertical (ux=0)'],
-  ];
-  cont.innerHTML=bSupports.map((s,i)=>`<div class="card">
-    <div class="card-head"><span class="badge b-pol">Apoyo ${i+1}</span><button class="del" onclick="bDelSupport(${s.id})">&#x2715;</button></div>
-    <div class="r2">
-      <div class="f"><label>Nodo</label><select onchange="bSetSupport(${s.id},'nodeId',this.value);bRenderSupports()">${nodeOpts.replace(`value="${s.nodeId}"`,`value="${s.nodeId}" selected`)}</select></div>
-      <div class="f"><label>Tipo</label><select onchange="bSetSupport(${s.id},'type',this.value);bRenderSupports();bDrawTruss()">${typeOpts.map(([v,l])=>`<option value="${v}"${s.type===v?' selected':''}>${l}</option>`).join('')}</select></div>
-    </div>
-  </div>`).join('');
-}
+// ── Apoyos ───────────────────────────────────────────────────
+// Los apoyos se eligen en la fila de cada nudo (bRenderNodes)
+function bRenderSupports() { bRenderNodes(); }
 
 // ── Loads ─────────────────────────────────────────────────────
 function bAddLoad() {
-  if(!bNodes.length){aShowErr('Agrega nodos primero.');return;}
+  if(!bNodes.length){aShowErr('Agregá nudos primero.');return;}
   aShowErr('');
   aPushUndo();
   bLoads.push({id:++bLid2, nodeId:bNodes[0].id, Fx:0, Fy:0});
@@ -1977,27 +2067,26 @@ function bSetLoad(id, field, rawVal) {
   bDrawTruss();
 }
 function bRenderLoads() {
-  const cont=document.getElementById('abLoads'); if(!cont) return;
-  const hint=document.getElementById('abHLoads');
-  if(hint) hint.style.display=bLoads.length?'none':'block';
-  const nodeOpts=bNodes.map((n,i)=>`<option value="${n.id}">N${i+1}</option>`).join('');
-  cont.innerHTML=bLoads.map((l,i)=>`<div class="card">
-    <div class="card-head"><span class="badge b-pun">Carga ${i+1}</span><button class="del" onclick="bDelLoad(${l.id})">&#x2715;</button></div>
-    <div class="r1"><div class="f"><label>Nodo</label><select onchange="bSetLoad(${l.id},'nodeId',this.value)">${nodeOpts.replace(`value="${l.nodeId}"`,`value="${l.nodeId}" selected`)}</select></div></div>
-    <div class="r2">
-      ${sciField({label:`Fx (${aUnitForce}) →+`, value:+aFfmt(l.Fx||0), onChangeFn:`bSetLoad(${l.id},'Fx',__v__)`})}
-      ${sciField({label:`Fy (${aUnitForce}) ↑+`, value:+aFfmt(l.Fy||0), onChangeFn:`bSetLoad(${l.id},'Fy',__v__)`})}
-    </div>
-  </div>`).join('');
-  setTimeout(initSciBadges,0);
+  const cont = document.getElementById('abLoads'); if (!cont) return;
+  { const ae = document.activeElement; if (ae && cont.contains(ae)) ae.blur(); }   // el change pendiente se aplica antes de redibujar
+  const hint = document.getElementById('abHLoads');
+  if (hint) hint.style.display = bLoads.length ? 'none' : 'block';
+  const opts = sel => bNodes.map((n, i) => `<option value="${n.id}"${n.id === sel ? ' selected' : ''}>${bNodeName(i)}</option>`).join('');
+  cont.innerHTML = bLoads.map((l, i) => `<div class="ri ri-load">
+      <div class="ri-h"><span class="ri-tag">F</span><span class="ri-name">Fuerza en ${(() => { const k = bNodes.findIndex(n => n.id === l.nodeId); return k >= 0 ? bNodeName(k) : '?'; })()}<span class="ri-sub">F<sub>x</sub> ${fmtSI(aFfromSI(l.Fx || 0))} · F<sub>y</sub> ${fmtSI(aFfromSI(l.Fy || 0))} ${aUnitForce}</span></span>
+        <button class="del" type="button" onclick="bDelLoad(${l.id})" aria-label="Quitar fuerza ${i + 1}">&#x2715;</button></div>
+      <div class="ri-f"><span class="ri-sym">nudo</span><select onchange="bSetLoad(${l.id},'nodeId',this.value)" aria-label="Nudo">${opts(l.nodeId)}</select><span class="ri-u"></span></div>
+      <div class="ri-2">${fRiF('F<sub>x</sub>', fRiTxt(+aFfromSI(l.Fx || 0).toPrecision(6), `bSetLoad(${l.id},'Fx',this.value);bRenderLoads()`), aUnitForce)}${fRiF('F<sub>y</sub>', fRiTxt(+aFfromSI(l.Fy || 0).toPrecision(6), `bSetLoad(${l.id},'Fy',this.value);bRenderLoads()`), aUnitForce)}</div>
+    </div>`).join('');
+  bUpdateEstado();
 }
 
 // ── Solver ────────────────────────────────────────────────────
 function bSolve() {
   aShowErr('');
-  if(bNodes.length<2)  { aShowErr('Agrega al menos 2 nodos.'); return; }
-  if(!bBars.length)    { aShowErr('Agrega al menos una barra.'); return; }
-  if(!bSupports.length){ aShowErr('Agrega al menos un apoyo.'); return; }
+  if(bNodes.length<2)  { aShowErr('Agregá al menos 2 nudos.'); return; }
+  if(!bBars.length)    { aShowErr('Agregá al menos una barra.'); return; }
+  if(!bSupports.length){ aShowErr('Agregá al menos un apoyo (elegilo en la fila del nudo).'); return; }
 
   // Apoyos y cargas: nudo existente, tipo conocido, valores numéricos.
   for(let i=0;i<bSupports.length;i++){
@@ -2016,12 +2105,12 @@ function bSolve() {
   // Validate bar geometry and section properties (avoid Inf/NaN in σ = N/A).
   for(const bar of bBars){
     const iA=bNodes.findIndex(n=>n.id===bar.nA), iB=bNodes.findIndex(n=>n.id===bar.nB);
-    if(iA<0||iB<0){ aShowErr('Hay una barra que referencia un nodo inexistente.'); return; }
-    if(bar.nA===bar.nB){ aShowErr('Hay una barra con el mismo nodo en ambos extremos.'); return; }
+    if(iA<0||iB<0){ aShowErr('Hay una barra que usa un nudo inexistente.'); return; }
+    if(bar.nA===bar.nB){ aShowErr('Hay una barra con el mismo nudo en ambos extremos.'); return; }
     if(!(+bar.E>0)){ aShowErr(`Barra ${bar.id}: el módulo E debe ser un número mayor que 0.`); return; }
     if(!(+bar.A>0)){ aShowErr(`Barra ${bar.id}: el área A debe ser un número mayor que 0.`); return; }
     if(Math.hypot(bNodes[iB].x-bNodes[iA].x, bNodes[iB].y-bNodes[iA].y) < 1e-9){
-      aShowErr('Hay una barra de longitud nula (nodos coincidentes).'); return;
+      aShowErr('Hay una barra de longitud nula (nudos coincidentes).'); return;
     }
   }
 
@@ -2106,207 +2195,383 @@ function bSolve() {
   bDrawTruss(bLastSolveData);
 }
 
+// ── Resultados (Barras): resumen, tablas, mostrar ─────────────
+function bSig() { return JSON.stringify([bNodes, bBars, bSupports, bLoads]); }
+function bFresh() { return bLastSolveData && bLastSolveData.sig === bSig() ? bLastSolveData : null; }
+function bGrado() {
+  const r = bSupports.reduce((t, q) => t + (q.type === 'pin' ? 2 : 1), 0);
+  return { b: bBars.length, r, n: bNodes.length, g: bBars.length + r - 2 * bNodes.length };
+}
 function bShowResults(barForces, reactions, u) {
-  document.getElementById('aEmptyState').style.display='none';
-  document.getElementById('aResContent').style.display='';
-  document.getElementById('aEjesRes').style.display='none';
-  document.getElementById('aBarrasRes').style.display='';
+  document.getElementById('aEmptyState').style.display = 'none';
+  document.getElementById('aResContent').style.display = '';
+  document.getElementById('aEjesRes').style.display = 'none';
+  document.getElementById('aBarrasRes').style.display = '';
+  if (bLastSolveData) bLastSolveData.sig = bSig();
+  const FU = aUnitForce, SU = aStressLbl(), Lu = aUnitLen;
+  const nm = id => { const i = bNodes.findIndex(n => n.id === id); return i >= 0 ? bNodeName(i) : '?'; };
+  const Nmax = Math.max(0, ...barForces.map(f => Math.abs(f.N)));
+  const tolN = Nmax * 1e-6;
+  const z = (v, tol) => Math.abs(v) <= tol ? 0 : v;
+  const est = N => Math.abs(N) <= tolN ? 'nu' : N > 0 ? 'tr' : 'co';
+  const EST = { tr: 'Tracción', co: 'Compresión', nu: 'Nula' };
+  const tiles = [];
+  // σ con mayor valor absoluto
+  let is = -1; barForces.forEach((f, i) => { if (est(f.N) !== 'nu' && (is < 0 || Math.abs(f.sigma) > Math.abs(barForces[is].sigma) * (1 + 1e-9))) is = i; });
+  if (is >= 0) tiles.push({ l: '|σ| máx', v: fmtSI(aStressFromSI(Math.abs(barForces[is].sigma))), u: SU, n: `barra ${is + 1} · ${EST[est(barForces[is].N)].toLowerCase()}`, hl: true });
+  let iT = -1, iC = -1;
+  barForces.forEach((f, i) => { if (est(f.N) === 'tr' && (iT < 0 || f.N > barForces[iT].N)) iT = i; if (est(f.N) === 'co' && (iC < 0 || f.N < barForces[iC].N)) iC = i; });
+  const bn = i => `barra ${i + 1} · ${nm(bBars[i].nA)}–${nm(bBars[i].nB)}`;
+  if (iT >= 0) tiles.push({ l: 'N máx', v: fmtSI(aFfromSI(barForces[iT].N)), u: FU, n: bn(iT) + ' · T' });
+  if (iC >= 0) tiles.push({ l: 'N mín', v: fmtSI(aFfromSI(barForces[iC].N)), u: FU, n: bn(iC) + ' · C' });
+  let iu = 0, um = 0;
+  bNodes.forEach((n, i) => { const d = Math.hypot(u[2 * i], u[2 * i + 1]); if (d > um * (1 + 1e-9)) { um = d; iu = i; } });
+  tiles.push({ l: 'δ máx', v: fmtSI(um * 1e3), u: 'mm', n: um > 0 ? `nudo ${bNodeName(iu)}` : '' });
+  const G = bGrado();
+  tiles.push({ l: 'Barras', v: String(G.b), u: '', n: G.g > 0 ? `hiperestático · grado ${G.g}` : 'isostático' });
+  document.getElementById('bMrow').innerHTML = tiles.map(t =>
+    `<div class="rs${t.hl ? ' hl' : ''}"><span class="rs-l">${t.l}</span><span class="rs-v"><b>${t.v}</b> <span class="rs-u">${t.u}</span></span><span class="rs-n">${t.n || '&nbsp;'}</span></div>`).join('');
 
-  const Nmax=Math.max(...barForces.map(f=>Math.abs(f.N)));
-  const sMax=Math.max(...barForces.map(f=>Math.abs(f.sigma)));
-  const uMax=Math.max(...u.map(Math.abs));
-  document.getElementById('bMrow').innerHTML=[
-    {l:'N máx',v:aFfmt(Nmax),u:aUnitForce},
-    {l:'<span class="sym">σ</span> máx',v:aStressFromSI(sMax).toFixed(3),u:aStressLbl()},
-    {l:'<span class="sym">u</span> máx',v:(uMax*1e3).toFixed(4),u:'mm'},
-  ].map(m=>`<div class="met"><p class="ml">${m.l}</p><p class="mv">${m.v}<span class="mu"> ${m.u}</span></p></div>`).join('');
+  // Tabla de barras
+  const fA = v => fmtSI(aAreaFromSI(v));
+  document.getElementById('bBarTable').innerHTML = `<table class="dtab"><thead><tr>
+      <th scope="col">Barra</th><th scope="col">Nudos</th><th scope="col">L (${Lu})</th><th scope="col">A (${Lu}²)</th><th scope="col">N (${FU})</th><th scope="col">σ (${SU})</th><th scope="col">δ (mm)</th><th scope="col" style="text-align:left">Estado</th></tr></thead><tbody>${
+    bBars.map((b, i) => {
+      const f = barForces[i], A = bNodes.find(n => n.id === b.nA), B = bNodes.find(n => n.id === b.nB);
+      const L = A && B ? Math.hypot(B.x - A.x, B.y - A.y) : 0, e = est(f.N);
+      return `<tr><td>${i + 1}${b.delta ? ' <span class="mut" title="ΔL de montaje">ΔL</span>' : ''}</td><td class="mut">${nm(b.nA)}–${nm(b.nB)}</td><td>${fmtX(aLfromSI(L))}</td><td>${fA(b.A)}</td>
+        <td class="${e}">${fmtSI(aFfromSI(z(f.N, tolN)))}</td><td class="${e}">${fmtSI(aStressFromSI(e === 'nu' ? 0 : f.sigma))}</td><td>${fmtSI(z(f.elong, um * 1e-9) * 1e3)}</td><td class="st ${e}">${EST[e]}</td></tr>`;
+    }).join('')}</tbody></table>`;
 
-  // Bar forces table
-  document.getElementById('bBarTable').innerHTML=`
-    <table style="width:100%;font-family:var(--mono);font-size:10px;border-collapse:collapse">
-      <thead><tr style="color:var(--txt3)"><th style="text-align:left;padding:4px 6px">Barra</th><th>N (${aUnitForce})</th><th>σ (${aStressLbl()})</th><th>δ (mm)</th><th>Estado</th></tr></thead>
-      <tbody>${bBars.map((bar,i)=>{
-        const f=barForces[i];
-        const state=Math.abs(f.N)<1e-6*Math.max(1,Nmax)?'Nula':f.N>0?'<span style="color:var(--orange)">Tracción</span>':'<span style="color:var(--blue)">Compresión</span>';
-        return `<tr style="border-top:1px solid rgba(var(--txt-rgb),0.05)">
-          <td style="padding:4px 6px">B${i+1} (N${bNodes.findIndex(n=>n.id===bar.nA)+1}→N${bNodes.findIndex(n=>n.id===bar.nB)+1})</td>
-          <td style="text-align:center">${aFfmt(f.N)}</td>
-          <td style="text-align:center">${aStressFromSI(f.sigma).toFixed(3)}</td>
-          <td style="text-align:center">${(f.elong*1e3).toFixed(4)}</td>
-          <td style="text-align:center">${state}</td>
-        </tr>`;
-      }).join('')}</tbody>
-    </table>`;
+  // Tabla de nudos (desplazamientos y reacciones) + equilibrio
+  const Rall = reactions.flatMap(r => [r.Rx, r.Ry]).filter(v => v !== null);
+  let Fx = 0, Fy = 0, sc = 0;
+  bLoads.forEach(l => { Fx += l.Fx || 0; Fy += l.Fy || 0; sc += Math.abs(l.Fx || 0) + Math.abs(l.Fy || 0); });
+  Rall.forEach(v => { sc += Math.abs(v); });
+  const tolR = Math.max(sc, 1e-12) * 1e-6;
+  const rCell = id => {
+    const r = reactions.find(q => q.sup.nodeId === id); if (!r) return '<td class="mut">—</td>';
+    const p = [];
+    if (r.Rx !== null) p.push(`R<sub>x</sub> = ${fmtSI(aFfromSI(z(r.Rx, tolR)))}`);
+    if (r.Ry !== null) p.push(`R<sub>y</sub> = ${fmtSI(aFfromSI(z(r.Ry, tolR)))}`);
+    return `<td style="text-align:left">${p.join(' · ')} ${FU}</td>`;
+  };
+  const SUP = { pin: 'articulado', rollerH: 'móvil ↔', rollerV: 'móvil ↕' };
+  document.getElementById('bNodeTable').innerHTML = `<table class="dtab"><thead><tr>
+      <th scope="col">Nudo</th><th scope="col">x (${Lu})</th><th scope="col">y (${Lu})</th><th scope="col">u (mm)</th><th scope="col">v (mm)</th><th scope="col" style="text-align:left">Apoyo</th><th scope="col" style="text-align:left">Reacción</th></tr></thead><tbody>${
+    bNodes.map((n, i) => { const sp = bSupports.find(q => q.nodeId === n.id);
+      return `<tr><td>${bNodeName(i)}</td><td class="mut">${fmtX(aLfromSI(n.x))}</td><td class="mut">${fmtX(aLfromSI(n.y))}</td>
+        <td>${fmtSI(z(u[2 * i], um * 1e-9) * 1e3)}</td><td>${fmtSI(z(u[2 * i + 1], um * 1e-9) * 1e3)}</td><td class="st mut">${sp ? SUP[sp.type] : '—'}</td>${rCell(n.id)}</tr>`; }).join('')}</tbody></table>`;
+  let Rx = 0, Ry = 0; reactions.forEach(r => { Rx += r.Rx || 0; Ry += r.Ry || 0; });
+  const sx = Fx + Rx, sy = Fy + Ry;
+  const okx = Math.abs(sx) <= 1e-4 * Math.max(sc, 1e-12), oky = Math.abs(sy) <= 1e-4 * Math.max(sc, 1e-12);
+  const dec = Math.min(8, Math.max(0, 3 - Math.floor(Math.log10(Math.max(aFfromSI(sc), 1e-12)))));
+  const eq = (n, ok, s) => `<span class="${ok ? 'eq-ok' : 'eq-bad'}" title="residuo ${fmtSI(aFfromSI(s))} ${FU}">ΣF<sub>${n}</sub> = cargas + reacciones = ${fmtSI(ok ? 0 : aFfromSI(s), 4, ok ? dec : null)} ${FU} ${ok ? '✓' : '⚠'}</span>`;
+  document.getElementById('bNodeTable').insertAdjacentHTML('beforeend',
+    `<div class="eqline">${eq('x', okx, sx)}${eq('y', oky, sy)}${sc ? '' : '<span>sin cargas: N solo por ΔL de montaje</span>'}</div>
+     <p class="ri-note" style="margin-top:6px">Signos: u y R<sub>x</sub> (+) hacia la derecha · v y R<sub>y</sub> (+) hacia arriba · δ = alargamiento de la barra.</p>`);
 
-  // Node displacements
-  document.getElementById('bNodeTable').innerHTML=`
-    <table style="width:100%;font-family:var(--mono);font-size:10px;border-collapse:collapse">
-      <thead><tr style="color:var(--txt3)"><th style="text-align:left;padding:4px 6px">Nodo</th><th>ux (mm)</th><th>uy (mm)</th></tr></thead>
-      <tbody>${bNodes.map((n,i)=>`<tr style="border-top:1px solid rgba(var(--txt-rgb),0.05)">
-        <td style="padding:4px 6px">N${i+1}</td>
-        <td style="text-align:center">${(u[2*i]*1e3).toFixed(5)}</td>
-        <td style="text-align:center">${(u[2*i+1]*1e3).toFixed(5)}</td>
-      </tr>`).join('')}</tbody>
-    </table>`;
-
-  // Reactions
-  document.getElementById('bReact').innerHTML=reactions.map((r,i)=>{
-    const ni=bNodes.findIndex(n=>n.id===r.sup.nodeId);
-    return `<div class="ir"><span class="ik">N${ni+1}</span><span class="iv">${r.Rx!==null?'Rx='+aFfmt(r.Rx)+' '+aUnitForce:''}${r.Rx!==null&&r.Ry!==null?' · ':''}${r.Ry!==null?'Ry='+aFfmt(r.Ry)+' '+aUnitForce:''}</span></div>`;
-  }).join('');
+  const mb = document.getElementById('aMobMax');
+  if (mb) mb.innerHTML = is >= 0 ? `<span class="rs-l">|σ| máx</span> <b>${fmtSI(aStressFromSI(Math.abs(barForces[is].sigma)))}</b> <span class="rs-u">${SU}</span>` : '';
+  bApplyShow();
 }
 
-// ── Truss Canvas ───────────────────────────────────────────────
-function bDrawTruss(solveData=null) {
-  if(aCurSub!=='barras') return;
-  const cvs=document.getElementById('cvAxial'); if(!cvs) return;
-  const W=(cvs.parentElement?.clientWidth||600);
-  const H=300;
-  cvs.width=W; cvs.height=H;
-  const ctx=cvs.getContext('2d');
-  ctx.clearRect(0,0,W,H);
-  ctx.fillStyle=TH.rgba('txt',0.04);
-  ctx.fillRect(0,0,W,H);
+const B_SHOW_DEF = { N: true, R: true, def: true, cot: true };
+const B_SHOW_LBL = { N: 'N en barras', R: 'Reacciones', def: 'Deformada', cot: 'Cotas' };
+const bShow = (() => {
+  let o = {};
+  try { o = JSON.parse(localStorage.getItem('mm1_bshow') || '{}') || {}; } catch (e) { o = {}; }
+  const r = {}; for (const k in B_SHOW_DEF) r[k] = typeof o[k] === 'boolean' ? o[k] : B_SHOW_DEF[k];
+  return r;
+})();
+function bToggleShow(k, on) {
+  bShow[k] = !!on;
+  try { localStorage.setItem('mm1_bshow', JSON.stringify(bShow)); } catch (e) {}
+  bApplyShow();
+}
+function bApplyShow() {
+  const bar = document.getElementById('bShow');
+  if (bar) bar.innerHTML = '<span class="mostrar-l">Mostrar</span>' + Object.keys(B_SHOW_DEF)
+    .map(k => `<label class="w"><input type="checkbox"${bShow[k] ? ' checked' : ''} onchange="bToggleShow('${k}',this.checked)"><span>${B_SHOW_LBL[k]}</span></label>`).join('');
+  requestAnimationFrame(() => bDrawTruss());
+}
 
-  if(!bNodes.length){ ctx.font='11px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('txt',0.20); ctx.textAlign='center'; ctx.fillText('Agrega nodos para visualizar la armadura',W/2,H/2); return; }
-
-  // Bounding box
-  const xs=bNodes.map(n=>n.x), ys=bNodes.map(n=>n.y);
-  let minX=Math.min(...xs),maxX=Math.max(...xs);
-  let minY=Math.min(...ys),maxY=Math.max(...ys);
-  const spanX=maxX-minX||1, spanY=maxY-minY||1;
-  const PAD=70;
-  const scale=Math.min((W-2*PAD)/spanX,(H-2*PAD)/spanY);
-  const offX=W/2-(minX+spanX/2)*scale;
-  const offY=H/2+(minY+spanY/2)*scale;
-  const tX=x=>offX+x*scale;
-  const tY=y=>offY-y*scale;
-
-  // Deformed scale
-  let dispScale=0;
-  if(solveData?.u){
-    const uMax=Math.max(...bNodes.map((_,i)=>Math.hypot(solveData.u[2*i],solveData.u[2*i+1])));
-    dispScale=uMax>1e-12?Math.min(spanX,spanY)*0.08/uMax:0;
+// ── Esquema SVG de la armadura ───────────────────────────────
+let bSchemeOverlaps = 0, bSchemeDropped = 0;
+function bSchemeSVG(W, extra = 0, lvl = 0) {
+  const compact = W < 600, S = DGSym, r1 = v => Math.round(v * 10) / 10, FS = 12, esc = S.esc;
+  const C = { ink: TH.c('txt'), ink2: TH.c('txt2'), ink3: TH.c('txt3'), beam: TH.c('beam'), load: TH.c('teal'), halo: TH.c('bg2'),
+              acc: TH.c('acc'), bg: TH.c('bg'), tr: TH.c('red'), co: TH.c('blue') };
+  const FU = aUnitForce, Lu = aUnitLen;
+  if (!bNodes.length) {
+    const H = 150;
+    return { svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${S.FONT}" role="img" aria-label="Esquema vacío"><text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="13" fill="${C.ink3}">Agregá nudos y barras para ver la armadura</text></svg>`, H };
   }
-
-  // Draw original bars (faded)
-  bBars.forEach((bar,idx)=>{
-    const nA=bNodes.find(n=>n.id===bar.nA),nB=bNodes.find(n=>n.id===bar.nB);
-    if(!nA||!nB) return;
-    let col=TH.rgba('txt',0.18);
-    if(solveData?.barForces){
-      const N=solveData.barForces[idx]?.N||0;
-      const rel=Math.abs(N)/Math.max(1e-10,...solveData.barForces.map(f=>Math.abs(f.N)));
-      if(N>1e-8)  col=TH.rgba('red',0.5+rel*0.5);
-      else if(N<-1e-8) col=TH.rgba('blue',0.5+rel*0.5);
-    }
-    ctx.strokeStyle=col; ctx.lineWidth=2.5;
-    ctx.beginPath(); ctx.moveTo(tX(nA.x),tY(nA.y)); ctx.lineTo(tX(nB.x),tY(nB.y)); ctx.stroke();
-    // Bar label
-    const mx=(nA.x+nB.x)/2,my=(nA.y+nB.y)/2;
-    ctx.font='8px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('txt',0.35); ctx.textAlign='center';
-    ctx.fillText(`B${idx+1}`,tX(mx),tY(my)-6);
-    // Force label
-    if(solveData?.barForces){
-      const N=solveData.barForces[idx]?.N||0;
-      if(Math.abs(N)>1e-10){
-        ctx.fillStyle=N>0?TH.rgba('orange',0.90):TH.rgba('blue',0.90);
-        ctx.fillText(aFfmt(N)+' '+aUnitForce,tX(mx),tY(my)+12);
-      }
-    }
+  const sd = bFresh();
+  const sh = { N: !!sd && bShow.N, R: !!sd && bShow.R, def: !!sd && bShow.def, cot: bShow.cot };
+  const idx = {}; bNodes.forEach((n, i) => { idx[n.id] = i; });
+  const xsU = bNodes.map(n => n.x), ysU = bNodes.map(n => n.y);
+  const minX = Math.min(...xsU), maxX = Math.max(...xsU), minY = Math.min(...ysU), maxY = Math.max(...ysU);
+  const spanX = maxX - minX, spanY = maxY - minY, span = Math.max(spanX, spanY) || 1;
+  const uniq = (arr) => { const s = [...arr].sort((a, b) => a - b), o = []; s.forEach(v => { if (!o.length || v - o[o.length - 1] > span * 1e-6) o.push(v); }); return o; };
+  const cx = sh.cot ? uniq(xsU) : [], cy = sh.cot && !(compact && spanY < spanX * 0.4) ? uniq(ysU) : [];
+  const hasCX = cx.length > 1, hasCY = cy.length > 1;
+  // leyenda (se arma antes para saber cuánto alto ocupa)
+  const lg = [];
+  if (sd && sh.N) {
+    lg.push({ k: 'line', c: C.tr, t: 'tracción' }, { k: 'line', c: C.co, t: 'compresión' });
+    const Nm0 = Math.max(0, ...sd.barForces.map(f => Math.abs(f.N)));
+    if (sd.barForces.some(f => Math.abs(f.N) <= Nm0 * 1e-6)) lg.push({ k: 'dash', c: C.ink3, t: 'N = 0' });
+  }
+  let fdef = 0;
+  const uMax = sd ? Math.max(0, ...bNodes.map((_, i) => Math.hypot(sd.u[2 * i], sd.u[2 * i + 1]))) : 0;
+  const dl = bBars.map((b, i) => b.delta ? i + 1 : 0).filter(Boolean);
+  if (dl.length) lg.push({ k: 'txt', c: C.ink2, t: `ΔL de montaje: barra${dl.length > 1 ? 's' : ''} ${dl.join(', ')}` });
+  const pad = (compact ? 40 : 62) + extra;
+  const side = compact ? 26 : 48;                       // reacciones horizontales y sus rótulos a los costados
+  const padL = pad + side + (hasCY ? (compact ? 24 : 34) : 0), padR = pad + side, padT = pad;
+  const maxDH = compact ? 280 : 330;
+  let sc = Infinity;
+  if (spanX > 0) sc = (W - padL - padR) / spanX;
+  if (spanY > 0) sc = Math.min(sc, maxDH / spanY);
+  if (!isFinite(sc) || sc <= 0) sc = 1;
+  if (sd && sh.def && uMax > 0) {
+    const raw = (compact ? 16 : 22) / (uMax * sc), e10 = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / e10;
+    fdef = (m >= 5 ? 5 : m >= 2 ? 2 : 1) * e10;
+    lg.push({ k: 'dash', c: C.acc, t: `deformada ×${fmtSI(fdef)}` });
+  }
+  // filas de leyenda
+  const CW = FS * 0.61, lw = it => (it.k === 'txt' ? 0 : 28) + it.t.length * CW + 18;
+  let lrows = lg.length ? 1 : 0, lx = 8; lg.forEach(it => { if (lx + lw(it) > W - 4 && lx > 8) { lrows++; lx = 8; } lx += lw(it); });
+  const dw = spanX * sc, dh = spanY * sc;
+  const padB = pad + (hasCX ? 30 : 0) + lrows * 18 + (lrows ? 6 : 0);
+  let H = padT + dh + padB, top = padT;
+  if (H < 210) { top += (210 - H) / 2; H = 210; }
+  const ox = padL + ((W - padL - padR) - dw) / 2;
+  const X = x => ox + (x - minX) * sc, Y = y => top + (maxY - y) * sc;
+  const P = n => [X(n.x), Y(n.y)];
+  const lab = S.Labeler(W, 0, H + 400, C.halo, FS);
+  const back = [], body = [], front = [];
+  const tolR = sd ? Math.max(1e-30, ...sd.reactions.flatMap(r => [r.Rx, r.Ry]).filter(v => v !== null).map(Math.abs), ...bLoads.map(l => Math.abs(l.Fx || 0) + Math.abs(l.Fy || 0))) * 1e-6 : 0;
+  // direcciones de las barras en cada nudo (pantalla, y hacia abajo)
+  const dirs = bNodes.map(() => []);
+  bBars.forEach(b => {
+    const iA = idx[b.nA], iB = idx[b.nB]; if (iA === undefined || iB === undefined || iA === iB) return;
+    const [ax, ay] = P(bNodes[iA]), [bx, by] = P(bNodes[iB]), L = Math.hypot(bx - ax, by - ay) || 1;
+    dirs[iA].push([(bx - ax) / L, (by - ay) / L]); dirs[iB].push([(ax - bx) / L, (ay - by) / L]);
   });
+  const used = bNodes.map(() => []);                   // apoyos, cargas y reacciones que salen de cada nudo
+  const mean = i => { let mx = 0, my = 0; dirs[i].forEach(([a, b]) => { mx += a; my += b; }); const L = Math.hypot(mx, my); return L > 1e-9 ? [mx / L, my / L] : [0, 0]; };
+  const occ = (i, d) => dirs[i].reduce((m, q) => Math.max(m, q[0] * d[0] + q[1] * d[1]), -1);   // 1 = una barra justo en esa dirección
+  // candidatos alrededor de un punto, ordenados según una dirección preferida
+  const around = (px, py, r, pref, n = 12) => {
+    const a0 = Math.atan2(pref[1], pref[0]), out = [];
+    for (let k = 0; k < n; k++) {
+      const s = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2), a = a0 + s * 2 * Math.PI / n;
+      const dx = Math.cos(a), dy = Math.sin(a);
+      out.push([px + dx * r, py + dy * r + (dy > 0.4 ? FS - 2 : dy < -0.4 ? -1 : FS / 2 - 3), dx > 0.35 ? 'start' : dx < -0.35 ? 'end' : 'middle']);
+    }
+    return out;
+  };
+  const segBoxes = (x1, y1, x2, y2, h = 3) => { const L = Math.hypot(x2 - x1, y2 - y1), n = Math.max(1, Math.ceil(L / 8)); for (let k = 0; k <= n; k++) { const x = x1 + (x2 - x1) * k / n, y = y1 + (y2 - y1) * k / n; lab.add([x - h, y - h, x + h, y + h]); } };
+  const rotBox = (bx, cxp, cyp, deg) => {
+    const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    const pts = [[bx[0], bx[1]], [bx[2], bx[1]], [bx[0], bx[3]], [bx[2], bx[3]]].map(([x, y]) => [cxp + (x - cxp) * c - (y - cyp) * s, cyp + (x - cxp) * s + (y - cyp) * c]);
+    return [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))];
+  };
 
-  // Deformed shape
-  if(solveData&&dispScale>0){
-    ctx.strokeStyle=TH.rgba('teal',0.35); ctx.lineWidth=1; ctx.setLineDash([3,3]);
-    bBars.forEach(bar=>{
-      const iA=bNodes.findIndex(n=>n.id===bar.nA),iB=bNodes.findIndex(n=>n.id===bar.nB);
-      if(iA<0||iB<0) return;
-      const nA=bNodes[iA],nB=bNodes[iB];
-      const uAx=solveData.u[2*iA]*dispScale,uAy=solveData.u[2*iA+1]*dispScale;
-      const uBx=solveData.u[2*iB]*dispScale,uBy=solveData.u[2*iB+1]*dispScale;
-      ctx.beginPath();
-      ctx.moveTo(tX(nA.x+uAx),tY(nA.y+uAy));
-      ctx.lineTo(tX(nB.x+uBx),tY(nB.y+uBy));
-      ctx.stroke();
+  // ── Barras ──
+  const Nm = sd ? Math.max(1e-30, ...sd.barForces.map(f => Math.abs(f.N))) : 1;
+  const barJobs = []; let dropped = 0;
+  bBars.forEach((b, i) => {
+    const iA = idx[b.nA], iB = idx[b.nB]; if (iA === undefined || iB === undefined) return;
+    const [ax, ay] = P(bNodes[iA]), [bx, by] = P(bNodes[iB]);
+    let col = C.beam, w = 2.6, dash = '', st = '';
+    if (sd && sh.N) {
+      const N = sd.barForces[i].N;
+      if (Math.abs(N) <= Nm * 1e-6) { col = C.ink3; w = 1.6; dash = 'stroke-dasharray="6 4"'; st = 'nu'; }
+      else { col = N > 0 ? C.tr : C.co; w = 2 + 3.5 * Math.abs(N) / Nm; st = N > 0 ? 'tr' : 'co'; }
+    }
+    const tt = `Barra ${i + 1} (${bNodeName(iA)}–${bNodeName(iB)})` + (sd ? ` · N = ${fmtSI(aFfromSI(sd.barForces[i].N))} ${FU}` : '');
+    body.push(`<line x1="${r1(ax)}" y1="${r1(ay)}" x2="${r1(bx)}" y2="${r1(by)}" stroke="${col}" stroke-width="${r1(w)}" stroke-linecap="round" ${dash}><title>${esc(tt)}</title></line>`);
+    segBoxes(ax, ay, bx, by, Math.max(3, w / 2 + 1));
+    barJobs.push({ i, ax, ay, bx, by, st });
+  });
+  // ── Deformada ──
+  if (sd && sh.def && fdef > 0) {
+    const D = i => [X(bNodes[i].x + sd.u[2 * i] * fdef), Y(bNodes[i].y + sd.u[2 * i + 1] * fdef)];
+    bBars.forEach(b => {
+      const iA = idx[b.nA], iB = idx[b.nB]; if (iA === undefined || iB === undefined) return;
+      const [ax, ay] = D(iA), [bx, by] = D(iB);
+      front.push(`<line x1="${r1(ax)}" y1="${r1(ay)}" x2="${r1(bx)}" y2="${r1(by)}" stroke="${C.acc}" stroke-width="1.4" stroke-dasharray="5 4" opacity=".9"/>`);
     });
-    ctx.setLineDash([]);
+    bNodes.forEach((n, i) => { const [x, y] = D(i); front.push(`<circle cx="${r1(x)}" cy="${r1(y)}" r="2.4" fill="${C.acc}"/>`); });
   }
-
-  // Supports
-  bSupports.forEach(sup=>{
-    const node=bNodes.find(n=>n.id===sup.nodeId); if(!node) return;
-    const px=tX(node.x),py=tY(node.y);
-    ctx.strokeStyle=TH.rgba('blue',0.85); ctx.fillStyle=TH.rgba('blue',0.15); ctx.lineWidth=1.4;
-    if(sup.type==='pin'){
-      const hw=10,base=py+16;
-      ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px-hw,base);ctx.lineTo(px+hw,base);ctx.closePath();ctx.fill();ctx.stroke();
-      ctx.beginPath();ctx.moveTo(px-hw-3,base+2);ctx.lineTo(px+hw+3,base+2);ctx.strokeStyle=TH.rgba('blue',0.50);ctx.stroke();
-      ctx.strokeStyle=TH.rgba('blue',0.30); ctx.lineWidth=1;
-      for(let xx=px-hw-2;xx<=px+hw+2;xx+=5){ctx.beginPath();ctx.moveTo(xx,base+2);ctx.lineTo(xx+3,base+7);ctx.stroke();}
-    } else if(sup.type==='rollerH'){
-      const hw=10,base=py+14;
-      ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px-hw,base);ctx.lineTo(px+hw,base);ctx.closePath();ctx.fill();ctx.strokeStyle=TH.rgba('blue',0.85);ctx.stroke();
-      [-5,0,5].forEach(dx=>{ctx.beginPath();ctx.arc(px+dx,base+4,3,0,Math.PI*2);ctx.strokeStyle=TH.rgba('blue',0.85);ctx.lineWidth=1.2;ctx.stroke();});
-      ctx.beginPath();ctx.moveTo(px-hw-3,base+10);ctx.lineTo(px+hw+3,base+10);ctx.strokeStyle=TH.rgba('blue',0.50);ctx.stroke();
-    } else if(sup.type==='rollerV'){
-      const hh=10,base=px-14;
-      ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(base,py-hh);ctx.lineTo(base,py+hh);ctx.closePath();ctx.fill();ctx.strokeStyle=TH.rgba('blue',0.85);ctx.stroke();
-      [-5,0,5].forEach(dy=>{ctx.beginPath();ctx.arc(base-4,py+dy,3,0,Math.PI*2);ctx.strokeStyle=TH.rgba('blue',0.85);ctx.lineWidth=1.2;ctx.stroke();});
-      ctx.beginPath();ctx.moveTo(base-10,py-hh-3);ctx.lineTo(base-10,py+hh+3);ctx.strokeStyle=TH.rgba('blue',0.50);ctx.stroke();
-    }
+  // ── Apoyos ──
+  const supDir = [];
+  bSupports.forEach(sp => {
+    const i = idx[sp.nodeId]; if (i === undefined) return;
+    const [x, y] = P(bNodes[i]), m = mean(i);
+    const opts = sp.type === 'rollerH' ? [[0, 1, 0], [0, -1, 180]] : sp.type === 'rollerV' ? [[-1, 0, 90], [1, 0, -90]] : [[0, 1, 0], [-1, 0, 90], [1, 0, -90], [0, -1, 180]];
+    let best = opts[0], bs = -Infinity;
+    opts.forEach((o, k) => { const s = -(m[0] * o[0] + m[1] * o[1]) - 0.8 * Math.max(0, occ(i, o)) + (k === 0 ? 0.15 : 0); if (s > bs + 1e-9) { bs = s; best = o; } });
+    const [dx, dy, deg] = best;
+    supDir[i] = [dx, dy]; used[i].push([dx, dy]);
+    const g = sp.type === 'pin' ? S.art(x, y + 5, C.ink2) : S.mov(x, y + 5, C.ink2);
+    back.push(deg ? `<g transform="rotate(${deg} ${r1(x)} ${r1(y)})">${g.svg}</g>` : g.svg);
+    lab.add(rotBox(g.box, x, y, deg));
   });
-
-  // Loads
-  bLoads.forEach(load=>{
-    const node=bNodes.find(n=>n.id===load.nodeId); if(!node) return;
-    const px=tX(node.x),py=tY(node.y);
-    function arrow(fx,fy,label){
-      const len=32,ah=8;
-      const dx=fx,dy=-fy; // screen y flipped
-      const mag=Math.hypot(dx,dy)||1;
-      const nx=dx/mag,ny=dy/mag;
-      const x1=px-nx*len,y1=py-ny*len;
-      ctx.strokeStyle=TH.rgba('teal',0.90); ctx.fillStyle=TH.rgba('teal',0.90); ctx.lineWidth=2;
-      ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(px,py);ctx.stroke();
-      ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px-nx*ah-ny*ah*0.5,py-ny*ah+nx*ah*0.5);ctx.lineTo(px-nx*ah+ny*ah*0.5,py-ny*ah-nx*ah*0.5);ctx.closePath();ctx.fill();
-      ctx.font='9px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('teal',0.90); ctx.textAlign='center';
-      ctx.fillText(label,x1+nx*8-ny*12,y1+ny*8+nx*12);
-    }
-    if(Math.abs(load.Fx||0)>1e-15) arrow(load.Fx>0?1:-1,0,aFfmt(Math.abs(load.Fx))+aUnitForce);
-    if(Math.abs(load.Fy||0)>1e-15) arrow(0,load.Fy>0?1:-1,aFfmt(Math.abs(load.Fy))+aUnitForce);
+  // ── Cargas ──
+  const Lf = compact ? 34 : 42, loadJobs = [];
+  bLoads.forEach(l => {
+    const i = idx[l.nodeId]; if (i === undefined) return;
+    const [x, y] = P(bNodes[i]);
+    [[l.Fx || 0, [1, 0]], [l.Fy || 0, [0, -1]]].forEach(([F, a]) => {
+      if (!F) return;
+      const f = [Math.sign(F) * a[0], Math.sign(F) * a[1]];
+      const busy = v => Math.max(occ(i, v), supDir[i] ? supDir[i][0] * v[0] + supDir[i][1] * v[1] : -1);
+      const pull = busy([-f[0], -f[1]]) > 0.6 && busy(f) < busy([-f[0], -f[1]]);
+      used[i].push(pull ? f : [-f[0], -f[1]]);
+      let t, h;
+      if (!pull) { t = [x - f[0] * (7 + Lf), y - f[1] * (7 + Lf)]; h = [x - f[0] * 7, y - f[1] * 7]; }
+      else { t = [x + f[0] * 7, y + f[1] * 7]; h = [x + f[0] * (7 + Lf), y + f[1] * (7 + Lf)]; }
+      front.push(S.arrow(t[0], t[1], h[0], h[1], C.load, 2, 8));
+      segBoxes(t[0], t[1], h[0], h[1], 4);
+      const end = pull ? h : t, away = pull ? f : [-f[0], -f[1]];
+      loadJobs.push({ t: `${fmtSI(aFfromSI(Math.abs(F)))}${compact && lvl ? '' : ' ' + FU}`, c: around(end[0], end[1], 7, away) });
+    });
   });
-
-  // Nodes
-  bNodes.forEach((node,i)=>{
-    const px=tX(node.x),py=tY(node.y);
-    ctx.beginPath();ctx.arc(px,py,6,0,Math.PI*2);
-    ctx.fillStyle=TH.c('acc');ctx.fill();
-    ctx.strokeStyle=TH.c('bg');ctx.lineWidth=1.2;ctx.stroke();
-    ctx.font='bold 9px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('txt',0.80); ctx.textAlign='center';
-    ctx.fillText(`N${i+1}`,px,py-10);
-    if(solveData){
-      ctx.font='8px Geist Mono,monospace'; ctx.fillStyle=TH.rgba('teal',0.70);
-      ctx.fillText(`(${(solveData.u[2*i]*1e3).toFixed(2)},${(solveData.u[2*i+1]*1e3).toFixed(2)})mm`,px,py+16);
-    }
+  // ── Reacciones ──
+  const Lr = compact ? 26 : 32, reacJobs = [];
+  if (sd && sh.R) sd.reactions.forEach(r => {
+    const i = idx[r.sup.nodeId]; if (i === undefined) return;
+    const [x, y] = P(bNodes[i]), d = supDir[i] || [0, 1], nmN = bNodeName(i);
+    [['x', r.Rx, [1, 0]], ['y', r.Ry, [0, -1]]].forEach(([k, R, a]) => {
+      if (R === null || Math.abs(R) <= tolR) return;
+      const f = [Math.sign(R) * a[0], Math.sign(R) * a[1]];
+      let t, h;
+      if (Math.abs(a[0] * d[0] + a[1] * d[1]) > 0.5) {
+        const pb = [x + d[0] * 36, y + d[1] * 36];
+        if (f[0] * d[0] + f[1] * d[1] < 0) { t = [pb[0] + d[0] * Lr, pb[1] + d[1] * Lr]; h = pb; }
+        else { t = pb; h = [pb[0] + d[0] * Lr, pb[1] + d[1] * Lr]; }
+      } else {
+        const pc = [x + d[0] * 18, y + d[1] * 18];
+        h = [pc[0] - f[0] * 21, pc[1] - f[1] * 21]; t = [pc[0] - f[0] * (21 + Lr), pc[1] - f[1] * (21 + Lr)];
+      }
+      front.push(S.arrow(t[0], t[1], h[0], h[1], C.ink2, 1.7, 7));
+      { const v = [(t[0] + h[0]) / 2 - x, (t[1] + h[1]) / 2 - y], L = Math.hypot(...v) || 1; used[i].push([v[0] / L, v[1] / L]); }
+      segBoxes(t[0], t[1], h[0], h[1], 4);
+      const v = [t[0] - h[0], t[1] - h[1]], L = Math.hypot(...v) || 1;
+      reacJobs.push({ t: `R_${nmN}${k} = ${fmtSI(aFfromSI(Math.abs(R)))}${compact ? '' : ' ' + FU}`, c: around(t[0], t[1], 7, [v[0] / L, v[1] / L]) });
+    });
   });
+  // ── Nudos ──
+  bNodes.forEach((n, i) => {
+    const [x, y] = P(n);
+    front.push(`<circle cx="${r1(x)}" cy="${r1(y)}" r="4.2" fill="${C.bg}" stroke="${C.ink}" stroke-width="1.6"/>`);
+    lab.add([x - 5, y - 5, x + 5, y + 5]);
+  });
+  // ── Cotas ──
+  const lowest = Math.max(top + dh, ...lab.obst.map(o => o[3])), leftmost = Math.min(ox, ...lab.obst.map(o => o[0]));
+  if (hasCX) {
+    const yc = lowest + FS + 16;
+    for (let k = 0; k + 1 < cx.length; k++) {
+      const x1 = X(cx[k]), x2 = X(cx[k + 1]), t = fmtX(aLfromSI(cx[k + 1] - cx[k]));
+      const fits = (x2 - x1) > t.length * FS * 0.61 + 6;
+      back.push(S.cota(x1, x2, yc, fits ? t : '', C.ink3, C.ink2, FS));
+      lab.add([x1 - 4, yc - (fits ? FS + 7 : 5), x2 + 4, yc + 5]);
+    }
+  }
+  if (hasCY) {
+    const xc = Math.min(compact ? 18 : 26, leftmost - 14);
+    for (let k = 0; k + 1 < cy.length; k++) {
+      const y1 = Y(cy[k + 1]), y2 = Y(cy[k]), t = fmtX(aLfromSI(cy[k + 1] - cy[k])), ym = (y1 + y2) / 2;
+      const fits = (y2 - y1) > t.length * FS * 0.61 + 6;
+      back.push(S.line(xc, y1, xc, y2, C.ink3, 1) + S.line(xc - 4, y1 + 4, xc + 4, y1 - 4, C.ink3, 1.2) + S.line(xc - 4, y2 + 4, xc + 4, y2 - 4, C.ink3, 1.2) +
+        (fits ? `<text x="${r1(xc - 6)}" y="${r1(ym)}" transform="rotate(-90 ${r1(xc - 6)} ${r1(ym)})" text-anchor="middle" font-size="${FS}" fill="${C.ink2}">${esc(t)}</text>` : ''));
+      lab.add([xc - FS - 9, y1 - 4, xc + 5, y2 + 4]);
+    }
+  }
+  // ── Rótulos: nudos, N, cargas, reacciones ──
+  bNodes.forEach((n, i) => {
+    const [x, y] = P(n), u = dirs[i].concat(used[i]);
+    // 16 direcciones, de la más despejada (lejos de barras, apoyo y flechas) a la menos
+    const cand = [];
+    for (let k = 0; k < 16; k++) {
+      const a = -Math.PI / 4 + k * Math.PI / 8, d = [Math.cos(a), Math.sin(a)];
+      const clr = u.length ? Math.min(...u.map(q => 1 - (q[0] * d[0] + q[1] * d[1]))) : 1 + (k === 0 ? 1 : 0);
+      cand.push([clr, around(x, y, 10, d, 1)[0]]);
+    }
+    cand.sort((p, q) => q[0] - p[0]);
+    lab.place(bNodeName(i), C.ink, cand.map(c => c[1]), 650);
+  });
+  barJobs.forEach(j => {
+    const b = bBars[j.i];
+    const L = Math.hypot(j.bx - j.ax, j.by - j.ay) || 1, tx = (j.bx - j.ax) / L, ty = (j.by - j.ay) / L;
+    let nx = -ty, ny = tx; if (ny > 0 || (Math.abs(ny) < 1e-9 && nx < 0)) { nx = -nx; ny = -ny; }       // normal hacia arriba primero
+    const cands = [];
+    for (const s of [0.5, 0.36, 0.64, 0.25, 0.75, 0.15, 0.85]) for (const side of [1, -1]) for (const off of [8, 17, 28, 40]) {
+      const px = j.ax + (j.bx - j.ax) * s + nx * side * off, py = j.ay + (j.by - j.ay) * s + ny * side * off, dx = nx * side, dy = ny * side;
+      cands.push([px, py + (dy > 0.4 ? FS - 2 : dy < -0.4 ? -1 : FS / 2 - 3), dx > 0.35 ? 'start' : dx < -0.35 ? 'end' : 'middle']);
+    }
+    let t, col;
+    if (sd && sh.N) {
+      const N = sd.barForces[j.i].N;
+      t = j.st === 'nu' ? `N_${j.i + 1} = 0` : lvl ? `N_${j.i + 1} ${fmtSI(aFfromSI(Math.abs(N)))} ${N > 0 ? 'T' : 'C'}` : `N_${j.i + 1} = ${fmtSI(aFfromSI(Math.abs(N)))}${compact ? '' : ' ' + FU} (${N > 0 ? 'T' : 'C'})`;
+      col = j.st === 'tr' ? C.tr : j.st === 'co' ? C.co : C.ink3;
+    } else { t = String(j.i + 1) + (b.delta ? ' · ΔL' : ''); col = C.ink3; }
+    if (lvl >= 2 && sd && sh.N && lab.test(t, cands) > 0) { dropped++; return; }
+    lab.place(t, col, cands, sd && sh.N ? 600 : 500);
+  });
+  loadJobs.forEach(j => lab.place(j.t, C.load, j.c, 600));
+  reacJobs.forEach(j => { if (lvl >= 1 && lab.test(j.t, j.c) > 0) { dropped++; return; } lab.place(j.t, C.ink2, j.c, 500); });
+  bSchemeOverlaps = lab.overlaps();
+  bSchemeDropped = dropped;
+  if (dropped) lg.push({ k: 'txt', c: C.ink3, t: 'rótulos que no entran: ver tablas' });
+  // ── Caja real del dibujo (flechas y rótulos pueden salir del margen) ──
+  let bx0 = 0, by0 = Infinity, bx1 = W, by1 = -Infinity;
+  lab.obst.forEach(o => { bx0 = Math.min(bx0, o[0] - 3); bx1 = Math.max(bx1, o[2] + 3); by0 = Math.min(by0, o[1] - 4); by1 = Math.max(by1, o[3] + 4); });
+  if (!isFinite(by0)) { by0 = 0; by1 = H; }
+  // ── Leyenda ──
+  const leg = [];
+  H = by1 + 4;
+  if (lg.length) {
+    let x = bx0 + 8, y = by1 + 18;
+    lg.forEach(it => {
+      if (x + lw(it) > bx1 - 4 && x > bx0 + 8) { x = bx0 + 8; y += 18; }
+      if (it.k !== 'txt') leg.push(`<line x1="${r1(x)}" y1="${r1(y - 4)}" x2="${r1(x + 22)}" y2="${r1(y - 4)}" stroke="${it.c}" stroke-width="${it.k === 'line' ? 3 : 1.6}" ${it.k === 'dash' ? 'stroke-dasharray="5 4"' : ''}/>`);
+      leg.push(`<text x="${r1(x + (it.k === 'txt' ? 0 : 28))}" y="${r1(y)}" font-size="${FS - 1}" fill="${C.ink2}">${esc(it.t)}</text>`);
+      x += lw(it); H = y + 7;
+    });
+  }
+  const VW = bx1 - bx0, VH = H - by0;
+  const svg = `<svg viewBox="${r1(bx0)} ${r1(by0)} ${r1(VW)} ${r1(VH)}" width="${r1(VW)}" height="${r1(VH)}" font-family="${S.FONT}" role="img" aria-label="Esquema de la armadura${sd ? ' con esfuerzos' : ''}">
+    ${back.join('')}${body.join('')}${front.join('')}${lab.svg()}${leg.join('')}</svg>`;
+  return { svg, H };
+}
+function bDrawTruss() {
+  if (aCurSub !== 'barras') return;
+  const host = document.getElementById('bScheme'); if (!host) return;
+  const W = host.clientWidth; if (!W) return;
+  let out = null;
+  // primero más aire; si no alcanza (celular), rótulos más cortos y luego opcionales
+  const tries = W < 600 ? [[0, 0], [0, 1], [0, 2], [16, 2]] : [[0, 0], [24, 0], [48, 0], [72, 0], [24, 1], [48, 2]];
+  let best = null;
+  for (const [ex, lv] of tries) {
+    out = bSchemeSVG(W, ex, lv);
+    if (!best || bSchemeOverlaps < best.o) best = { out, o: bSchemeOverlaps, d: bSchemeDropped };
+    if (!bSchemeOverlaps) break;
+  }
+  out = best.out; bSchemeOverlaps = best.o; bSchemeDropped = best.d;
+  host.innerHTML = out.svg;
+  const badge = document.getElementById('bSchemeBadge');
+  if (badge) {
+    const G = bGrado();
+    badge.textContent = !G.n || !G.b ? '—' : G.g < 0 ? 'mecanismo' : G.g ? `hiperestático · grado ${G.g}` : 'isostático';
+  }
 }
 
 // ── Tab switchers ──────────────────────────────────────────────
-function aEjesSwitchTab(name,el){
-  document.querySelectorAll('#aEjesAside .tab').forEach(t=>t.classList.remove('on'));
-  el.classList.add('on');
-  document.getElementById('ae-geo').style.display   = name==='geo'   ?'':'none';
-  document.getElementById('ae-loads').style.display = name==='loads' ?'':'none';
-}
-function aBarrasSwitchTab(name,el){
-  document.querySelectorAll('#aBarrasAside .tab').forEach(t=>t.classList.remove('on'));
-  el.classList.add('on');
-  ['nodes','bars','supports','loads'].forEach(s=>{
-    document.getElementById('ab-'+s).style.display = name===s?'':'none';
-  });
-}
-
 // ── Dispatcher ────────────────────────────────────────────────
 function aSolve() {
   if(aCurSub==='ejes') eSolve(); else bSolve();
@@ -2346,14 +2611,16 @@ function aExportPNG() {
   if(!solved){ aShowErr('Calcula primero para exportar resultados.'); setTimeout(()=>aShowErr(''),3500); return; }
   const sub = aCurSub==='ejes'
     ? `${eSegs.length} segmento(s) · ${eLoads.length} carga(s)`
-    : `${bNodes.length} nodo(s) · ${bBars.length} barra(s) · ${bSupports.length} apoyo(s)`;
+    : `${bNodes.length} nudo(s) · ${bBars.length} barra(s) · ${bSupports.length} apoyo(s)`;
   exportResultsPNG({
     title: 'MM1 Libre v3.6 — Axial FEM ('+(aCurSub==='ejes'?'Ejes':'Barras')+')',
     subtitle: sub,
     accent: TH.c('teal'),
     headerTint: TH.rgba('teal',0.08),
-    diagramId: 'cvAxial', diagramH: 160,
-    chartIds: aCurSub==='ejes' ? ['ecU','ecN','ecSig','ecEps'] : [], charts: eCharts,
+    diagramId: aCurSub==='ejes' ? 'eScheme' : 'bScheme',
+    diagramH: (() => { const sv = document.querySelector((aCurSub==='ejes' ? '#eScheme' : '#bScheme') + ' svg'); const vb = sv && (sv.getAttribute('viewBox') || '').split(/\s+/).map(Number); return vb && vb[2] ? Math.round(900 * vb[3] / vb[2]) : 160; })(),
+    chartIds: aCurSub==='ejes' ? ['ecN','ecU','ecSig','ecEps'] : [], charts: eCharts,
+    metrics: { rowId: aCurSub==='ejes' ? 'eMrow' : 'bMrow', itemSel: '.rs', lblSel: '.rs-l', valSel: '.rs-v', spacing: 170 },
     filename: 'resultados_axial_'+aCurSub+'.png',
   });
 }

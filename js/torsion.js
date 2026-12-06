@@ -813,7 +813,9 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
   const threshold = Math.abs(data[iMax]) * 1e-3;
   const annotations = {};
   const sym = T_CHART_SYM[id] || '|y|';
+  const seenV = [];   // un mismo valor se rotula una sola vez (tramos constantes, extremos)
   const pt = (key, xv, yv, content, hl, up, opt) => {
+    if (!/^x0/.test(key)) { if (!hl && seenV.some(v => Math.abs(v - yv) <= Math.abs(data[iMax]) * 1e-6)) return; seenV.push(yv); }
     annotations[key] = { type: 'point', xValue: xv, yValue: yv, radius: hl ? 4.5 : 3.5, backgroundColor: color, borderColor: TH.c('bg'), borderWidth: 2,
       label: { display: true, content, hl, optional: !!opt, yAdjust: up ? -18 : 18 } };
   };

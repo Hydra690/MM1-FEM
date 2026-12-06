@@ -512,8 +512,16 @@
 
 
 <!-- ═══════════ AXIAL MODULE ════════════════════════════════ -->
-<div id="moduleAxial" class="main" style="display:none">
-<aside>
+<div id="moduleAxial" class="main has-mob" style="display:none">
+<div class="mob-tabs" role="tablist" aria-label="Axial: datos o resultados">
+  <button type="button" role="tab" id="aMobTabD" aria-selected="true" aria-controls="aAside" onclick="mobTab('a','datos')">Datos</button>
+  <button type="button" role="tab" id="aMobTabR" aria-selected="false" aria-controls="aResPanel" tabindex="-1" onclick="mobTab('a','res')">Resultados</button>
+</div>
+<div class="mob-bar" id="aMobBar" hidden>
+  <span id="aMobMax"></span>
+  <button type="button" class="hbtn hbtn-a" onclick="mobTab('a','res')">Ver resultados &#x2192;</button>
+</div>
+<aside class="f-aside" id="aAside">
   <div id="aUnitPanel"></div>
 
   <!-- Sub-module switcher -->
@@ -527,24 +535,20 @@
     </button>
   </div>
 
-  <!-- ══ EJES ASIDE ══════════════════════════════════════════ -->
+  <!-- ══ EJES ASIDE — una columna: estado, pieza, extremos, segmentos, cargas ══ -->
   <div id="aEjesAside" style="display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden">
-    <div class="tabs">
-      <button class="tab on" onclick="aEjesSwitchTab('geo',this)">Geometría</button>
-      <button class="tab" onclick="aEjesSwitchTab('loads',this)">Cargas</button>
-    </div>
     <div class="aside-body">
-      <div id="ae-geo">
-        <div class="sec">
-          <p class="sec-t">Parámetros globales</p>
-          <div class="r2">
-            <div class="f"><label>Longitud L</label><input type="text" id="eL" value="1.000 m" readonly style="background:var(--bg3);color:var(--txt3);cursor:default;border-color:var(--brd)"></div>
-            <div class="f"><label>Elementos/segmento</label><input type="number" id="eN" value="20" step="1" min="2" max="200"></div>
-          </div>
-          <div class="r1">
-            <div class="f">
-              <label>Condición de borde</label>
-              <select id="eBC" onchange="eRenderBCFields()">
+      <div id="eEstado" class="estado" role="status"></div>
+      <section class="sec">
+        <div class="sec-h"><h3 class="sec-t">Pieza</h3></div>
+        <div class="r2">
+          <div class="f"><label for="eL">Longitud L</label><input type="text" id="eL" value="1.000 m" readonly class="ro"></div>
+          <div class="f"><label for="eN">Elementos / seg.</label><input type="number" id="eN" value="20" step="1" min="2" max="200"></div>
+        </div>
+      </section>
+      <section class="sec">
+        <div class="sec-h"><h3 class="sec-t">Extremos</h3></div>
+        <select id="eBC" hidden aria-hidden="true" tabindex="-1" onchange="eRenderBCFields()">
                 <option value="FF">Empotrado — Empotrado</option>
                 <option value="FC" selected>Empotrado — Libre</option>
                 <option value="CF">Libre — Empotrado</option>
@@ -553,77 +557,50 @@
                 <option value="SC">Resorte — Libre</option>
                 <option value="SS">Resorte — Resorte</option>
               </select>
-            </div>
-          </div>
-          <div id="eBCExtra" class="r2" style="display:none;margin-top:8px"></div>
+        <div id="eEnds" class="ri-list"></div>
+      </section>
+      <section class="sec">
+        <div class="sec-h"><h3 class="sec-t">Segmentos y uniones</h3><button class="sec-add" type="button" onclick="eAddSeg()">+ Segmento</button></div>
+        <div id="eCSeg"></div>
+        <p class="subhint">El primer segmento empieza en x = 0. Entre segmentos, la unión puede ser rígida, con holgura Δ o con resorte k.</p>
+      </section>
+      <section class="sec">
+        <div class="sec-h"><h3 class="sec-t">Cargas</h3></div>
+        <div id="eCLoad" class="ri-list"></div>
+        <p id="eHLoad" class="hint">Sin cargas. Agregá al menos una.</p>
+        <div class="add-chips" role="group" aria-label="Agregar carga">
+          <span class="add-chips-l">Agregar:</span>
+          <button type="button" class="chip-add" onclick="eAddLoad('pun')">Puntual</button>
+          <button type="button" class="chip-add" onclick="eAddLoad('dis')">Distribuida</button>
+          <button type="button" class="chip-add" onclick="eAddLoad('tri')">Triangular</button>
+          <button type="button" class="chip-add" onclick="eAddLoad('temp')">Temperatura ΔT</button>
         </div>
-        <div class="sec">
-          <p class="sec-t">Segmentos</p>
-          <div id="eCSeg"></div>
-          <button class="btn btn-g btn-add-sm" onclick="eAddSeg()">+ segmento</button>
-          <p class="subhint">El primer segmento inicia en x = 0.</p>
-        </div>
-      </div>
-      <div id="ae-loads" style="display:none">
-        <div class="sec">
-          <p class="sec-t">Agregar carga</p>
-          <div class="brow">
-            <button class="btn btn-g" onclick="eAddLoad('pun')">&#x2022; Puntual</button>
-            <button class="btn btn-g" onclick="eAddLoad('dis')">&#x2014; Distribuida</button>
-            <button class="btn btn-g" onclick="eAddLoad('tri')">&#x25B7; Triangular</button>
-            <button class="btn btn-g" onclick="eAddLoad('temp')">&#x0394;T Temperatura</button>
-          </div>
-        </div>
-        <div class="sec">
-          <p class="sec-t">Cargas definidas</p>
-          <div id="eCLoad"></div>
-          <p id="eHLoad" class="hint">Sin cargas. Agrega al menos una.</p>
-        </div>
-      </div>
+        <p class="ri-note">Signo: (+) hacia +x (de A hacia B). N &gt; 0 es tracción.</p>
+      </section>
     </div>
   </div>
 
-  <!-- ══ BARRAS ASIDE ════════════════════════════════════════ -->
+  <!-- ══ BARRAS ASIDE — una columna: estado, nudos y apoyos, barras, cargas ══ -->
   <div id="aBarrasAside" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden">
-    <div class="tabs" style="grid-template-columns:repeat(4,1fr)">
-      <button class="tab on" onclick="aBarrasSwitchTab('nodes',this)">Nodos</button>
-      <button class="tab" onclick="aBarrasSwitchTab('bars',this)">Barras</button>
-      <button class="tab" onclick="aBarrasSwitchTab('supports',this)">Apoyos</button>
-      <button class="tab" onclick="aBarrasSwitchTab('loads',this)">Cargas</button>
-    </div>
     <div class="aside-body">
-      <div id="ab-nodes">
-        <div class="sec">
-          <p class="sec-t">Nodos</p>
-          <div id="abNodes"></div>
-          <p id="abHNodes" class="hint">Sin nodos. Agrega al menos 2.</p>
-          <button class="btn btn-g btn-add" onclick="bAddNode()">+ nodo</button>
-        </div>
-      </div>
-      <div id="ab-bars" style="display:none">
-        <div class="sec">
-          <p class="sec-t">Barras</p>
-          <div id="abBars"></div>
-          <p id="abHBars" class="hint">Sin barras definidas.</p>
-          <button class="btn btn-g btn-add" onclick="bAddBar()">+ barra</button>
-        </div>
-      </div>
-      <div id="ab-supports" style="display:none">
-        <div class="sec">
-          <p class="sec-t">Apoyos</p>
-          <div id="abSupports"></div>
-          <p id="abHSupports" class="hint">Sin apoyos. Agrega al menos uno.</p>
-          <button class="btn btn-g btn-add" onclick="bAddSupport()">+ apoyo</button>
-        </div>
-      </div>
-      <div id="ab-loads" style="display:none">
-        <div class="sec">
-          <p class="sec-t">Cargas nodales</p>
-          <div id="abLoads"></div>
-          <p id="abHLoads" class="hint">Sin cargas nodales.</p>
-          <button class="btn btn-g btn-add" onclick="bAddLoad()">+ carga</button>
-        </div>
-      </div>
+      <div id="bEstado" class="estado" role="status"></div>
+      <section class="sec">
+        <div class="sec-h"><h3 class="sec-t">Nudos y apoyos</h3><button class="sec-add" type="button" onclick="bAddNode()">+ Nudo</button></div>
+        <div id="abNodes" class="ri-list"></div>
+        <p id="abHNodes" class="hint">Sin nudos. Agregá al menos 2.</p>
+        <p class="ri-note">Apoyo articulado: u = v = 0. Móvil ↔: rueda sobre un plano horizontal (v = 0). Móvil ↕: rueda sobre un plano vertical (u = 0).</p>
+      </section>
+      <section class="sec">
+        <div class="sec-h"><h3 class="sec-t">Barras</h3><button class="sec-add" type="button" onclick="bAddBar()">+ Barra</button></div>
+        <div id="abBars" class="ri-list"></div>
+        <p id="abHBars" class="hint">Sin barras. Cada barra une dos nudos.</p>
+      </section>
+      <section class="sec">
+        <div class="sec-h"><h3 class="sec-t">Cargas en nudos</h3><button class="sec-add" type="button" onclick="bAddLoad()">+ Fuerza</button></div>
+        <div id="abLoads" class="ri-list"></div>
+        <p id="abHLoads" class="hint">Sin cargas. Puede haber esfuerzos solo por ΔL de montaje.</p>
+        <p class="ri-note">Signo: F<sub>x</sub> (+) hacia la derecha, F<sub>y</sub> (+) hacia arriba. N &gt; 0 es tracción.</p>
+      </section>
     </div>
   </div>
 
@@ -634,7 +611,7 @@
       <input id="aLoadInput" type="file" accept=".json" style="display:none" onchange="aLoadProject(this.files[0]);this.value=''">
     </div>
     <div id="aErrBox" class="err"></div>
-    <button class="btn btn-a btn-full" onclick="aSolve()">Calcular &#x2192;</button>
+    <button class="btn btn-a btn-full" onclick="aSolveUI()">Calcular &#x2192;</button>
   </div>
 </aside>
 
@@ -650,7 +627,20 @@
     </div>
   </div>
 
-  <div class="beam-wrap" style="margin-bottom:8px"><canvas id="cvAxial" style="width:100%;display:block"></canvas></div>
+  <div class="beam-card t-scheme-card" id="eSchemeCard">
+    <div class="beam-head">
+      <p class="beam-title"><span class="dot" style="background:var(--acc)"></span>Esquema</p>
+      <span id="eSchemeBadge" class="scheme-badge">—</span>
+    </div>
+    <div id="eScheme" class="f-scheme"></div>
+  </div>
+  <div class="beam-card t-scheme-card" id="aTrussWrap" style="display:none">
+    <div class="beam-head">
+      <p class="beam-title"><span class="dot" style="background:var(--acc)"></span>Esquema y esfuerzos</p>
+      <span id="bSchemeBadge" class="scheme-badge">—</span>
+    </div>
+    <div id="bScheme" class="f-scheme"></div>
+  </div>
 
   <div id="aEmptyState" class="empty">
     <svg width="56" height="56" viewBox="0 0 56 56" fill="none" opacity=".2">
@@ -664,23 +654,25 @@
   <div id="aResContent" style="display:none">
     <!-- EJES results -->
     <div id="aEjesRes">
-      <div class="mrow" id="eMrow"></div>
-      <div class="cgrid">
-        <div class="cc wide">
-          <p class="ct"><span class="dot" style="background:var(--purple)"></span>Desplazamiento <span class="sym">u(x)</span> — <span class="sym">mm</span></p>
-          <div class="cw" style="height:130px"><div id="ecU" class="dg-host"></div></div>
-        </div>
-        <div class="cc">
+      <div class="resumen" id="eMrow"></div>
+      <div class="mostrar" id="eShow" role="group" aria-label="Diagramas a mostrar"></div>
+      <div class="lect-card" id="eLect" role="group" aria-label="Lectura en x"></div>
+      <div class="flex-charts" id="eCharts">
+        <div class="cc" data-k="N">
           <p class="ct"><span class="dot" style="background:var(--blue)"></span>Fuerza normal <span class="sym">N(x)</span> — <span class="sym" id="elN">kN</span></p>
-          <div class="cw" style="height:160px"><div id="ecN" class="dg-host"></div></div>
+          <div class="cw" style="height:170px"><div id="ecN" class="dg-host"></div></div>
         </div>
-        <div class="cc">
+        <div class="cc" data-k="u">
+          <p class="ct"><span class="dot" style="background:var(--purple)"></span>Desplazamiento <span class="sym">u(x)</span> — <span class="sym">mm</span></p>
+          <div class="cw" style="height:170px"><div id="ecU" class="dg-host"></div></div>
+        </div>
+        <div class="cc" data-k="sig">
           <p class="ct"><span class="dot" style="background:var(--red)"></span>Tensión <span class="sym">σ(x)</span> — <span class="sym" id="elSig">MPa</span></p>
-          <div class="cw" style="height:160px"><div id="ecSig" class="dg-host"></div></div>
+          <div class="cw" style="height:170px"><div id="ecSig" class="dg-host"></div></div>
         </div>
-        <div class="cc wide">
+        <div class="cc" data-k="eps">
           <p class="ct"><span class="dot" style="background:var(--teal)"></span>Deformación unitaria <span class="sym">ε(x)</span> — <span class="sym">µε</span></p>
-          <div class="cw" style="height:130px"><div id="ecEps" class="dg-host"></div></div>
+          <div class="cw" style="height:170px"><div id="ecEps" class="dg-host"></div></div>
         </div>
       </div>
       <!-- Section viewer -->
@@ -696,26 +688,22 @@
         <p class="stp-hint">Haz click en cualquier gráfico para inspeccionar la sección en ese x</p>
       </div>
 
-      <div class="bgrid">
-        <div class="ic"><p class="it">Reacciones</p><div id="eReact"></div></div>
-        <div id="eGapStatus" style="display:none;grid-column:1/-1;border:1px solid rgba(var(--acc-rgb),0.25);border-radius:8px;padding:6px 10px;background:rgba(var(--acc-rgb),0.04)"></div>
-        <div class="ic"><p class="it">Equilibrio</p><div id="eEq"></div></div>
+      <div class="maxv-card">
+        <h3 class="maxv-t">Máximos y verificación</h3>
+        <div id="eTMaxV"></div>
       </div>
     </div>
-
     <!-- BARRAS results -->
     <div id="aBarrasRes" style="display:none">
-      <div class="mrow" id="bMrow"></div>
-      <div class="bgrid" style="margin-bottom:12px">
-        <div class="ic"><p class="it">Reacciones</p><div id="bReact"></div></div>
+      <div class="resumen" id="bMrow"></div>
+      <div class="mostrar" id="bShow" role="group" aria-label="Qué mostrar en el esquema"></div>
+      <div class="maxv-card">
+        <h3 class="maxv-t">Esfuerzos en barras</h3>
+        <div id="bBarTable" class="dtab-wrap"></div>
       </div>
-      <div class="sec" style="margin-bottom:10px">
-        <p class="sec-t">Fuerzas en barras</p>
-        <div id="bBarTable" style="overflow-x:auto"></div>
-      </div>
-      <div class="sec">
-        <p class="sec-t">Desplazamientos nodales</p>
-        <div id="bNodeTable" style="overflow-x:auto"></div>
+      <div class="maxv-card">
+        <h3 class="maxv-t">Nudos · desplazamientos y reacciones</h3>
+        <div id="bNodeTable" class="dtab-wrap"></div>
       </div>
     </div>
   </div>

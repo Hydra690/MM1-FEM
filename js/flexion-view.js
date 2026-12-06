@@ -20,7 +20,10 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
   const threshold = Math.abs(data[iMax]) * 1e-3;
   const annotations = {};
   const sym = F_CHART_SYM[id] || '|y|';
+  const seenV = [];   // un mismo valor se rotula una sola vez (tramos constantes, extremos)
   const pt = (idx, content, hl, up) => {
+    if (!hl && seenV.some(v => Math.abs(v - data[idx]) <= Math.abs(data[iMax]) * 1e-6)) return;
+    seenV.push(data[idx]);
     annotations['pt' + idx] = { type: 'point', xValue: labels[idx], yValue: data[idx], radius: hl ? 4.5 : 3.5, backgroundColor: color, borderColor: TH.c('bg'), borderWidth: 2,
       label: { display: true, content, hl, yAdjust: up ? -18 : 18 } };
   };
@@ -35,7 +38,7 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
   const opt = (i, up) => {
     if (annotations['pt' + i] || !(Math.abs(data[i]) > threshold)) return;
     pt(i, `${fmtSI(data[i])} ${yLbl}`, false, up);
-    annotations['pt' + i].label.optional = true;
+    if (annotations['pt' + i]) annotations['pt' + i].label.optional = true;   // pt() no rotula un valor ya rotulado
   };
   for (let i = 0; i + 1 < n; i++) if (labels[i] === labels[i + 1] && Math.abs(data[i] - data[i + 1]) > threshold) { opt(i, data[i] >= data[i + 1]); opt(i + 1, data[i + 1] > data[i]); }
   if (id === 'fcM') {
