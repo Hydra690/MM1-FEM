@@ -1757,7 +1757,7 @@ function drawSectionPanelEmpty() {
   ctx.fillStyle = TH.rgba('txt',0.13);
   ctx.font = '10px Geist Mono, monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('Haz click en cualquier gráfico', W / 2, H / 2 + 4);
+  ctx.fillText('Hacé clic en cualquier gráfico', W / 2, H / 2 + 4);
 }
 
 function drawSectionPanelFromSelected() {
@@ -2806,7 +2806,7 @@ function tGetProjectData() {
   const kAEl = document.getElementById('iKA');
   const kBEl = document.getElementById('iKB');
   return {
-    version: '3.6',
+    version: APP_VERSION,
     module: 'torsion',
     segs:  JSON.parse(JSON.stringify(segs)),
     loads: JSON.parse(JSON.stringify(loads)),
@@ -2905,7 +2905,7 @@ function tExportPNG() {
   if (!lastSolveData) { showErr('Calcula primero para exportar resultados.'); setTimeout(() => showErr(''), 3500); return; }
   const L = lastSolveData.L || 0;
   exportResultsPNG({
-    title: 'MM1 Libre v3.6 — Torsión FEM',
+    title: `MM1 Libre v${APP_VERSION} — Torsión FEM`,
     subtitle: `L = ${L.toFixed(4)} m  ·  ${segs.length} segmento(s)  ·  ${loads.length} carga(s)  ·  BC: ${iBC()}`,
     accent: TH.c('acc'),
     diagramId: 'tShaft', diagramH: (() => { const sv = document.querySelector('#tShaft svg'); const vb = sv && (sv.getAttribute('viewBox') || '').split(/\s+/).map(Number); return vb && vb[2] ? Math.round(900 * vb[3] / vb[2]) : 160; })(),
@@ -2962,30 +2962,28 @@ function tRenderSummary(r) {
     tiles.push({ l: 'T<sub>B</sub>', v: fmtSI(si2u_moment(Math.abs(rB))), u: MU, n: k.B === 'res' ? 'resorte' : 'reacción' });
     rows.push(['T<sub>B</sub>', `${fmtSI(si2u_moment(Math.abs(rB)))} ${MU}`, X(L) + ' · ' + (k.B === 'res' ? 'resorte de giro' : 'reacción del empotramiento') + ' · vector ' + rot(rB)]);
   }
-  // |T| máx
-  let Tm = 0, xT = 0, sT = 1;
-  for (let e = 0; e < nEl; e++) {
-    if (Math.abs(TL[e]) > Tm) { Tm = Math.abs(TL[e]); xT = xN[e]; sT = Math.sign(TL[e]); }
-    if (Math.abs(TR[e]) > Tm) { Tm = Math.abs(TR[e]); xT = xN[e + 1]; sT = Math.sign(TR[e]); }
-  }
-  tiles.push({ l: '|T| máx', v: fmtSI(si2u_moment(Tm)), u: MU, n: X(xT) });
-  rows.push(['|T|<sub>máx</sub>', `${fmtSI(si2u_moment(Tm))} ${MU}`, X(xT) + (sT < 0 ? ' · negativo' : ' · positivo')]);
+  // |T| máx y |τ| máx (extremos de cada elemento; si el máximo se mantiene en un tramo, el tramo)
+  const xsE = [], TE = [], tauE = [];
+  for (let e = 0; e < nEl; e++) { xsE.push(xN[e], xN[e + 1]); TE.push(TL[e], TR[e]); tauE.push(tauL[e], tauR[e]); }
+  const XA = r => fmtXAt(r, fmtX, 'm');
+  const rT = absMaxAt(TE, xsE), Tm = rT.m, sT = Math.sign(TE[rT.i]);
+  tiles.push({ l: '|T| máx', v: fmtSI(si2u_moment(Tm)), u: MU, n: XA(rT) });
+  rows.push(['|T|<sub>máx</sub>', `${fmtSI(si2u_moment(Tm))} ${MU}`, XA(rT) + (sT < 0 ? ' · negativo' : ' · positivo')]);
   // |τ| máx (radio exterior), con el signo de T
-  let tm = 0, xt = 0, st = 1;
-  for (let e = 0; e < nEl; e++) {
-    if (tauL[e] > tm) { tm = tauL[e]; xt = xN[e]; st = Math.sign(TL[e]) || 1; }
-    if (tauR[e] > tm) { tm = tauR[e]; xt = xN[e + 1]; st = Math.sign(TR[e]) || 1; }
-  }
-  const sAt = segs.find(s => xt >= s.xa - 1e-9 && xt <= s.xb + 1e-9) || segs[segs.length - 1];
+  const rt = absMaxAt(tauE, xsE), tm = rt.m, xt = rt.x0, st = Math.sign(TE[rt.i]) || 1;
+  // segmento y diámetro por el elemento (en un cambio de sección la x sola no dice de qué lado)
+  const eC = e => (xN[e] + xN[e + 1]) / 2;
+  const sg0 = segN(eC(rt.i >> 1)), sg1 = segN(eC(rt.i1 >> 1)), segTxt = sg0 === sg1 ? sg0 : sg0 + '–' + sg1;
+  const sAt = segs.find(s => eC(rt.i >> 1) >= s.xa - 1e-9 && eC(rt.i >> 1) <= s.xb + 1e-9) || segs[segs.length - 1];
   const dAt = sAt ? (sAt.d + ((sAt.d2 !== undefined ? sAt.d2 : sAt.d) - sAt.d) * ((xt - sAt.xa) / ((sAt.xb - sAt.xa) || 1))) : 0;
-  tiles.push({ l: '|τ| máx', v: fmtSI(si2u_stress(tm)), u: SU, n: X(xt) + ' · ' + segN(xt), hl: true });
-  rows.push(['|τ|<sub>máx</sub>', `${fmtSI(si2u_stress(tm))} ${SU}`, X(xt) + ` · r = ${fmtX(dAt * 500)} mm (${segN(xt)}) · ` + (st < 0 ? 'negativo' : 'positivo')]);
+  tiles.push({ l: '|τ| máx', v: fmtSI(si2u_stress(tm)), u: SU, n: XA(rt) + ' · ' + segTxt, hl: true });
+  rows.push(['|τ|<sub>máx</sub>', `${fmtSI(si2u_stress(tm))} ${SU}`, XA(rt) + ` · r = ${fmtX(dAt * 500)} mm (${segTxt}) · ` + (st < 0 ? 'negativo' : 'positivo')]);
   // x₀ donde T = 0 (dentro de un tramo continuo)
   const x0s = [];
   for (let e = 0; e < nEl; e++) if (TL[e] * TR[e] < 0) x0s.push(xN[e] + (xN[e + 1] - xN[e]) * TL[e] / (TL[e] - TR[e]));
   if (x0s.length) rows.push(['x<sub>0</sub>', x0s.map(x => fmtX(x)).join(' · ') + ' m', 'T = 0: ahí φ tiene un extremo']);
   // φ máx
-  let ip = 0; for (let i = 1; i <= nEl; i++) if (Math.abs(phi[i]) > Math.abs(phi[ip])) ip = i;
+  const ip = absMaxAt(Array.from(phi).slice(0, nEl + 1), xN).i;
   tiles.push({ l: 'φ máx', v: fmtSI(Math.abs(phi[ip]) * 1000), u: 'mrad', n: X(xN[ip]) });
   rows.push(['|φ|<sub>máx</sub>', `${fmtSI(Math.abs(phi[ip]) * 1000)} mrad`, X(xN[ip]) + ` · = ${fmtSI(Math.abs(phi[ip]) * 180 / Math.PI, 4)}° · máximo en los nodos`]);
   if (k.B !== 'emp') rows.push(['φ<sub>B</sub>', `${fmtSI(phi[nEl] * 1000)} mrad`, X(L) + ' · giro del extremo B']);

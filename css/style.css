@@ -125,6 +125,8 @@ header{
   justify-content:space-between;
   background:rgba(var(--txt-rgb),0.01);
   backdrop-filter:blur(6px);
+  position:relative; z-index:60;   /* backdrop-filter crea un contexto de apilamiento: sin esto, el menú
+                                      de Exportar queda debajo de las pestañas fijas del celular */
 }
 
 .logo-wrap{
@@ -902,7 +904,7 @@ aside{
   cursor:pointer;
 }
 
-::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar{width:4px;height:4px}
 ::-webkit-scrollbar-thumb{
   background:var(--brd2);
   border-radius:3px;
@@ -919,7 +921,9 @@ aside{
   height:40px;
   flex-shrink:0;
   overflow-x:auto;
+  scrollbar-width:none;          /* se desliza con el dedo; la barra tapaba la fila en pantallas angostas */
 }
+.mod-bar::-webkit-scrollbar{ display:none; }
 .mod-btn{
   font-family:var(--mono);
   font-size:11px;
@@ -1469,7 +1473,7 @@ aside{
   border:1px solid var(--brd);
   box-shadow:0 6px 24px rgba(var(--shadow-rgb),.45);
 }
-.manual-content .screen img{ width:100%; display:block; }
+.manual-content .screen img{ width:100%; height:auto; display:block; }
 .manual-content .screen-cap{
   font-size:10px; color:var(--txt3); text-align:center;
   padding:6px 10px; background:rgba(var(--txt-rgb),.02);
@@ -1486,6 +1490,19 @@ aside{
   font-family:var(--mono); font-size:10px; color:var(--acc); margin-top:2px;
 }
 .manual-content hr{ border:none; border-top:1px solid var(--brd); margin:24px 0; }
+.manual-content .screen-side{ max-width:300px; margin-left:auto; margin-right:auto; }
+.manual-content a{ color:var(--acc); }
+/* Manual en pantallas angostas: el índice pasa a una tira horizontal arriba */
+@media (max-width: 640px){
+  .manual-drawer{ width:100vw; }
+  .manual-drawer-body{ flex-direction:column; }
+  .manual-nav{ width:auto; display:flex; overflow-x:auto; border-right:none; border-bottom:1px solid var(--brd); padding:4px 6px; flex-shrink:0; scrollbar-width:none; }
+  .manual-nav-sec{ display:none; }
+  .manual-nav-item{ white-space:nowrap; border-left:none; border-bottom:2px solid transparent; padding:8px 10px; font-size:12px; }
+  .manual-nav-item.on{ border-bottom-color:var(--acc); }
+  .manual-content{ padding:16px 16px 40px; font-size:14px; }
+  .manual-content table{ display:block; overflow-x:auto; }
+}
 
 /* ═══ TOOLTIPS ════════════════════════════════════════════════ */
 .tip-wrap{ position:relative; display:inline-flex; align-items:center; gap:4px; width:100%; }
@@ -1769,6 +1786,12 @@ table.maxv td.num{ font-family:var(--mono); font-size:13.5px; color:var(--txt); 
 .hdr-menu[hidden]{ display:none; }
 .hdr-menu button{ text-align:left; border:0; background:none; color:var(--txt); font-family:var(--sans); font-size:13px; padding:9px 10px; border-radius:5px; cursor:pointer; }
 .hdr-menu button:hover{ background:var(--bg3); }
+.hdr-menu a{ text-align:left; color:var(--txt); font-family:var(--sans); font-size:13px; padding:9px 10px; border-radius:5px; text-decoration:none; }
+.hdr-menu a:hover{ background:var(--bg3); }
+.hdr-menu a:focus-visible{ outline:2px solid var(--acc); outline-offset:2px; }
+/* Manual y Apoyar: en el celular el encabezado no tiene lugar para sus botones */
+.hdr-menu-mob{ display:none; }
+@media (max-width: 860px){ .hdr-menu-mob{ display:flex; flex-direction:column; border-top:1px solid var(--brd); margin-top:4px; padding-top:4px; } }
 @media (max-width: 1180px){ .hdr-actions .hbtn:not(.hbtn-a) .lbl{ display:none; } .hdr-actions .hbtn:not(.hbtn-a){ padding:7px 9px; } }
 @media (max-width: 640px){ .hdr-actions .hbtn .lbl{ display:none; } .hdr-actions .hbtn{ padding:8px 9px; } .hdr-actions{ gap:4px; } }
 

@@ -24,7 +24,7 @@ node --check js/axial.js
 node --check js/main.js
 ```
 
-Note: the app now references the manual screenshots from `assets/*.jpg` (previously inlined as base64 data-URIs in `index.html`). Because of this, opening `index.html` via `file://` may block the images in some browsers — serve over HTTP (e.g. `python -m http.server`) if they don't show. The FEM modules themselves work fine either way.
+Note: the manual screenshots are `assets/manual/*.jpg` (lazy-loaded), and the A4 sheet export fetches fonts and `vendor/` scripts. Opening `index.html` via `file://` may block those in some browsers — serve over HTTP (e.g. `python -m http.server`). The FEM modules themselves work fine either way.
 
 ## Architecture
 
@@ -148,6 +148,16 @@ All result diagrams are `DGChart` (js/draw.js) drawn into `<div class="dg-host">
 - **Pinned points:** `LAM.pins(lk)`, `addPin`, `delPin`, `pinCurrent` (lk = t / f / a, x in m), up to 8. The Lectura en x card has "Fijar en la lámina" and numbered chips (`<lk>LectPins`, drawn by `LAM.renderChips` from `lectRender`). In the sheet: dashed line behind each chart, dot on the curve and the number on the last chart's x axis; table with x, each visible diagram, `cfg.extra` (Ø, A…) and `cfg.where`.
 - **Dialog** (`#lamOv`, built once): ARCHIVO (PDF claro / PNG claro / PNG oscuro), RÓTULO (names, + otro nombre, grupo, título; names, group and file are kept in localStorage `mm1_lamina`), DIAGRAMAS (default = MOSTRAR) + Esquema, PUNTOS DE LECTURA (list + "x = … Agregar punto"), live preview of sheet 1 with ID, QR size and a hint when charts end up under 80 px. Focus stays inside; Escape or Cancelar closes and returns the focus. On phones it is full screen.
 - `DGChart` y ticks now use the decimal comma and the minus sign (−).
+
+### Version and user manual (stage 7)
+
+- **Version:** `APP_VERSION` in shared.js (project files `version`, export titles). index.html repeats it by hand in `<title>`, `.ver` and the manual footer; the A4 sheet reads `.ver` (and the ID de cálculo hashes it). Change all four together.
+- **Manual** (`#manualDrawer` in index.html, voseo): Inicio (qué es, pantalla, unidades, archivos y enlaces, celular), Torsión, Flexión, Axial Ejes / Barras, Lectura en x, Lámina A4, signos, verificación, consejos. Screenshots in `assets/manual/` (noche, 1200 px wide; regenerate them when the UI changes). `openManual()` jumps to the section of the visible module (`MANUAL_SEC`; Barras → `ms-a2`); `mnav(el, instant)` returns false so the URL hash (used by share links) never changes; `mnavReveal` keeps the active item visible in the horizontal index on phones (≤ 640 px the index becomes a strip on top).
+- **Phones:** the header hides Manual and Apoyar, so the Exportar menu has a `.hdr-menu-mob` group with both (shown ≤ 860 px). `header` has `position:relative; z-index:60` because its backdrop-filter makes a stacking context that otherwise put the menu under the sticky phone tabs.
+
+### Location of maxima (shared.js)
+
+`absMaxAt(vals, xs, tol = 1e-6)` → `{ i, i1, m, x0, x1 }`: values within 1e-6 of the max are ties; the first one wins, and if the tie runs without gaps (T, V, σ constant on a stretch) the stretch is returned; `fmtXAt(r, fx, unit)` prints `x = a` or `x = a … b`. Used by the "Máximos y verificación" tables and tiles of Torsión, Flexión and Ejes (before, a strict `>` picked an arbitrary point of a constant stretch, and WebKit and Chromium picked different ones). Segment labels for a maximum are taken from the element (centre), not from x, so a value at a section change is not attributed to the wrong side (`S1–S2` when the stretch spans both).
 
 ### Lectura en x (shared, shared.js)
 

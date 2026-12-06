@@ -18,6 +18,12 @@
 //
 // For display: SIvalue / fromSI_xxx gives user units
 
+// ── VERSIÓN DE LA APP ─────────────────────────────────────────
+// Única fuente para los archivos guardados, títulos de exportación y
+// enlaces. En index.html (título, .ver y pie del manual) va escrita a mano:
+// al cambiarla, actualizar los tres lugares (tests/etapa7 lo verifica).
+const APP_VERSION = '4.0';
+
 // ── CANONICAL UNIT FACTORS (single source of truth) ──────────
 // Every module's unit selectors reference these constants instead of
 // re-hardcoding the magic numbers, so the conversions can never drift apart.
@@ -803,6 +809,31 @@ function maxOnRange(labels, data, iMax) {
   data.forEach((v, i) => { if (Math.abs(Math.abs(v) - m) <= m * 1e-9) { x0 = Math.min(x0, +labels[i]); x1 = Math.max(x1, +labels[i]); } });
   const span = Math.abs(+labels[labels.length - 1] - +labels[0]) || 1;
   return x1 - x0 > span * 1e-3;
+}
+// Dónde se da el |máx| de una serie (vals[i] en xs[i]; xs creciente, con x repetida en
+// los saltos). Valores a menos de tol (relativa) del máximo cuentan como empate: se toma
+// el primero, y si el empate sigue sin cortes (T, V o σ constantes en un tramo) se devuelve
+// el tramo. Así la x informada no depende del redondeo de cada navegador.
+// → { i, i1, m, x0, x1 }  (m = |máx|; i…i1 y x0…x1 son el tramo; i1 = i si es un punto)
+function absMaxAt(vals, xs, tol = 1e-6) {
+  const n = vals.length;
+  let m = 0;
+  for (let i = 0; i < n; i++) { const a = Math.abs(vals[i]); if (a > m) m = a; }
+  const lim = m * (1 - tol);
+  let i0 = -1, i1 = -1, run = true;
+  for (let i = 0; i < n; i++) if (Math.abs(vals[i]) >= lim) {
+    if (i0 < 0) i0 = i; else if (i1 !== i - 1) run = false;
+    i1 = i;
+  }
+  if (i0 < 0) i0 = i1 = 0;
+  if (!run) i1 = i0;
+  const x0 = +xs[i0], x1 = +xs[i1];
+  return { i: i0, i1, m, x0, x1: x1 > x0 ? x1 : x0 };
+}
+// "x = a" o "x = a … b" + unidad, a partir de absMaxAt (fx da formato a una x en SI)
+function fmtXAt(r, fx, unit) {
+  const span = Math.abs(r.x1 - r.x0) > 1e-12 * Math.max(1, Math.abs(r.x1));
+  return `x = ${fx(r.x0)}${span ? ' … ' + fx(r.x1) : ''} ${unit}`;
 }
 
 // Fila de dato: símbolo · campo · unidad (panel de datos en una columna)

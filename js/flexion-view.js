@@ -417,7 +417,7 @@ function drawFlexSection(xPos) {
   if (!xPos && xPos !== 0) {
     ctx.fillStyle=TH.rgba('txt',0.15);
     ctx.font='12px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText('Haz click en un gráfico para', W/2, H/2-8);
+    ctx.fillText('Hacé clic en un gráfico para', W/2, H/2-8);
     ctx.fillText('ver la sección transversal', W/2, H/2+10);
     badge.textContent = '—';
     info.innerHTML = '';
@@ -1106,7 +1106,7 @@ function fLoadProject(file) {
 function fGetProjectData() {
   const nEl = document.getElementById('fN');
   return {
-    version: '3.6',
+    version: APP_VERSION,
     module: 'flexion',
     segs: JSON.parse(JSON.stringify(fSegs)),
     loads: JSON.parse(JSON.stringify(fLoads)),
@@ -1178,7 +1178,7 @@ function fExportPNG() {
   if (!fLastSolveData) { fShowErr('Calcula primero para exportar resultados.'); setTimeout(() => fShowErr(''), 3500); return; }
   const L = fLastSolveData.L || 0;
   exportResultsPNG({
-    title: 'MM1 Libre v3.6 — Flexión Simple FEM',
+    title: `MM1 Libre v${APP_VERSION} — Flexión Simple FEM`,
     subtitle: `L = ${fSpanFmt(L)} ${fUnitSpan}  ·  ${fSegs.length} segmento(s)  ·  ${fLoads.length} carga(s)  ·  ${fSupports.length} apoyo(s)`,
     accent: TH.c('blue'),
     headerTint: TH.rgba('blue',0.08),
@@ -1205,6 +1205,7 @@ function fRenderSummary(r) {
           V_left, V_right, sigma_crit_nodes, tau_max_elem, N_elem_arr, L } = r;
   const FU = fForceLabel(), MU = fMomentLabel(), DU = fDeflLabel(), SU = fStressLabel();
   const X = x => `x = ${fmtX(fSpanFromSI(x))} ${fUnitSpan}`;
+  const XA = r => fmtXAt(r, x => fmtX(fSpanFromSI(x)), fUnitSpan);   // x o tramo del |máx| (absMaxAt)
   const names = fSupportNames();
   const sorted = [...fSupports].sort((a, b) => (+a.x) - (+b.x));
   const tiles = [], rows = [];
@@ -1238,25 +1239,25 @@ function fRenderSummary(r) {
   // M: |M| máx con su signo y el extremo del signo contrario
   const Mabs = Math.abs(MMaxVal), MabsD = fmtSI(fMomentFromSI(Mabs));
   const sgnTxt = v => v > 0 ? 'positivo' : 'negativo';
+  // M constante en un tramo (flexión pura): se informa el tramo, no un punto cualquiera
+  let xMtxt = X(xMMax);
+  { const rM = absMaxAt(M_data, xs_m); if (rM.x1 > rM.x0 && Math.abs(rM.m - fMomentFromSI(Mabs)) <= fMomentFromSI(Mabs) * 1e-6) xMtxt = XA(rM); }
   let iPos = -1, iNeg = -1;
   M_data.forEach((m, i) => { if (m > 0 && (iPos < 0 || m > M_data[iPos])) iPos = i; if (m < 0 && (iNeg < 0 || m < M_data[iNeg])) iNeg = i; });
-  tiles.push({ l: '|M| máx', v: MabsD, u: MU, n: X(xMMax) + (Mabs > 0 ? ' · ' + sgnTxt(MMaxVal) : ''), hl: true });
-  rows.push(['|M|<sub>máx</sub>', `${MabsD} ${MU}`, X(xMMax) + (Mabs > 0 ? ' · ' + sgnTxt(MMaxVal) : '')]);
+  tiles.push({ l: '|M| máx', v: MabsD, u: MU, n: xMtxt + (Mabs > 0 ? ' · ' + sgnTxt(MMaxVal) : ''), hl: true });
+  rows.push(['|M|<sub>máx</sub>', `${MabsD} ${MU}`, xMtxt + (Mabs > 0 ? ' · ' + sgnTxt(MMaxVal) : '')]);
   const iOpp = MMaxVal > 0 ? iNeg : iPos;
   if (iOpp >= 0 && Math.abs(M_data[iOpp]) > fMomentFromSI(Mabs) * 1e-6) {
     const m = M_data[iOpp];
     rows.push([m > 0 ? 'M<sub>máx</sub> positivo' : 'M<sub>mín</sub> negativo', `${m > 0 ? '+' : ''}${fmtSI(m)} ${MU}`, X(+xs_m[iOpp])]);
   }
   // V
-  let Vabs = 0, xV = 0;
-  for (let e = 0; e < nEl; e++) {
-    if (Math.abs(V_right[e]) > Vabs) { Vabs = Math.abs(V_right[e]); xV = xN[e]; }
-    if (Math.abs(V_left[e + 1]) > Vabs) { Vabs = Math.abs(V_left[e + 1]); xV = xN[e + 1]; }
-  }
-  rows.push(['|V|<sub>máx</sub>', `${fmtSI(fForceFromSI(Vabs))} ${FU}`, X(xV)]);
+  const xsV = [], VE = [];
+  for (let e = 0; e < nEl; e++) { xsV.push(xN[e], xN[e + 1]); VE.push(V_right[e], V_left[e + 1]); }
+  const rV = absMaxAt(VE, xsV);
+  rows.push(['|V|<sub>máx</sub>', `${fmtSI(fForceFromSI(rV.m))} ${FU}`, XA(rV)]);
   // v y θ
-  let iv = 0; for (let i = 1; i < v_nodes.length; i++) if (Math.abs(v_nodes[i]) > Math.abs(v_nodes[iv])) iv = i;
-  let it = 0; for (let i = 1; i < th_nodes.length; i++) if (Math.abs(th_nodes[i]) > Math.abs(th_nodes[it])) it = i;
+  const iv = absMaxAt(v_nodes, xN).i, it = absMaxAt(th_nodes, xN).i;
   const vAt = sorted.find(s => Math.abs(xN[fNodeNear(+s.x)] - xN[iv]) < 1e-12);
   const vNote = X(xN[iv]) + (Math.abs(v_nodes[iv]) > 0 ? (v_nodes[iv] < 0 ? ' · hacia abajo' : ' · hacia arriba') : '') +
                 (vAt ? ` · en el apoyo ${names.get(vAt.id)}` : '');
@@ -1265,16 +1266,25 @@ function fRenderSummary(r) {
   rows.push(['|v|<sub>máx</sub>', `${vD} ${DU}`, vNote]);
   rows.push(['|θ|<sub>máx</sub>', `${fmtSI(Math.abs(th_nodes[it]) * 1000)} mrad`, X(xN[it])]);
   // σ y τ
-  let is = 0; for (let i = 1; i < sigma_crit_nodes.length; i++) if (Math.abs(sigma_crit_nodes[i]) > Math.abs(sigma_crit_nodes[is])) is = i;
-  let iu = 0; for (let e = 1; e < tau_max_elem.length; e++) if (Math.abs(tau_max_elem[e]) > Math.abs(tau_max_elem[iu])) iu = e;
+  const rs = absMaxAt(sigma_crit_nodes, xN), is = rs.i;
+  // valores por elemento: cada uno vale en todo el elemento (tramo de bordes xN[e]…xN[e+1]);
+  // si el máximo es un solo elemento, se informa su centro
+  const elemMax = arr => {
+    const xs = [], vs = [];
+    for (let e = 0; e < arr.length; e++) { xs.push(xN[e], xN[e + 1]); vs.push(arr[e], arr[e]); }
+    const r = absMaxAt(vs, xs), e0 = r.i >> 1;
+    if (!(r.x1 > r.x0 + (xN[e0 + 1] - xN[e0]) * 1.001)) r.x0 = r.x1 = (xN[e0] + xN[e0 + 1]) / 2;
+    r.i = e0; return r;
+  };
+  const ru = elemMax(tau_max_elem);
   const sD = fmtSI(fStressFromSI(Math.abs(sigma_crit_nodes[is])));
-  tiles.push({ l: '|σ| máx', v: sD, u: SU, n: X(xN[is]) + ' · fibra crítica' });
-  rows.push(['|σ|<sub>máx</sub>', `${sD} ${SU}`, X(xN[is]) + ' · fibra crítica, ' + (sigma_crit_nodes[is] >= 0 ? 'tracción' : 'compresión')]);
-  rows.push(['|τ|<sub>máx</sub>', `${fmtSI(fStressFromSI(Math.abs(tau_max_elem[iu])))} ${SU}`, X((xN[iu] + xN[iu + 1]) / 2) + ' · eje neutro (VQ/Ib)']);
+  tiles.push({ l: '|σ| máx', v: sD, u: SU, n: XA(rs) + ' · fibra crítica' });
+  rows.push(['|σ|<sub>máx</sub>', `${sD} ${SU}`, XA(rs) + ' · fibra crítica, ' + (sigma_crit_nodes[is] >= 0 ? 'tracción' : 'compresión')]);
+  rows.push(['|τ|<sub>máx</sub>', `${fmtSI(fStressFromSI(Math.abs(tau_max_elem[ru.i])))} ${SU}`, XA(ru) + ' · eje neutro (VQ/Ib)']);
   const NMax = N_elem_arr ? Math.max(0, ...Array.from(N_elem_arr).map(Math.abs)) : 0;
   if (NMax > 0) {
-    let iN = 0; for (let e = 1; e < N_elem_arr.length; e++) if (Math.abs(N_elem_arr[e]) > Math.abs(N_elem_arr[iN])) iN = e;
-    rows.push(['|N|<sub>máx</sub>', `${fmtSI(fForceFromSI(NMax))} ${FU}`, X((xN[iN] + xN[iN + 1]) / 2) + ' · ' + (N_elem_arr[iN] > 0 ? 'tracción' : 'compresión')]);
+    const rN = elemMax(N_elem_arr), iN = rN.i;
+    rows.push(['|N|<sub>máx</sub>', `${fmtSI(fForceFromSI(NMax))} ${FU}`, XA(rN) + ' · ' + (N_elem_arr[iN] > 0 ? 'tracción' : 'compresión')]);
   }
 
   // ── equilibrio (cargas tal como se ingresaron + reacciones) ──

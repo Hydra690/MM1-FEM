@@ -1192,23 +1192,29 @@ function eRenderSummary(d) {
     tiles.push({ l: `R<sub>${n}</sub>`, v: fmtSI(aFfromSI(Math.abs(R))), u: FU, n: (k === 'res' ? 'resorte · ' : '') + dir(R) });
     rows.push([`R<sub>${n}</sub>`, `${fmtSI(aFfromSI(Math.abs(R)))} ${FU}`, [xs(x), dir(R) || (R === 0 ? 'no toca el muro' : ''), k === 'res' ? 'resorte' : ''].filter(Boolean).join(' · ')]);
   });
-  // σ y N por extremo de elemento
-  let sT = 0, xT = null, sC = 0, xC = null, Nm = 0, xN = 0, sN = 1;
+  // σ y N por extremo de elemento; si el máximo se mantiene en un tramo, se informa el tramo
+  const xsA = r => fmtXAt(r, x => fmtX(aLfromSI(x)), Lu);
+  const xE = [], sP = [], sM = [], NE = [];
   for (let e = 0; e < nEl; e++) {
-    [[ends.sL[e], ends.NL[e], X[e]], [ends.sR[e], ends.NR[e], X[e + 1]]].forEach(([sg, N, x]) => {
-      if (sg > sT) { sT = sg; xT = x; } if (sg < sC) { sC = sg; xC = x; }
-      if (Math.abs(N) > Nm) { Nm = Math.abs(N); xN = x; sN = Math.sign(N); }
-    });
+    xE.push(X[e], X[e + 1]);
+    sP.push(Math.max(0, ends.sL[e]), Math.max(0, ends.sR[e]));
+    sM.push(Math.min(0, ends.sL[e]), Math.min(0, ends.sR[e]));
+    NE.push(ends.NL[e], ends.NR[e]);
   }
-  { const sm = Math.max(Math.abs(sT), Math.abs(sC)); if (sT <= sm * 1e-6) xT = null; if (-sC <= sm * 1e-6) xC = null; }   // ruido numérico ≈ 0
-  if (xT !== null) tiles.push({ l: 'σ máx', v: fmtSI(aStressFromSI(sT)), u: SU, n: 'tracción · ' + xs(xT), hl: Math.abs(sT) >= Math.abs(sC) });
-  if (xC !== null) tiles.push({ l: 'σ mín', v: fmtSI(aStressFromSI(sC)), u: SU, n: 'compresión · ' + segN(xC), hl: Math.abs(sC) > Math.abs(sT) });
-  rows.push(['|N|<sub>máx</sub>', `${fmtSI(aFfromSI(Nm))} ${FU}`, xs(xN) + ' · ' + (sN >= 0 ? 'tracción' : 'compresión')]);
-  if (xT !== null) rows.push(['σ<sub>máx</sub> tracción', `${fmtSI(aStressFromSI(sT))} ${SU}`, xs(xT) + ' · ' + segN(xT)]);
-  if (xC !== null) rows.push(['σ<sub>máx</sub> compresión', `${fmtSI(aStressFromSI(Math.abs(sC)))} ${SU}`, xs(xC) + ' · ' + segN(xC)]);
+  const rP = absMaxAt(sP, xE), rC = absMaxAt(sM, xE), rN = absMaxAt(NE, xE);
+  const sT = rP.m, sC = -rC.m, Nm = rN.m, sN = Math.sign(NE[rN.i]);
+  let xT = rP.x0, xC = rC.x0;
+  // segmento(s) del tramo, por el centro de los elementos (en una unión la x sola es ambigua)
+  const segR = r => { const c = e => (X[e] + X[e + 1]) / 2, a = segN(c(r.i >> 1)), b = segN(c(r.i1 >> 1)); return a === b ? a : a + '–' + b; };
+  { const sm = Math.max(Math.abs(sT), Math.abs(sC)); if (!(sT > sm * 1e-6)) xT = null; if (!(-sC > sm * 1e-6)) xC = null; }   // ruido numérico ≈ 0
+  if (xT !== null) tiles.push({ l: 'σ máx', v: fmtSI(aStressFromSI(sT)), u: SU, n: 'tracción · ' + xsA(rP), hl: Math.abs(sT) >= Math.abs(sC) });
+  if (xC !== null) tiles.push({ l: 'σ mín', v: fmtSI(aStressFromSI(sC)), u: SU, n: 'compresión · ' + segR(rC), hl: Math.abs(sC) > Math.abs(sT) });
+  rows.push(['|N|<sub>máx</sub>', `${fmtSI(aFfromSI(Nm))} ${FU}`, xsA(rN) + ' · ' + (sN >= 0 ? 'tracción' : 'compresión')]);
+  if (xT !== null) rows.push(['σ<sub>máx</sub> tracción', `${fmtSI(aStressFromSI(sT))} ${SU}`, xsA(rP) + ' · ' + segR(rP)]);
+  if (xC !== null) rows.push(['σ<sub>máx</sub> compresión', `${fmtSI(aStressFromSI(Math.abs(sC)))} ${SU}`, xsA(rC) + ' · ' + segR(rC)]);
   // u
   const up = ends.uPts || [];
-  let iu = 0; up.forEach((p, i) => { if (Math.abs(p.y) > Math.abs(up[iu].y)) iu = i; });
+  const iu = up.length ? absMaxAt(up.map(p => p.y), up.map(p => p.x)).i : 0;
   const umm = up.length ? up[iu].y * 1e3 : 0;
   if (!(springInfo && springInfo.length)) tiles.push({ l: '|u| máx', v: fmtSI(Math.abs(umm)), u: 'mm', n: up.length ? xs(up[iu].x) : '' });
   rows.push(['|u|<sub>máx</sub>', `${fmtSI(Math.abs(umm))} mm`, (up.length ? xs(up[iu].x) : '') + (umm > 0 ? ' · hacia +x' : umm < 0 ? ' · hacia −x' : '')]);
@@ -2613,7 +2619,7 @@ function aExportPNG() {
     ? `${eSegs.length} segmento(s) · ${eLoads.length} carga(s)`
     : `${bNodes.length} nudo(s) · ${bBars.length} barra(s) · ${bSupports.length} apoyo(s)`;
   exportResultsPNG({
-    title: 'MM1 Libre v3.6 — Axial FEM ('+(aCurSub==='ejes'?'Ejes':'Barras')+')',
+    title: `MM1 Libre v${APP_VERSION} — Axial FEM (`+(aCurSub==='ejes'?'Ejes':'Barras')+')',
     subtitle: sub,
     accent: TH.c('teal'),
     headerTint: TH.rgba('teal',0.08),
@@ -2628,7 +2634,7 @@ function aExportPNG() {
 // ── Save / Load ───────────────────────────────────────────────
 function aGetProjectData() {
   return {
-    version:'3.6', module:'axial', sub:aCurSub,
+    version:APP_VERSION, module:'axial', sub:aCurSub,
     ejes:{ segs:JSON.parse(JSON.stringify(eSegs)), loads:JSON.parse(JSON.stringify(eLoads)), eSid, eLid, bc:eIBC(),
            gaps:[...eGaps], gapA:eGapA, gapB:eGapB, springs:[...eSprings], ifType:[...eIfType], kA:eKAsi, kB:eKBsi,
            n: document.getElementById('eN')?.value || '20' },

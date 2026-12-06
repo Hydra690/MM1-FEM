@@ -1,479 +1,321 @@
-# MM1 Libre — Documentación Técnica Interna
-**Versión 3.6 — Junio 2026**
+# MM1 Libre — Documentación técnica
+**Versión 4.0 — Diciembre 2026**
+
+Documento de referencia para quien mantenga el código. La guía detallada, con los nombres de cada
+función y sus decisiones de diseño, está en [CLAUDE.md](CLAUDE.md); este documento resume la
+arquitectura, la teoría de cada solver y los formatos de datos.
 
 ---
 
-## 1. Visión General
+## 1. Visión general
 
-Aplicación web educativa de cálculo estructural por elementos finitos (FEM) para la cátedra de Mecánica de Materiales 1 (MM1). Implementada en HTML5 + JavaScript vanilla sin frameworks. **Tres** módulos conmutables: **Torsión**, **Flexión Simple** y **Axial** (este último con dos sub-módulos: *Ejes* 1D y *Barras* truss 2D).
+Aplicación web educativa de cálculo por elementos finitos (FEM 1D y armaduras 2D) para la cátedra
+de Mecánica de Materiales I (FIUNA). Tres módulos conmutables: **Torsión**, **Flexión Simple** y
+**Axial** (con dos submódulos: *Ejes* 1D y *Barras*, armadura plana).
 
 **Stack:**
-- HTML5 + CSS3 (sin frameworks UI)
-- JavaScript vanilla (sin React/Vue/jQuery)
-- Chart.js 4.4.1 para gráficas interactivas
-- chartjs-plugin-annotation 3.0.1 para anotaciones en gráficas
-- Google Fonts: DM Mono, DM Sans
+- HTML5 + CSS3 + JavaScript, sin frameworks, sin bundler ni transpilación, sin `node_modules`.
+- Diagramas: `DGChart` (`js/draw.js`), graficador SVG propio. Reemplazó a Chart.js en diciembre de 2026
+  y acepta la misma forma de configuración que usaban los módulos.
+- Esquemas (eje, viga, barra, armadura) dibujados como SVG con un ubicador de rótulos sin
+  superposiciones (`DGSym`, `Labeler` en `draw.js`).
+- Letras servidas desde el propio sitio: Geist y Geist Mono (interfaz y números), osifont (rótulos y
+  cotas, ISO 3098). Ningún recurso externo al cargar la página.
+- Bibliotecas de terceros solo para la lámina A4, cargadas a pedido: jsPDF, svg2pdf.js y
+  qrcode-generator (`vendor/`).
 
 **Archivos:**
 ```
-index.html          (~890 líneas)  — Layout principal, los tres módulos
-css/style.css       (~1420 líneas) — Estilos globales + drawer manual
-assets/             — Capturas del manual (manual-1..5-*.jpg), carga diferida
-js/main.js          (~80 líneas)   — Inicialización y conmutación de módulos
-js/shared.js        (~530 líneas)  — Utilidades compartidas entre módulos
-js/torsion.js       (~2330 líneas) — Módulo de Torsión (FEM 1D)
-js/flexion.js       (~4320 líneas) — Módulo de Flexión (FEM Euler-Bernoulli)
-js/axial.js         (~2020 líneas) — Módulo Axial (Ejes 1D + Barras truss 2D)
+index.html            (~1010 líneas) Estructura de los tres módulos, encabezado y manual de uso
+manifest.webmanifest  Nombre, colores e íconos de la app
+css/style.css         (~1980 líneas) Estilos; tokens de color de los modos noche, día y papel
+js/theme.js           (~55)   Modo noche/día y lectura de los tokens de color (TH)
+js/draw.js            (~550)  DGChart (diagramas SVG) y DGSym (símbolos y rótulos de los esquemas)
+js/shared.js          (~920)  Utilidades comunes: versión, unidades, notación científica, evalExpr,
+                              solvers lineales, formato de números, archivos y enlaces, Lectura en x
+js/torsion.js         (~3100) Módulo Torsión
+js/flexion-model.js   (~2110) Flexión: estado, unidades, apoyos, segmentos, secciones, cargas
+js/flexion-solve.js   (~760)  Flexión: solver FEM
+js/flexion-view.js    (~1420) Flexión: diagramas, esquema, visor de sección, archivos y exportación
+js/axial.js           (~2730) Módulo Axial (Ejes y Barras)
+js/lamina.js          (~1010) Lámina A4 (PDF/PNG), QR, ID de cálculo y puntos fijados
+js/main.js            (~315)  Conmutación de módulos, autoguardado, enlaces, menú, manual, celular
+assets/               Íconos, capturas del manual (assets/manual/*.jpg, carga diferida), letras
+vendor/               jsPDF, svg2pdf.js, qrcode-generator y sus licencias
+tests/bateria/        Ejercicios de la cátedra con valores de referencia
 ```
-
-> **Nota sobre `assets/`:** las capturas del manual antes estaban embebidas como data-URIs base64 dentro de `index.html` (lo que lo inflaba a ~747 KB). Ahora son archivos `.jpg` externos con `loading="lazy"`. Por esto, abrir `index.html` vía `file://` puede bloquear las imágenes en algunos navegadores; servir por HTTP las muestra. Los módulos de cálculo funcionan igual en ambos casos.
 
 ---
 
-## 2. Arquitectura General
+## 2. Arquitectura
+
+Página única. Los scripts se cargan con `<script>` comunes y comparten el ámbito global, así que el
+orden importa: `theme.js` (en `<head>`) → `draw.js` → `shared.js` → `torsion.js` →
+`flexion-model.js` → `flexion-solve.js` → `flexion-view.js` → `axial.js` → `lamina.js` → `main.js`.
 
 ```
 index.html
-├── #moduleTorsion     (div, visible por defecto)
-├── #moduleFlexion     (div, oculto al inicio)
-└── #moduleAxial       (div, oculto al inicio; sub-tabs Ejes / Barras)
-
-main.js
-└── Conmutación entre módulos (switchModule) + fInit() + aInit() + init de Torsión
-
-shared.js
-├── parseSci(str)       — Parser de notación científica
-├── sciField(...)       — Genera inputs con notación científica
-├── evalExpr(expr,x,L)  — Evaluador de expresiones q(x)
-├── luSolve(A, b)       — Resolución sistema lineal LU con pivoteo parcial
-├── bandedSolve(bw,KB,b)— Solver bandeado O(n·bw²) (usado por flexión)
-└── fmtSciPreview(v)    — Formateador de valores para display
+├── header            Abrir · Guardar · Compartir enlace · Exportar ▾ · Noche/Día · Manual · Apoyar
+├── .mod-bar          Torsión | Flexión Simple | Axial
+├── #moduleTorsion    aside de datos + panel de resultados
+├── #moduleFlexion
+├── #moduleAxial      submódulos Ejes / Barras (switchAxialSub)
+├── #lamOv            diálogo de la lámina A4 (lo arma lamina.js)
+└── #manualDrawer     manual de uso
 ```
 
-Cada módulo (torsion.js, flexion.js, axial.js) es **autocontenido**: gestiona su propio estado, DOM y solver. No comparten variables entre sí excepto las utilidades de shared.js. Prefijos de estado: Torsión sin prefijo (`segs`, `loads`), Flexión `f*`, Axial `a*` para lo común y `e*`/`b*` para los sub-módulos Ejes/Barras.
+**Patrón de módulo.** Cada módulo maneja su propio estado, su interfaz y su solver; solo comparten
+las utilidades de `shared.js`. Prefijos: Torsión sin prefijo (`segs`, `loads`, `solve`), Flexión
+`f` (`fSegs`, `fSolve`), Axial `a` para lo común y `e` / `b` para Ejes y Barras (`eSegs`, `bNodes`).
+
+**Acciones del encabezado.** `hdrAction()` (main.js) las manda al módulo visible a través del prefijo
+`t` / `f` / `a` (`tSaveProject`, `fShareLink`, `aExportPNG`…). En pantallas de 860 px o menos, el
+menú de Exportar suma *Manual de uso* y *Apoyar el proyecto*.
+
+**Colores.** Nunca se escriben colores en JS: `TH.c(nombre)` y `TH.rgba(nombre, a)` leen los tokens
+de `style.css` (`--bg…`, `--txt…`, `--acc`, y uno por magnitud: `--red` V/τ/σ, `--blue` M/T/N,
+`--green` θ/φ, `--purple` v/u, `--teal` cargas, `--orange` temperatura). Paletas: `noche`, `dia` y
+`papel` (impresión y lámina).
+
+**Versión.** `APP_VERSION` en `shared.js` se usa en los archivos guardados y en los títulos de
+exportación; `index.html` la repite en `<title>`, `.ver` y el pie del manual. La lámina lee `.ver`.
 
 ---
 
-## 3. Módulo de Flexión — Arquitectura Interna
+## 3. Sistema de unidades
 
-### 3.1 Estado Global
+**Invariante:** el estado interno está en SI (N, m, Pa, rad), con dos excepciones conservadas por
+compatibilidad de archivos: Torsión guarda cargas, G y las rigideces de resorte en las unidades
+elegidas, y Axial Ejes guarda sus cargas en las unidades de fuerza y longitud elegidas. En esos casos
+los cambios de unidad (`tSetUnitTorque`, `tSetUnitG`, `aSetUnitForce`, `aSetUnitLen`) **convierten
+los valores guardados**, de modo que el problema físico no cambia, y se vuelve a calcular si hay
+resultados en pantalla.
 
-```javascript
-// Modelo geométrico
-let fSegs    = []   // Segmentos de viga
-let fLoads   = []   // Cargas aplicadas
-let fSupports = []  // Apoyos (condiciones de borde)
+| Módulo | Selectores |
+|---|---|
+| Torsión | momento (N·m, kN·m, kgf·m, tf·m), módulo G, tensión de resultados |
+| Flexión | siete variables `fUnit*` (dimensiones de sección, E, posiciones, fuerzas, flecha, tensión, asentamientos/giros impuestos) |
+| Axial | fuerza, longitud, dimensiones de sección, E y tensión (`aUnit*`, tablas `_a*`) |
 
-// Undo/Redo
-let fUndoStack = [], fRedoStack = []
-const F_MAX_UNDO = 60
+Los factores canónicos (`KGF_TO_N`, `KGFCM2_TO_PA`…) están una sola vez en `shared.js`.
 
-// Contadores de ID
-let fSid = 0, fLid = 0, fSpId = 0
+**Entrada de números.** `parseSci()` acepta coma o punto decimal y notación científica (`2e5`,
+`2*10^5`, `2×10^5`). `evalExpr(expr, x, L)` evalúa las cargas polinómicas con una lista blanca de
+identificadores (`x`, `L`, `PI`, `E` y funciones matemáticas).
 
-// Resultados del último solve
-let fLastSolveData = null
-
-// Gráficas Chart.js activas
-let fCharts = {}
-
-// Rasante
-let fRasYcut = null, fRasSpacing = 0.20
-```
-
-### 3.2 Estructura de Datos
-
-**Segmento (`fSegs[i]`):**
-```javascript
-{
-  id: Number,
-  xa: Number,        // posición inicio (m, SI)
-  xb: Number,        // posición fin (m, SI)
-  secType: String,   // 'rect' | 'circ' | 'Isym' | 'Tsec' | 'Tinv' | 'composite'
-  E: Number,         // Módulo de elasticidad (Pa, SI)
-
-  // Sección rectangular:
-  b: Number,         // ancho (m)
-  h: Number,         // altura (m)
-
-  // Sección circular:
-  d: Number,         // diámetro (m)
-
-  // Sección I simétrica:
-  bf: Number,        // ancho ala (m)
-  tf: Number,        // espesor ala (m)
-  hw: Number,        // altura alma (m)
-  tw: Number,        // espesor alma (m)
-
-  // Sección T (Tsec = T normal, Tinv = T invertida):
-  bf: Number, tf: Number, hw: Number, tw: Number,
-
-  // Sección compuesta:
-  composite: Boolean,
-  layers: [{
-    id: Number,
-    type: 'rect' | 'circ',
-    b: Number, h: Number,  // rect
-    d: Number,              // circ
-    E: Number,              // módulo propio de la capa (Pa)
-    yOffset: Number,        // desplazamiento vertical desde base (m)
-  }]
-}
-```
-
-**Carga (`fLoads[i]`):**
-```javascript
-{
-  id: Number,
-  tipo: 'pun' | 'mom' | 'dis' | 'tri' | 'pol' | 'temp' | 'axial',
-
-  // Puntual y Momento:
-  x: Number,         // posición (m, SI)
-  val: Number,       // valor (N para pun, N·m para mom, N para axial)
-
-  // Distribuida uniforme:
-  xa: Number, xb: Number,
-  val: Number,       // intensidad (N/m, SI)
-
-  // Triangular:
-  xa: Number, xb: Number,
-  va: Number,        // intensidad en xa (N/m, SI)
-  vb: Number,        // intensidad en xb (N/m, SI)
-
-  // Polinomial:
-  xa: Number, xb: Number,
-  expr: String,      // expresión q(x) en unidades de usuario
-
-  // Gradiente térmico:
-  xa: Number, xb: Number,
-  T_sup: Number,     // temperatura fibra superior (°C)
-  T_inf: Number,     // temperatura fibra inferior (°C)
-  alpha: Number,     // coef. dilatación (1/°C)
-}
-```
-
-**Apoyo (`fSupports[i]`):**
-```javascript
-{
-  id: Number,
-  x: Number,           // posición (m, SI)
-  restrictV: Boolean,  // restringe desplazamiento vertical v=0
-  restrictU: Boolean,  // restringe desplazamiento horizontal u=0
-  restrictTheta: Boolean, // restringe giro θ=0
-  kV: Number | null,   // rigidez resorte vertical (N/m) — null = rígido
-  kTheta: Number | null, // rigidez resorte rotacional (N·m/rad) — null = rígido
-  deltaV: Number,      // asentamiento prescrito vertical (m)
-  deltaTheta: Number,  // giro prescrito (rad)
-}
-```
-
-### 3.3 Sistema de Unidades
-
-El módulo maneja conversión bidireccional entre unidades de usuario y SI. Cada grupo tiene sus propias funciones:
-
-| Grupo | Variables | Funciones clave |
-|-------|-----------|-----------------|
-| Dimensiones sección | `fUnitLen`, `fUnitE` | `fLenToSI`, `fEToSI` |
-| Posiciones viga | `fUnitSpan` | `fSpanToSI`, `fSpanFromSI` |
-| Fuerzas/cargas | `fUnitForce` | `fForceToSI`, `fForceFromSI` |
-| Resultados flecha | `fUnitDefl` | `fDeflFromSI` |
-| Resultados tensión | `fUnitStress` | `fStressFromSI` |
-| Asentamiento | `fUnitDeltaV` | `fDeltaVToSI` |
-| Giro prescrito | `fUnitDeltaR` | `fDeltaRToSI` |
-
-**Regla invariante:** Todo el estado interno (`fSegs`, `fLoads`, `fSupports`) se almacena **siempre en SI**. Las conversiones solo ocurren al leer inputs del usuario (→ SI) y al mostrar resultados (SI →).
+**Salida.** `fmtSI(v, sig = 4)`: 4 cifras significativas, coma decimal, espacio fino de miles,
+signo menos tipográfico y `m·10ⁿ` fuera de [1e-4, 1e7). `fmtX(v)` para posiciones.
 
 ---
 
-## 4. Solver FEM — Teoría e Implementación
+## 4. Solvers
 
-### 4.1 Elemento Euler-Bernoulli
+### 4.1 Torsión (`torsion.js → solve()` / `tSolveCore()`)
 
-La viga se discretiza en `nEl = nSegs × nps` elementos de longitud `le = L/nEl`, donde `nps` es el número de elementos por segmento (input `#fN`, por defecto 10).
+- 1 grado de libertad por nodo: el giro φ.
+- Malla `xN[]` con nodo en cada extremo de segmento, par puntual y borde de carga distribuida; cada
+  intervalo se divide en proporción a su largo (n elementos por segmento en promedio).
+- Rigidez del elemento `k = 1 / ∫ dx / GJ(x)` (Gauss de 4 puntos, válido para tramos cónicos);
+  matriz `k·[1, −1; −1, 1]`. Vector de cargas consistente.
+- Sistema tridiagonal resuelto con Thomas (`triSolve`, O(n)); un pivote relativo nulo se informa
+  como mecanismo.
+- T se recupera exacto en los dos extremos de cada elemento por equilibrio del elemento
+  (`TL = k·Δφ + f0`, `TR = k·Δφ − f1`), y τ = T·r/J con el diámetro de cada extremo.
+- Secciones: maciza, cónica, hueca, hueca cónica y compuesta (núcleo y anillo de distinto G:
+  GJ = G_anillo·J_anillo + G_núcleo·J_núcleo).
+- Extremos: empotrado, libre (solo B) o resorte; los códigos de archivo son FF, FC, FS, SF, SC, SS.
+- Vista de discretización (malla, tabla de elementos, comparación con malla fina) y estudio de
+  convergencia con n = 1 … 80 (`tConvRun`).
 
-Cada nodo tiene 2 DOFs: `[v_i, θ_i]` donde:
-- `v_i` = desplazamiento transversal (m), **convención: +v = hacia arriba**
-- `θ_i` = giro (rad), **convención: +θ = antihorario (↺)**
+### 4.2 Flexión (`flexion-solve.js → fSolve()`)
 
-La matriz de rigidez del elemento (4×4, Euler-Bernoulli):
+- Elemento de Euler-Bernoulli, 2 grados de libertad por nodo (v, θ); `fElemK(EI, le)` da la matriz
+  hermítica 4×4:
+  ```
+  ke = (EI/le³) · [ 12    6le   −12    6le  ]
+                  [ 6le   4le²  −6le   2le² ]
+                  [ −12  −6le    12   −6le  ]
+                  [ 6le   2le²  −6le   4le² ]
+  ```
+- Malla con nodo en cada apoyo, carga puntual, par, extremo de segmento y borde de carga distribuida
+  o térmica.
+- Cargas distribuidas (uniforme, triangular, polinómica) con vector consistente y Gauss-Legendre de
+  5 puntos. La carga térmica se pasa a momentos ficticios equivalentes `M_T = EI·α·ΔT/h` por elemento.
+- Apoyos: restricciones v, u, θ rígidas o con resorte (`kV`, `kTheta`), con desplazamiento impuesto
+  (`deltaV`, `deltaTheta`); en un resorte la fuerza es k·(δ − v).
+- Solver bandeado (`bandedSolve`, O(n·bw²)); sistema singular → "estructura inestable".
+- **Esfuerzos internos por estática**, no por derivar la curvatura hermítica: V integrando q entre
+  nodos más las fuerzas nodales; M(x) = M(xₑ⁺) + V(xₑ⁺)·(x − xₑ) + ∫(x − u)·q du dentro de cada
+  elemento, con salto en cada nodo por pares aplicados o momentos de reacción. Es exacto para
+  cualquier malla y no necesita corrección térmica. `fMAtX(x)` y `fVAtX(x)` leen M y V en cualquier x.
+- **Subsolver axial** (`fAxialSolve`): si hay cargas `axial` o apoyos con u = 0 se resuelve en paralelo
+  un sistema de barra (1 GDL por nodo) para N(x); σ = N/A ± M·c/I.
+- Grado de hiperestaticidad del estado: restricciones de v y θ − 2, más restricciones de u − 1 si hay
+  alguna; mecanismo si no se impiden la traslación vertical y el giro, o si hay carga axial sin u = 0.
 
-```
-ke = (EI/le³) × [  12,   6le,  -12,   6le ]
-                  [  6le,  4le²,  -6le,  2le² ]
-                  [ -12,  -6le,   12,  -6le ]
-                  [  6le,  2le²,  -6le,  4le² ]
-```
+**Propiedades de sección** (`fSecProps(s)`, según `secType`: `rect`, `rectH`, `circ`, `circH`, `Isym`,
+`Tsec`, `Tinv`, `composite`): `Ix`, `A`, `yc` (desde la fibra inferior), `Qmax`,
+`b_for_tau_max`, `H_tot`. Las compuestas (`fCompositeSecProps`) usan la sección transformada con la
+capa 0 como material de referencia: nᵢ = Eᵢ/E₀, A_tr = Σ nᵢ·Aᵢ, I_tr = Σ nᵢ·(Iᵢ + Aᵢ·dᵢ²).
 
-Implementada en `fElemK(EI, le)`.
+**Visor de sección** (`drawFlexSection(x)`): σ(y) = N/A + M·(y − ȳ)/I y τ(y) = V·Q(y)/(I·b(y)).
 
-### 4.2 Ensamblado del Sistema Global
+### 4.3 Axial · Ejes (`axial.js → eSolve()`)
 
-El sistema global `K·u = F` tiene `nDof = 2×(nEl+1)` ecuaciones.
+- 1 GDL por nodo (u); k = EA/lₑ. Cada segmento se divide en ≈ n elementos, con nodos extra en cargas
+  puntuales y bordes de cargas distribuidas, y siempre un nodo en cada unión.
+- Secciones rectangular, circular, huecas, compuestas (dos materiales) y variables.
+- Cargas puntual, distribuida, triangular y térmica; N = N_bruto − N_térmico después de resolver.
+- Uniones entre segmentos (`eIfType`): rígida, **holgura Δ** o **resorte en serie k** (el nodo de la
+  unión se desdobla). Holguras también en los extremos (`eGapA`, `eGapB`).
+- **Contacto por conjunto activo:** se empieza con todas las holguras abiertas (cada una con un
+  resorte débil, 1e-9 de la rigidez menor, para que una pieza suelta no deje el sistema singular); se
+  cierran las que se superponen (maestro-esclavo), se abren las cerradas que traccionan y se repite
+  hasta que no cambia nada. Si un resorte débil termina tomando carga, la pieza está suelta y se
+  informa "Estructura inestable".
+- Rigidez dispersa por filas y `bandedSolve`. N, σ y ε exactos en los dos extremos de cada elemento.
 
-**Ensamblado de K:** estándar por conectividad de elementos.
+### 4.4 Axial · Barras (`axial.js → bSolve()`)
 
-**Ensamblado de F (vector de cargas):**
-
-| Tipo de carga | Método |
-|--------------|--------|
-| Distribuida uniforme (`dis`) | Cuadratura de Gauss 5 puntos con funciones de forma Hermite |
-| Triangular (`tri`) | Ídem, intensidad interpolada linealmente |
-| Polinomial (`pol`) | Ídem, evaluando `evalExpr(expr, x, L)` |
-| Puntual (`pun`) | Ensamble directo: `F[2·idx] += val` |
-| Momento puntual (`mom`) | Ensamble directo: `F[2·idx+1] += val` |
-| Gradiente térmico (`temp`) | Momentos ficticios equivalentes: `EI·κ_T·[0,+1,0,−1]` por elemento, donde `κ_T = α·ΔT/h`, `ΔT = T_inf − T_sup` |
-
-**Convención de signo de cargas:**
-- `↑+` en la UI: el usuario ingresa positivo para fuerzas hacia arriba
-- Las cargas se almacenan en SI con el mismo signo (positivo = hacia arriba en el vector F)
-- Esto es consistente con la convención FEM donde +v = hacia arriba
-
-### 4.3 Condiciones de Borde
-
-Para cada apoyo en `fSupports`:
-
-- **DOF rígido** (kV=null o kTheta=null): método de eliminación. Para cada DOF `i` prescrito a `δ_i`:
-  1. `Ff[j] -= K[j][i] × δ_i` para todos los j libres
-  2. Anular fila/columna i, poner `Kf[i][i] = 1`, `Ff[i] = δ_i`
-
-- **DOF con resorte** (kV o kTheta definido): `K[dof][dof] += k` antes de aplicar BCs
-
-### 4.4 Resolución
-
-`luSolve(Kf, Ff)` en shared.js — descomposición LU con pivoteo parcial. Retorna `null` si el pivote es menor que `1e-15` (matriz singular = estructura inestable).
-
-Post-solve: validación de deflexión máxima (`> 1e5` m → resultado inválido).
-
-### 4.5 Post-Proceso
-
-**Momento flector M(x):**
-```
-M_FEM[i] = EI × (θ[i+1] - θ[i]) / le   (diferencia de giros)
-```
-Para cargas térmicas, se resta el momento ficticio:
-```
-M_real[i] = M_FEM[i] − EI × κ_T
-```
-
-**Cortante V(x):** integración de la ecuación de equilibrio diferencial `dV/dx = −q(x)`, comenzando desde las reacciones en los apoyos. Más estable numéricamente que derivar M.
-
-**Reacciones:** `R[i] = (K · u)[i] − F[i]` para cada DOF restringido.
-
-**Esfuerzo cortante τ_máx (por elemento):**
-```
-τ_máx = V × Q_máx / (Ix × b_NA)
-```
-donde `Q_máx` es el momento estático de la mitad de la sección respecto al eje neutro, y `b_NA` es el ancho en el nivel neutro.
-
-**Tensión normal σ (fibra crítica, nodal):**
-```
-σ_crit[ni] = N/A ± M × c / Ix
-```
-donde `c` es la distancia de la fibra más lejana al centroide. El signo ± selecciona la fibra de mayor |σ|.
-
-### 4.6 Solver Axial
-
-Para vigas con cargas axiales (`tipo='axial'`) o apoyos `restrictU=true`, se resuelve un segundo sistema FEM de barra en paralelo:
-- 1 DOF por nodo (desplazamiento axial u)
-- Rigidez elemental: `ke = EA/le × [1, -1; -1, 1]`
-- Retorna `N_elem_arr`: fuerza axial por elemento
+- Armadura plana, 2 GDL por nudo (u, v). Matriz del elemento `EA/L · [c², cs, −c², −cs; …]` con los
+  cosenos directores.
+- Apoyos por nudo: articulado (`pin`, u = v = 0), móvil horizontal (`rollerH`, v = 0), móvil vertical
+  (`rollerV`, u = 0).
+- Error de montaje por barra (`bar.delta`, + si la barra es más larga que la distancia entre nudos).
+- Sistema reducido a los GDL libres, `luSolve` denso con control de pivote relativo; reacciones
+  R = K·u − F.
+- Estado: b + r contra 2n → mecanismo, isostática o hiperestática de grado b + r − 2n.
 
 ---
 
-## 5. Propiedades de Sección — `fSecProps(s)`
+## 5. Convenciones de signo
 
-Función central que calcula todas las propiedades geométricas según `secType`:
+| Módulo | Magnitud | Positivo |
+|---|---|---|
+| Torsión | Pares aplicados | Vector según +x (regla de la mano derecha) |
+| Torsión | T interno | Vector saliente de la cara del corte |
+| Torsión | τ(x) en los diagramas | Con el signo de T (el visor τ(r) lo da en los rótulos) |
+| Flexión | P, q · C | Hacia arriba · antihorario |
+| Flexión | v · θ | Hacia arriba · antihorario |
+| Flexión | V(x) | Suma de fuerzas hacia arriba a la izquierda del corte (dV/dx = q) |
+| Flexión | M(x) | Tracciona la fibra inferior (dM/dx = V). En los diagramas M y σ se dibujan con el eje invertido (positivo hacia abajo) |
+| Flexión | Carga térmica | La tarjeta muestra ΔT = T_sup − T_inf; con la cara superior más caliente los extremos libres bajan |
+| Axial | Cargas, u | Hacia +x (de A hacia B) |
+| Barras | Fx, Fy · u, v | Derecha, arriba |
+| Todos | N, σ | Tracción |
 
-| Propiedad | Descripción |
-|-----------|-------------|
-| `Ix` | Momento de inercia respecto al eje centroidal (m⁴) |
-| `A` | Área de la sección (m²) |
-| `yc` | Centroide desde la fibra inferior (m) |
-| `Qmax` | Momento estático máximo (m³) — para τ_máx |
-| `b_for_tau_max` | Ancho en el nivel donde Q es máximo (m) |
-| `H_tot` | Altura total (m) — para secciones compuestas |
-
-**Para secciones compuestas:** `fCompositeSecProps(s)` calcula propiedades de la sección transformada:
-- Material de referencia: capa 0 (E₀)
-- Factor de transformación por capa: `n_i = E_i / E₀`
-- Área transformada: `A_tr = Σ n_i × A_i`
-- Centroide transformado: `yc_global = Σ(n_i × A_i × y_i) / A_tr`
-- Inercia transformada: `I_tr = Σ n_i × (I_i + A_i × d_i²)`
+Las reacciones se muestran en valor absoluto con su sentido (texto o flecha en el esquema).
 
 ---
 
-## 6. Visualización
+## 6. Interfaz de resultados
 
-### 6.1 Diagrama de Viga (`drawBeamDiagram`)
-
-Canvas HTML5 (`#cvBeam`, altura 160px). Dibuja de izquierda a derecha:
-
-1. **Cuerpo de la viga** — rectángulos coloreados por segmento (paleta de 6 colores)
-2. **Apoyos** — según DOFs restringidos:
-   - Solo `restrictV` → rodillo (triángulo + círculos)
-   - `restrictV` + `restrictU` → pasador (triángulo + rayas)
-   - `restrictV` + `restrictTheta` → empotramiento (pared con rayas)
-   - Con resorte → símbolo zigzag naranja
-3. **Cargas** — flechas en dirección física (↑+ positivo):
-   - Puntual: flecha con arrowhead en superficie de viga
-   - Distribuida: líneas paralelas con arrowheads + línea conectora + etiqueta
-   - Triangular: polígono relleno + flechas proporcionales
-   - Momento: semicírculo sobre la viga (↺ = arco izq→der, ↻ = arco der→izq)
-   - Térmica: gradiente de color (rojo=caliente, azul=frío) sobre el tramo
-4. **Indicadores** — asentamiento prescrito (flecha discontinua naranja), u=0 (doble barra)
-
-### 6.2 Gráficas Interactivas (`fMkChart`)
-
-Todas las gráficas usan Chart.js tipo `'line'`. Configuración común:
-- Fondo oscuro (`#0d0f10`)
-- Sin leyenda, sin título (el título está en el DOM encima)
-- Línea de referencia en y=0 (plugin annotation)
-- Click en gráfica → actualiza el visor de sección en esa posición x
-
-Gráficas disponibles (en orden de visualización):
-
-| ID Canvas | Contenido | Tipo dato | Eje x |
-|-----------|-----------|-----------|-------|
-| `fcQ` | Carga distribuida q(x) | Stepped, por elemento | xs_e (centros) |
-| `fcV` | Deflexión v(x) | Continuo | xs_n (nodos) |
-| `fcTheta` | Giro θ(x) | Continuo | xs_n |
-| `fcM` | Momento flector M(x) | Continuo, con relleno | xs_n |
-| `fcV2` | Cortante V(x) | Stepped | xs_v |
-| `fcTau` | Esfuerzo cortante τ_máx(x) | Stepped, por elemento | xs_e |
-| `fcSig` | Tensión normal σ_crit(x) | Continuo, con relleno | xs_n |
-| `fcN` | Fuerza normal N(x) | Stepped, oculto si N≡0 | xs_e |
-| `fcRas` | Fuerza rasante q_r(x) | Stepped | xs_e |
-
-### 6.3 Visor de Sección Transversal (`drawFlexSection`)
-
-Canvas `#cvFlexSec`. Para la posición x seleccionada dibuja:
-- Perfil geométrico de la sección a escala
-- Diagrama de distribución σ(y) como polígono relleno (tensión en función de la altura)
-- Línea del eje neutro (dashed)
-- Línea de referencia N/A cuando hay carga axial
-- Etiquetas σ_top y σ_bot
-- Interactividad: hover muestra σ en altura y arbitraria
-
-### 6.4 Diagrama Rasante (`fComputeRasante`)
-
-Canvas `#cvFlexRas`. Muestra distribución τ(y) para la posición x activa:
-- Calcula Q(y) integrando desde la fibra extrema hasta y_cut
-- Traza τ(y) = V·Q(y) / (Ix · b(y))
-- Input `#fRasYcutInp` selecciona la fibra de corte para q_r(x) = τ · b · s
+- **Esquemas SVG** por módulo (`tSchemeSVG`, `fSchemeSVG`, `eSchemeSVG`, `bSchemeSVG`): geometría,
+  apoyos, cargas, reacciones después de calcular, cotas. Los rótulos se ubican sin superponerse;
+  si no entran, el esquema se reintenta con más alto o con rótulos más cortos. La escala en x se toma
+  del primer diagrama visible para que esquema y diagramas queden alineados.
+- **Diagramas** (`DGChart`): rotulan el máximo absoluto con su x (resaltado), el extremo de signo
+  contrario, los extremos no nulos y, si entran, los saltos. Casillas **Mostrar** por módulo
+  (recordadas en `localStorage`: `mm1_tshow`, `mm1_fshow`, `mm1_eshow`, `mm1_bshow`).
+- **Lectura en x** (`lectInit` / `lectRender` / `lectSet` en `shared.js`): manija, puntos notables
+  anterior/siguiente, valor de cada diagrama visible en x y botón para fijar el punto en la lámina.
+- **Máximos y verificación**: tabla por módulo con reacciones, máximos y su ubicación, y una línea de
+  equilibrio calculada aparte a partir de las cargas tal como se ingresaron (Torsión ΣT; Flexión ΣFy,
+  ΣM y ΣFx; Ejes ΣF; Barras ΣFx y ΣFy). Verde con ✓ si cierra; rojo con ⚠ si no (el residuo exacto
+  está en el texto emergente).
+  La ubicación de cada máximo sale de `absMaxAt(vals, xs)` (`shared.js`): valores a menos de 1e-6
+  del máximo cuentan como empate y se toma el primero; si el empate cubre un tramo continuo se informa
+  el tramo (`fmtXAt` → `x = a … b`). Así la x no depende del redondeo de cada navegador.
+- **Celular (≤ 860 px)**: pestañas Datos / Resultados (`mobTab`), barra inferior con el máximo
+  principal, campos de 44 px y Lectura en x fija debajo de las pestañas.
 
 ---
 
-## 7. Sistema Undo/Redo
+## 7. Archivos, autoguardado y enlaces
 
-`fSnapState()` serializa el estado completo a JSON:
-```javascript
-{
-  segs: deep_copy(fSegs),
-  loads: deep_copy(fLoads),
-  supports: deep_copy(fSupports),
-  units: { fUnitLen, fUnitE, fUnitSpan, fUnitForce, ... }
-}
-```
-
-`fPushUndo()` llama a `fSnapState()` y empuja a `fUndoStack` (máx 60). Se invoca **antes** de cualquier operación destructiva (add/delete segmento, carga, apoyo).
-
-`fTrackEdit()` es un debouncer (900ms) que captura cambios en inputs de campo (setters). Permite deshacer ediciones de valores sin generar un snapshot por cada tecla.
-
-`fUndo()` / `fRedo()` mueven entre stacks y llaman `fApplySnap(snap)` que restaura el estado y re-renderiza todo.
-
----
-
-## 8. Persistencia
-
-**Guardar (`fSaveProject`):** serializa `{fSegs, fLoads, fSupports, units, version}` como JSON y dispara descarga del archivo.
-
-**Cargar (`fLoadProject`):** lee el JSON, valida que existan las claves esperadas, restaura el estado con `fApplySnap`-like y re-renderiza. Compatible con proyectos de versiones anteriores siempre que tengan las claves mínimas.
-
-**Exportar PNG (`fExportPNG`):** combina en un canvas off-screen todos los canvas visibles (`cvBeam` + todos los `fcXxx` con datos) y descarga como PNG.
+- **Proyecto (`.json`)**: `*GetProjectData()` / `*ApplyProjectData()` por módulo, con `version` y
+  `module`. Undo/Redo usa esas mismas instantáneas (máximo 60; ediciones de campos agrupadas cada
+  900 ms).
+- **Autoguardado** en `localStorage` al salir o al ocultar la pestaña; se restaura al abrir.
+- **Enlace para compartir**: el JSON se comprime con `CompressionStream('deflate')` y va en base64url
+  en el `#` de la dirección: `#tz=` Torsión, `#fz=` Flexión, `#az=` Axial. Al abrirlo se cambia de
+  módulo y se calcula. Si había un modelo propio autoguardado, se pregunta antes (el anterior queda en
+  Deshacer). El mismo enlace va en el QR de la lámina.
+- **Validación al importar** (archivos y enlaces): `sanitizeProject()` (ids enteros, texto sin
+  caracteres que puedan inyectar código), `validateImport`, `coerceNums`; se rechazan archivos de
+  otro módulo; los enlaces se descomprimen hasta 2 MB como máximo.
+- **Validación antes de calcular**: `tValidate`, `fValidate`, `eValidate` y los controles de Barras
+  dan un mensaje claro en vez de usar valores por defecto; n ≤ 1000 por segmento.
+- **Exportar**: PNG de resultados (`exportResultsPNG`), CSV (`toCSV`), impresión (paleta día) y
+  lámina A4.
 
 ---
 
-## 9. Convenciones de Signo (Resumen)
+## 8. Lámina A4 (`lamina.js`, objeto `LAM`)
 
-| Cantidad | Positivo significa |
-|----------|--------------------|
-| Desplazamiento v | Hacia arriba |
-| Giro θ | Antihorario (↺) |
-| Momento M | Sagging (fibra inferior en tracción) |
-| Cortante V | Fuerza hacia arriba en cara izquierda del corte |
-| Carga puntual P | Hacia arriba |
-| Carga distribuida q | Hacia arriba |
-| Momento puntual M_ext | Antihorario (↺) — UI: ↺+ |
-| ΔT térmico | `T_inf − T_sup`: positivo cuando fibra inferior más caliente → flecha hacia arriba |
-| Reacción R | Hacia arriba (igual que v) |
-| σ | Positivo = tracción |
-
----
-
-## 10. Módulo de Torsión (torsion.js)
-
-Solver FEM 1D para barras bajo torsión. Estructura análoga al módulo de flexión pero más simple:
-- 1 DOF por nodo: ángulo de giro φ (rad)
-- Rigidez elemental: `ke = GJ/le × [1, -1; -1, 1]`
-- Cargas: momentos torsores puntuales, distribuidos, triangulares, polinomiales
-- Condiciones de borde: φ=0 en extremo(s)
-- Resultados: T(x), φ(x), τ_máx(x) = T·r/J
-- Solo secciones circulares macizas y huecas
+- Antes de abrir el diálogo se recalcula el módulo visible, para que datos y resultados salgan del
+  mismo cálculo; con un error en los datos no se abre.
+- Adaptadores por módulo (`LAM._AD.t | f | e | b`): datos del proyecto para el QR, filas de DATOS y
+  RESULTADOS (leídas de las tablas de máximos), diagramas, esquema y, en Barras, las tablas.
+- Hoja de 794 × 1123 px (A4 a 96 ppp); marco 20/10/10/10 mm; letras de al menos 2,5 mm (IRAM 4503);
+  rótulo de 46 mm con título, alumnos, grupo, **ID de cálculo** (hash FNV de los datos y la versión),
+  fecha, versión y QR (corrección M, módulo de 0,42 mm, nunca menos de 0,3 mm). Con más de 4 puntos
+  fijados, o diagramas demasiado bajos, la tabla de puntos pasa a una hoja 2.
+- Paletas `papel` (PDF y PNG claro) o `noche` (PNG oscuro), cambiadas dentro de una sola llamada
+  sincrónica para que la pantalla no parpadee.
+- PNG a 300 ppp con las letras embebidas; PDF vectorial con jsPDF + svg2pdf.js y TTF recortados
+  (`assets/fonts/pdf/`): Geist, Geist Mono, osifont y DejaVu Sans para griegas, flechas, ✓ y ⚠.
+- Desde una copia local (file:, localhost, redes privadas) el QR apunta a
+  `https://mm1fem.netlify.app/`, porque un celular no puede abrir la dirección local.
 
 ---
 
-## 10b. Módulo Axial (axial.js)
+## 9. Validación
 
-Dos sub-módulos conmutados con `switchAxialSub('ejes'|'barras')`. Unidades propias mediante cinco selectores independientes (`aUnitForce`, `aUnitLen`, `aUnitDim`, `aUnitE`, `aUnitStress`) con tablas `_aForce`/`_aLen`/`_aDim`/`_aE`/`_aStress` y helpers `aFtoSI`/`aFfromSI`, etc.
-
-### 10b.1 Sub-módulo Ejes (barra escalonada 1D) — `eSolve()`
-
-- 1 DOF por nodo (desplazamiento axial u). Rigidez elemental `k = EA/le`.
-- Secciones variables (cónicas) y compuestas; `eGetEAAt(s, xm)` interpola EA a lo largo del segmento.
-- Cargas: puntual (`pun`), distribuida (`dis`), triangular (`tri`) y térmica (`temp`).
-- **Contacto con holguras (gaps):** `eGaps[]` (holguras internas entre segmentos) y `eGapA`/`eGapB` (holguras de extremo). Cada gap interno duplica su nodo en dos DOFs (k_L, k_R). Resolución en **dos fases**:
-  1. Se resuelve con todas las holguras abiertas (sin contacto).
-  2. Para cada gap cuyo cierre se supera (`u_L − u_R ≥ Δ`, o el extremo alcanza su tope), se impone restricción master-slave (`u_R = u_L − Δ`) o desplazamiento de extremo prescrito, y se re-resuelve.
-- Post-proceso: `N = N_raw − N_thermal` (se descuenta la fuerza térmica ficticia), `σ = N/A`, `ε = σ/E`. Reacciones según condición de borde (F=fijo, S=resorte, libre=null).
-
-### 10b.2 Sub-módulo Barras (truss plano 2D) — `bSolve()`
-
-- 2 DOF por nodo (u, v). Matriz elemental `EA/L · [c²,cs,…]` rotada por cosenos directores.
-- Estado: `bNodes`, `bBars`, `bSupports`, `bLoads`.
-- Apoyos: `pin` (fija u y v), `rollerH` (fija v), `rollerV` (fija u). Prestrain / defecto de montaje por barra vía `bar.delta`.
-- Ensamblado global de `nDOF = 2·nNodos`; se arma el subsistema de DOFs libres y se resuelve con `luSolve` (denso). Reacciones recuperadas como `K·u − F`.
-- Resultados por barra: `N`, `σ = N/A`, elongación. Dibujo del truss deformado en `bDrawTruss`.
-
-### 10b.3 Persistencia
-
-`aSaveProject()` serializa ambos sub-módulos a JSON; `aLoadProject(file)` lo restaura. (El enlace compartible por URL existe solo en Flexión.)
+- `tests/bateria/*.json`: ejercicios de la cátedra con `_fuente` y `_esperado`. La tabla de
+  `tests/bateria/README.md` compara referencia y resultado de la app (errores de 0,000 % en casi todos
+  los casos; donde la resolución de la hoja tenía un error, la referencia es la solución exacta).
+- Los casos F-FC-* son verificaciones en forma cerrada con 2 a 4 elementos; A-HOL-* cubren holguras.
+- La interfaz se prueba de forma automática en Chromium y en WebKit (WebKitGTK, el motor de Safari),
+  en escritorio y a ancho de celular: carga de cada caso, cálculo sin errores, mismos resultados en
+  ambos motores, enlace, Lectura en x, lámina PNG y PDF (con lectura del QR) y manual. Firefox y los
+  celulares reales se prueban a mano.
 
 ---
 
-## 11. Extensibilidad — Cómo Agregar un Nuevo Módulo
+## 10. Dependencias y licencias
 
-Los tres módulos actuales (Torsión, Flexión, Axial) siguen el mismo patrón. Para agregar otro:
+| Componente | Versión | Uso | Licencia |
+|---|---|---|---|
+| jsPDF | 4.2.1 | PDF de la lámina | MIT |
+| svg2pdf.js | 2.9.0 | SVG → PDF vectorial | MIT |
+| qrcode-generator (Kazuhiko Arase) | 2.0.4 | QR del rótulo | MIT |
+| Geist, Geist Mono (Vercel) | 1.9.2 | Letras de la interfaz | SIL OFL 1.1 |
+| osifont | lgpl3fe | Rótulos y cotas | GNU LGPL v3 con excepción de fuentes |
+| DejaVu Sans (recorte) | — | Caracteres que faltan en el PDF | Licencia Bitstream Vera (cambios DejaVu de dominio público) |
 
-1. **HTML:** agregar `<div id="moduleXxx" class="main" style="display:none">` con la estructura aside/results, y un botón en `.mod-bar`.
-2. **JS:** crear `js/xxx.js` con estado **prefijado** (no contaminar globals de otros módulos) + solver + render. `axial.js` es la referencia para un archivo con varios sub-módulos.
-3. **main.js:** extender `switchModule()` (toggle de display + clase activa + redibujo diferido con `setTimeout`) y llamar a `xInit()`.
-4. **index.html:** agregar `<script src="js/xxx.js">` antes de `main.js`.
-5. **shared.js:** las utilidades `luSolve`, `bandedSolve`, `evalExpr`, `parseSci`, `sciField` ya están disponibles.
-
-> Nota histórica: además del módulo Axial standalone, persiste un sub-solver axial dentro de `fSolve()` (flexion.js) que resuelve el sistema de barra en paralelo a la flexión cuando hay cargas axiales o apoyos con `restrictU`.
-
----
-
-## 12. Dependencias Externas
-
-| Librería | Versión | Uso |
-|----------|---------|-----|
-| Chart.js | 4.4.1 | Todas las gráficas interactivas |
-| chartjs-plugin-annotation | 3.0.1 | Línea y=0 en gráficas |
-| Google Fonts (DM Mono, DM Sans) | — | Tipografía |
-
-Sin bundler, sin transpilación, sin node_modules. El proyecto corre directamente en el navegador abriendo `index.html`.
+Detalle en `vendor/README.md`, `assets/fonts/README.md` y `assets/fonts/pdf/README.md`.
 
 ---
 
-*Documentación generada en sesión de desarrollo — Abril 2026 · Actualizada Junio 2026 (módulo Axial, assets externos).*
+## 11. Cómo agregar un módulo
+
+1. **HTML:** `<div id="moduleXxx" class="main" style="display:none">` con aside y resultados, y un
+   botón en `.mod-bar`.
+2. **JS:** `js/xxx.js` con estado **con prefijo** propio, solver y render. `axial.js` es la referencia
+   para un archivo con submódulos.
+3. **main.js:** extender `switchModule()` (mostrar/ocultar, clase activa, redibujo diferido) y llamar
+   a `xInit()`; sumar el prefijo en `hdrAction` (`xSaveProject`, `xShareLink`, `xExportPNG`…).
+4. **index.html:** `<script src="js/xxx.js">` antes de `lamina.js` y `main.js`.
+5. Reutilizar `shared.js` (`parseSci`, `sciField`, `evalExpr`, `luSolve`, `bandedSolve`, `fmtSI`,
+   `lectInit`, `createUndoManager`) y, para la lámina, agregar un adaptador en `LAM._AD`.
+
+---
+
+## 12. Historial
+
+- **4.0 (diciembre 2026):** rediseño completo de la interfaz (modo día y noche, letras propias,
+  paneles de datos en una columna, esquemas SVG con rótulos sin superposición, diagramas propios en
+  lugar de Chart.js, Lectura en x, Máximos y verificación, versión para celular); Axial Barras
+  rehecho; enlaces comprimidos; lámina A4 en PDF y PNG con QR; manual nuevo para los tres módulos.
+- **3.6 (junio 2026):** módulo Axial (Ejes y Barras), capturas del manual como archivos externos.

@@ -197,25 +197,47 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') saveAllAutosave();
 });
 
+// Al abrir, el manual va a la sección del módulo en pantalla
+const MANUAL_SEC = { torsion: 'ms-t1', flexion: 'ms-f1', axial: 'ms-a1' };
 function openManual(){
   document.getElementById('manualOverlay').classList.add('open');
   document.getElementById('manualDrawer').classList.add('open');
   document.body.style.overflow = 'hidden';
+  let id = MANUAL_SEC[currentModule] || 'ms0';
+  if (currentModule === 'axial' && typeof aCurSub !== 'undefined' && aCurSub === 'barras') id = 'ms-a2';
+  const a = document.querySelector(`.manual-nav-item[href="#${id}"]`);
+  if (a) mnav(a, true);
+  const c = document.querySelector('#manualDrawer .manual-drawer-close');
+  if (c) c.focus({ preventScroll: true });
 }
 function closeManual(){
+  const d = document.getElementById('manualDrawer');
+  if (!d.classList.contains('open')) return;
   document.getElementById('manualOverlay').classList.remove('open');
-  document.getElementById('manualDrawer').classList.remove('open');
+  d.classList.remove('open');
   document.body.style.overflow = '';
 }
 document.addEventListener('keydown', e => { if(e.key === 'Escape') closeManual(); });
 
-function mnav(el){
+function mnav(el, instant){
   document.querySelectorAll('.manual-nav-item').forEach(a => a.classList.remove('on'));
   el.classList.add('on');
+  mnavReveal(el);
   const target = document.querySelector(el.getAttribute('href'));
   if(target){
-    document.getElementById('manualContent').scrollTo({top: target.offsetTop - 16, behavior:'smooth'});
+    const mc = document.getElementById('manualContent');
+    mc.scrollTo({top: target.offsetTop - mc.offsetTop - 16, behavior: instant ? 'auto' : 'smooth'});
   }
+  return false;   // no cambia el # de la dirección (lo usan los enlaces compartidos)
+}
+
+// En el celular el índice es una tira horizontal: que el ítem activo quede a la vista
+function mnavReveal(el){
+  const nav = document.getElementById('manualNav');
+  if (!nav || nav.scrollWidth <= nav.clientWidth + 1) return;
+  const l = el.offsetLeft - nav.offsetLeft, r = l + el.offsetWidth;
+  if (l < nav.scrollLeft + 8) nav.scrollLeft = Math.max(0, l - 24);
+  else if (r > nav.scrollLeft + nav.clientWidth - 8) nav.scrollLeft = r - nav.clientWidth + 24;
 }
 
 // Update nav highlight on scroll inside drawer
@@ -226,11 +248,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const sections = mc.querySelectorAll('h2[id]');
     let current = null;
     sections.forEach(s => {
-      if(s.offsetTop - mc.scrollTop <= 60) current = s.id;
+      if(s.offsetTop - mc.offsetTop - mc.scrollTop <= 40) current = s.id;
     });
     if(current){
       document.querySelectorAll('.manual-nav-item').forEach(a => {
-        a.classList.toggle('on', a.getAttribute('href') === '#' + current);
+        const on = a.getAttribute('href') === '#' + current;
+        if (on && !a.classList.contains('on')) mnavReveal(a);
+        a.classList.toggle('on', on);
       });
     }
   });
