@@ -259,3 +259,31 @@ function hdrToggleExport(force) {
 }
 document.addEventListener('click', e => { if (!e.target.closest('.hdr-exp')) hdrToggleExport(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = document.getElementById('hdrExpMenu'); if (m && !m.hidden) { hdrToggleExport(false); document.getElementById('hdrExpBtn').focus(); } } });
+
+// ── CELULAR (≤ 860 px): pestañas Datos / Resultados y barra inferior ──
+// Módulos con la clase has-mob: <p>MobTabD / <p>MobTabR, <p>MobBar, <p>MobMax
+// (p = t Torsión, f Flexión). Al calcular se pasa a Resultados; desde Datos la barra
+// inferior muestra el máximo principal y vuelve a los resultados.
+const MOB_MOD = { t: 'moduleTorsion', f: 'moduleFlexion', a: 'moduleAxial' };
+function isMobileW() { return window.matchMedia('(max-width: 860px)').matches; }
+function mobHasData(p) { return p === 't' ? !!lastSolveData : p === 'f' ? !!fLastSolveData : false; }
+function mobTab(p, t) {
+  const m = document.getElementById(MOB_MOD[p]);
+  if (!m) return;
+  const res = t === 'res';
+  m.classList.toggle('mob-res', res);
+  const d = document.getElementById(p + 'MobTabD'), r = document.getElementById(p + 'MobTabR');
+  if (d) { d.setAttribute('aria-selected', String(!res)); d.tabIndex = res ? -1 : 0; }
+  if (r) { r.setAttribute('aria-selected', String(res)); r.tabIndex = res ? 0 : -1; }
+  updateMobBar(p);
+  if (isMobileW()) {
+    const top = m.getBoundingClientRect().top + window.scrollY - 4;
+    if (window.scrollY > top) window.scrollTo(0, top);
+    if (res && mobHasData(p)) requestAnimationFrame(() => { if (p === 't') drawShaftDiagram(); else if (p === 'f') drawBeamDiagram(); });
+  }
+}
+function updateMobBar(p) {
+  const bar = document.getElementById(p + 'MobBar'), m = document.getElementById(MOB_MOD[p]);
+  if (!bar || !m) return;
+  bar.hidden = !(mobHasData(p) && !m.classList.contains('mob-res'));
+}

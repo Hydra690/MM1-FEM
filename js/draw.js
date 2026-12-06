@@ -141,7 +141,7 @@ const DGChart = (() => {
       const ytxt = ytk.map(v => (sy.ticks && sy.ticks.callback) ? sy.ticks.callback(v) : tickTxt(v, ytk.length > 1 ? ytk[1] - ytk[0] : 1));
       const lay = this.options.layout || {};
       const left = lay.padLeft || (12 + Math.max(2, ...ytxt.map(s => String(s).length)) * 10 * CW);   // padLeft: alinea con el esquema
-      const P = { l: left, r: W - 14, t: 10, b: H - 24 };
+      const P = { l: left, r: W - (lay.padRight || 14), t: 10, b: H - 24 };
       const rev = !!sy.reverse;
       const X = x => P.l + (P.r - P.l) * (x - x0) / (x1 - x0);
       const Y = y => rev ? P.t + (P.b - P.t) * (y - y0) / (y1 - y0) : P.b - (P.b - P.t) * (y - y0) / (y1 - y0);
@@ -520,5 +520,28 @@ const DGSym = (() => {
     };
   }
   Labeler.log = [];
-  return { arrow, par, ground, emp, art, mov, springV, springR, guide, cota, Labeler, line, FONT, esc };
+
+  // Anillo de par en perspectiva alrededor de un eje horizontal (Torsión): un solo trazo que
+  // arranca atrás (abajo), pasa por detrás y por arriba del eje y baja por delante; la punta
+  // queda adelante-abajo (≈ −55°). positive = vector según +x (regla de la mano derecha).
+  // Devuelve { back, front }: back va antes de dibujar el eje (queda tapado), front después.
+  function ring3d(X, yb, ry, positive, c, sw, halo, Lh = 11, Wh = 9) {
+    const rx = 0.34 * ry;
+    const P = (a, dr = 0) => [X + (rx + dr) * Math.cos(a * Math.PI / 180), yb - (ry + dr) * Math.sin(a * Math.PI / 180)];
+    const A = a => positive ? a : -a;
+    const S = ps => ps.map(p => r1(p[0]) + ',' + r1(p[1])).join(' ');
+    const bk = []; for (let i = 0; i <= 40; i++) bk.push(P(A(245 - 155 * i / 40)));
+    const back = `<polyline points="${S(bk)}" fill="none" stroke="${c}" stroke-width="${r1(sw * 0.85)}" stroke-linecap="round" opacity=".5"/>`;
+    const aEnd = -55; let acc = 0, a = aEnd, prev = P(A(a));
+    while (acc < Lh && a < 90) { a += 0.5; const q = P(A(a)); acc += Math.hypot(q[0] - prev[0], q[1] - prev[1]); prev = q; }
+    const aBase = a;
+    const fr = []; for (let i = 0; i <= 50; i++) fr.push(P(A(90 + (aBase - 1.5 - 90) * i / 50)));
+    const o = [], inn = [];
+    for (let i = 0; i <= 11; i++) { const t = i / 11, aa = A(aBase + (aEnd - aBase) * t); o.push(P(aa, Wh / 2 * (1 - t))); inn.unshift(P(aa, -Wh / 2 * (1 - t))); }
+    const front = (halo ? `<polyline points="${S(fr)}" fill="none" stroke="${halo}" stroke-width="${r1(sw + 3.5)}" stroke-linecap="round"/>` : '') +
+      `<polyline points="${S(fr)}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round"/>` +
+      `<polygon points="${S(o.concat(inn.slice(1)))}" fill="${c}"${halo ? ` stroke="${halo}" stroke-width="1" paint-order="stroke"` : ''} stroke-linejoin="round"/>`;
+    return { back, front, box: [X - rx - 5, yb - ry - 6, X + rx + 7, yb + ry + 6] };
+  }
+  return { arrow, par, ground, emp, art, mov, springV, springR, guide, cota, Labeler, line, ring3d, FONT, esc };
 })();

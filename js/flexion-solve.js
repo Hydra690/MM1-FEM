@@ -757,7 +757,7 @@ function fSolve() {
 
   _fSecCache = null;   // release solve cache so interactive features recompute freely
 
-  setTimeout(() => drawBeamDiagram(), 60);
+  setTimeout(() => { drawBeamDiagram(); if (LECT.f) { LECT.f.x = xMMax; fReadX = null; lectRender('f'); } }, 60);
 
   // Recompute rasante if a cut was already set
   if (fRasYcut !== null) setTimeout(fComputeRasante, 80);

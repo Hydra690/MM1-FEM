@@ -78,27 +78,32 @@
 </div>
 
 <!-- ═══════════ TORSION MODULE ═══════════════════════════════ -->
-<div id="moduleTorsion" class="main">
-<aside>
-  <div id="tUnitPanel"></div>
-
-  <div class="tabs">
-    <button class="tab on" onclick="switchTab('geo',this)">Geometría</button>
-    <button class="tab" onclick="switchTab('loads',this)">Cargas</button>
-  </div>
-
+<div id="moduleTorsion" class="main has-mob">
+<div class="mob-tabs" role="tablist" aria-label="Torsión: datos o resultados">
+  <button type="button" role="tab" id="tMobTabD" aria-selected="true" aria-controls="tAside" onclick="mobTab('t','datos')">Datos</button>
+  <button type="button" role="tab" id="tMobTabR" aria-selected="false" aria-controls="resPanel" tabindex="-1" onclick="mobTab('t','res')">Resultados</button>
+</div>
+<div class="mob-bar" id="tMobBar" hidden>
+  <span id="tMobMax"></span>
+  <button type="button" class="hbtn hbtn-a" onclick="mobTab('t','res')">Ver resultados &#x2192;</button>
+</div>
+<!-- TORSION ASIDE — una sola columna: estado, eje, extremos, segmentos, cargas -->
+<aside class="f-aside" id="tAside">
   <div class="aside-body">
-    <div id="t-geo">
-      <div class="sec">
-        <p class="sec-t">Parámetros globales</p>
-        <div class="r2">
+    <div id="tEstado" class="estado" role="status"></div>
+    <div id="tUnitPanel"></div>
+
+    <section class="sec">
+      <div class="sec-h"><h3 class="sec-t">Eje</h3></div>
+      <div class="r2">
           <div class="f"><div class="tip-wrap"><label id="lblL">Longitud L (m)</label><span class="tip-icon" tabindex="0">?</span><div class="tip-bubble"><strong>Longitud total del eje.</strong> Se calcula automáticamente como la suma de los segmentos. x = 0 extremo A, x = L extremo B.</div></div><input type="text" id="iL" value="0.312 m" readonly style="background:var(--bg3);color:var(--txt3);cursor:default;border-color:var(--brd)"></div>
           <div class="f"><div class="tip-wrap"><label>Elementos/segmento</label><span class="tip-icon" tabindex="0">?</span><div class="tip-bubble"><strong>Número de elementos finitos por segmento.</strong> Más elementos = mayor precisión. Recomendado: 20–50 para uso normal, 100+ para alta precisión. Aumenta el tiempo de cálculo.</div></div><input type="number" id="iN" value="30" step="1" min="2" max="200"></div>
         </div>
-        <div class="r1">
-          <div class="f">
-            <div class="tip-wrap"><label>Condición de borde</label><span class="tip-icon" tabindex="0">?</span><div class="tip-bubble"><strong>Define los apoyos en los extremos del eje.</strong> Empotrado: ángulo de giro φ = 0. Libre: torque interno T = 0. Resorte: apoyo elástico con rigidez torsional K (N·m/rad).</div></div>
-            <select id="iBC" onchange="renderBCFields()">
+    </section>
+
+    <section class="sec">
+      <div class="sec-h"><h3 class="sec-t">Extremos</h3></div>
+                  <select id="iBC" hidden aria-hidden="true" tabindex="-1" onchange="renderBCFields()">
               <option value="FF">Empotrado — Empotrado</option>
               <option value="FC">Empotrado — Libre</option>
               <option value="SF">Resorte — Libre</option>
@@ -106,37 +111,28 @@
               <option value="SC">Resorte — Empotrado</option>
               <option value="SS">Resorte — Resorte</option>
             </select>
-          </div>
-        </div>
-        <div id="bcExtra" class="r2" style="display:none;margin-top:8px"></div>
-      </div>
+      <div id="tEnds" class="ri-list"></div>
+    </section>
 
-      <div class="sec">
-        <p class="sec-t">Segmentos — sección y material</p>
-        <canvas class="seg-bar" id="cvSeg"></canvas>
-        <div id="cSeg"></div>
-        <button class="btn btn-g btn-add-sm" onclick="addSeg()">+ segmento</button>
-        <p class="subhint">Puedes ajustar los límites internos de cada segmento. El primero inicia en 0 y el último termina en L.</p>
-      </div>
-    </div>
+    <section class="sec">
+      <div class="sec-h"><h3 class="sec-t">Segmentos y sección</h3><button class="sec-add" type="button" onclick="addSeg()">+ Segmento</button></div>
+      <canvas class="seg-bar" id="cvSeg"></canvas>
+      <div id="cSeg"></div>
+      <p class="subhint">Podés ajustar los límites internos de cada segmento. El primero empieza en 0 y el último termina en L.</p>
+    </section>
 
-    <div id="t-loads" style="display:none">
-      <div class="sec">
-        <p class="sec-t">Agregar carga</p>
-        <div class="brow">
-          <button class="btn btn-g" onclick="addLoad('pun')">&#x2022; Puntual</button>
-          <button class="btn btn-g" onclick="addLoad('dis')">&#x2014; Distribuida</button>
-          <button class="btn btn-g" onclick="addLoad('tri')">&#x25BD; Triangular</button>
-          <button class="btn btn-g" onclick="addLoad('pol')">&#x7e; Polinomio</button>
-        </div>
+    <section class="sec">
+      <div class="sec-h"><h3 class="sec-t">Cargas</h3></div>
+      <div id="cLoad" class="ri-list"></div>
+      <p id="hLoad" class="hint">Sin cargas. Agregá al menos una.</p>
+      <div class="add-chips" role="group" aria-label="Agregar carga">
+        <span class="add-chips-l">Agregar:</span>
+        <button type="button" class="chip-add" onclick="addLoad('pun')">Puntual</button>
+        <button type="button" class="chip-add" onclick="addLoad('dis')">Distribuida</button>
+        <button type="button" class="chip-add" onclick="addLoad('tri')">Triangular</button>
+        <button type="button" class="chip-add" onclick="addLoad('pol')">Polinomio</button>
       </div>
-
-      <div class="sec">
-        <p class="sec-t">Cargas definidas</p>
-        <div id="cLoad"></div>
-        <p id="hLoad" class="hint">Sin cargas. Agrega al menos una.</p>
-      </div>
-    </div>
+    </section>
   </div>
 
   <div class="aside-foot">
@@ -146,7 +142,7 @@
       <input id="tLoadInput" type="file" accept=".json" style="display:none" onchange="tLoadProject(this.files[0]);this.value=''">
     </div>
     <div id="errBox" class="err"></div>
-    <button class="btn btn-a btn-full" onclick="solve()">Calcular &#x2192;</button>
+    <button class="btn btn-a btn-full" onclick="tSolveUI()">Calcular &#x2192;</button>
   </div>
 </aside>
 
@@ -161,7 +157,13 @@
     </div>
   </div>
 
-  <div class="beam-wrap" style="margin-bottom:8px"><canvas id="cvShaft" style="width:100%;display:block"></canvas></div>
+  <div class="beam-card t-scheme-card">
+    <div class="beam-head">
+      <p class="beam-title"><span class="dot" style="background:var(--acc)"></span>Esquema del eje</p>
+      <span id="tShaftBadge" class="scheme-badge">—</span>
+    </div>
+    <div id="tShaft" class="f-scheme"></div>
+  </div>
 
   <div id="emptyState" class="empty">
     <svg width="56" height="56" viewBox="0 0 56 56" fill="none" opacity=".2">
@@ -178,6 +180,9 @@
   </div>
 
   <div id="resContent" style="display:none">
+    <div class="resumen" id="mrow"></div>
+    <div class="mostrar" id="tShow" role="group" aria-label="Diagramas a mostrar"></div>
+    <div class="lect-card" id="tLect" role="group" aria-label="Lectura en x"></div>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
       <div style="display:flex;gap:8px 18px;flex-wrap:wrap;align-items:center">
         <label class="disc-switch" title="Muestra los nodos y elementos finitos con que se resolvió el eje">
@@ -194,31 +199,25 @@
       <button class="btn btn-g" onclick="clearSelections()">Limpiar selección</button>
     </div>
 
-    <div class="mrow" id="mrow"></div>
-    <canvas class="seg-bar" id="cvRes" style="height:44px;margin-bottom:8px"></canvas>
 
-    <div class="cgrid">
-      <div class="cc wide">
-        <p class="ct"><span class="dot" style="background:var(--teal)"></span>Carga distribuida <span class="sym">q(x)</span> — <span class="sym" id="ulQ">N·m/m</span></p>
-        <div class="cw" style="height:100px"><div id="cQ" class="dg-host"></div></div>
-      </div>
-
-      <div class="cc">
+    <div class="flex-charts" id="tCharts">
+      <div class="cc" data-k="T">
         <p class="ct"><span class="dot" style="background:var(--blue)"></span>Momento torsor <span class="sym">T(x)</span> — <span class="sym" id="ulT">N·m</span></p>
         <div class="cw" style="height:190px"><div id="cT" class="dg-host"></div></div>
       </div>
-
-      <div class="cc">
+      <div class="cc" data-k="phi">
         <p class="ct"><span class="dot" style="background:var(--green)"></span>Ángulo de giro <span class="sym">&#x3C6;(x)</span> — <span class="sym">mrad</span></p>
         <div class="cw" style="height:190px"><div id="cPhi" class="dg-host"></div></div>
       </div>
-
-      <div class="cc">
+      <div class="cc" data-k="tau">
         <p class="ct"><span class="dot" style="background:var(--red)"></span>Esfuerzo de corte <span class="sym">&#x3C4;(x)</span> — <span class="sym" id="ulTau">MPa</span></p>
         <div class="cw" style="height:190px"><div id="cTau" class="dg-host"></div></div>
       </div>
-
-      <div class="cc">
+      <div class="cc" data-k="q">
+        <p class="ct"><span class="dot" style="background:var(--teal)"></span>Carga distribuida <span class="sym">q(x)</span> — <span class="sym" id="ulQ">N·m/m</span></p>
+        <div class="cw" style="height:100px"><div id="cQ" class="dg-host"></div></div>
+      </div>
+      <div class="cc" data-k="GJ">
         <p class="ct"><span class="dot" style="background:var(--purple)"></span>Rigidez <span class="sym">GJ(x)</span> — <span class="sym" id="ulGJ">kN·m²</span></p>
         <div class="cw" style="height:190px"><div id="cGJ" class="dg-host"></div></div>
       </div>
@@ -271,10 +270,9 @@
       <p class="stp-hint">Haz click en cualquier gráfico para inspeccionar la sección en ese x &nbsp;·&nbsp; Hover/click sobre el diagrama τ(r) para leer valores</p>
     </div>
 
-    <div class="bgrid">
-      <div class="ic"><p class="it">Reacciones</p><div id="tReact"></div></div>
-      <div class="ic"><p class="it">Equilibrio</p><div id="tEq"></div></div>
-      <div class="ic"><p class="it">Máximos</p><div id="tMax"></div></div>
+    <div class="maxv-card">
+      <h3 class="maxv-t">Máximos y verificación</h3>
+      <div id="tTMaxV"></div>
     </div>
   </div>
 
@@ -292,7 +290,7 @@
 </div><!-- /moduleTorsion -->
 
 <!-- ═══════════ FLEXION MODULE ════════════════════════════════ -->
-<div id="moduleFlexion" class="main" style="display:none">
+<div id="moduleFlexion" class="main has-mob" style="display:none">
 <div class="mob-tabs" role="tablist" aria-label="Flexión: datos o resultados">
   <button type="button" role="tab" id="fMobTabD" aria-selected="true" aria-controls="fAside" onclick="fMobTab('datos')">Datos</button>
   <button type="button" role="tab" id="fMobTabR" aria-selected="false" aria-controls="fResPanel" tabindex="-1" onclick="fMobTab('res')">Resultados</button>
@@ -405,6 +403,7 @@
 
     <!-- Diagramas a mostrar (se recuerda la elección) -->
     <div class="mostrar" id="fShow" role="group" aria-label="Diagramas a mostrar"></div>
+    <div class="lect-card" id="fLect" role="group" aria-label="Lectura en x"></div>
 
     <!-- Beam visualizer -->
     <div class="beam-card">

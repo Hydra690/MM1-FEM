@@ -522,51 +522,71 @@ function drawSegBar(cvId) {
 }
 
 // ── BC FIELDS ─────────────────────────────────────────────────
+// Filas de los extremos A y B (reemplazan al selector "Condición de borde", que queda
+// oculto: iBC() y los archivos siguen usando los mismos códigos FF, FC, FS, SF, SC, SS).
+const T_BC_CODE = { 'emp|emp': 'FF', 'emp|libre': 'FC', 'emp|res': 'FS', 'res|libre': 'SF', 'res|emp': 'SC', 'res|res': 'SS' };
+function tSetEnd(end, kind) {
+  const k = tSupportKinds(iBC());
+  const A = end === 'A' ? kind : k.A, B = end === 'B' ? kind : k.B;
+  const code = T_BC_CODE[A + '|' + B];
+  if (!code || code === iBC()) return;
+  tPushUndo();
+  document.getElementById('iBC').value = code;
+  renderBCFields();
+}
+function tRenderEnds() {
+  const el = document.getElementById('tEnds');
+  if (!el) return;
+  const k = tSupportKinds(iBC());
+  const chip = (end, kind, txt, on, title) =>
+    `<button type="button" class="chip${on ? ' on' : ''}" aria-pressed="${on}" onclick="tSetEnd('${end}','${kind}')"${title ? ` title="${title}"` : ''}>${txt}</button>`;
+  const name = kd => kd === 'emp' ? 'Empotrado' : kd === 'res' ? 'Resorte de giro' : 'Libre';
+  const sub = kd => kd === 'emp' ? 'φ = 0' : kd === 'res' ? 'T = k·φ' : 'T = 0';
+  const row = (end, x, kd, opts) => `<div class="ri">
+      <div class="ri-h"><span class="ri-tag">${end}</span><span class="ri-name">${name(kd)}<span class="ri-sub">${sub(kd)}<span class="ri-at">${x}</span></span></span><span></span></div>
+      <div class="ri-chips">${opts}</div>
+      <div id="tK${end}box"></div>
+    </div>`;
+  el.innerHTML =
+    row('A', 'x = 0', k.A, chip('A', 'emp', 'Empotrado', k.A === 'emp') + chip('A', 'res', 'Resorte', k.A === 'res')) +
+    row('B', 'x = L', k.B, chip('B', 'emp', 'Empotrado', k.B === 'emp') + chip('B', 'libre', 'Libre', k.B === 'libre') + chip('B', 'res', 'Resorte', k.B === 'res'));
+}
+
 function renderBCFields() {
   const bc = iBC();
-  const box = document.getElementById('bcExtra');
-  if (!box) return;
-
   const u = currentUnits;
   const defK = u.defaultSpringK;
-
-  let html = '';
-
-  // Spring at A: SF, SC, SS
-  if (bc === 'SF' || bc === 'SC' || bc === 'SS') {
-    const prevKA = parseSci(document.getElementById('iKA')?.value);
-    const valKA  = isNaN(prevKA) ? defK : prevKA;
-    html += sciField({
-      label: `Rigidez torsional K_A (${u.unitSpringK})`,
-      value: valKA,
-      id: 'iKA',
-      min: 0,
-      onChangeFn: `/* stored via id */`
-    });
-  }
-
-  // Spring at B: FS, SS
-  if (bc === 'FS' || bc === 'SS') {
-    const prevKB = parseSci(document.getElementById('iKB')?.value);
-    const valKB  = isNaN(prevKB) ? defK : prevKB;
-    html += sciField({
-      label: `Rigidez torsional K_B (${u.unitSpringK})`,
-      value: valKB,
-      id: 'iKB',
-      min: 0,
-      onChangeFn: `/* stored via id */`
-    });
-  }
-
-  // Fixed at B: SC
-  if (bc === 'SC') {
-    html += `<div class="f seg-ghost"><label>Extremo B</label><input type="text" value="Empotrado" disabled></div>`;
-  }
-
-  box.innerHTML = html;
-  box.style.display = html ? '' : 'none';
-  setTimeout(initSciBadges, 0);
+  // valores de K escritos antes de rehacer las filas
+  const prevKA = parseSci(document.getElementById('iKA')?.value);
+  const prevKB = parseSci(document.getElementById('iKB')?.value);
+  tRenderEnds();
+  const kIn = (id, v) => fRiF(`k<sub>${id.slice(-1)}</sub>`, fRiTxt(v, 'tTrackEdit();drawShaftDiagram()', `id="${id}" class="spring" aria-label="Rigidez del resorte de giro en ${id.slice(-1)}"`), u.unitSpringK);
+  const k = tSupportKinds(bc);
+  const boxA = document.getElementById('tKAbox'), boxB = document.getElementById('tKBbox');
+  if (boxA) boxA.innerHTML = k.A === 'res' ? kIn('iKA', isNaN(prevKA) ? defK : prevKA) : '';
+  if (boxB) boxB.innerHTML = k.B === 'res' ? kIn('iKB', isNaN(prevKB) ? defK : prevKB) : '';
+  tUpdateEstado();
   drawShaftDiagram();
+}
+
+// ── ESTADO DEL MODELO (cartel arriba del panel de datos) ──
+// Una ecuación (ΣT = 0); incógnitas: la reacción de A (siempre restringido) y la de
+// B si está empotrado o con resorte.
+function tUpdateEstado() {
+  const el = document.getElementById('tEstado');
+  if (!el) return;
+  const k = tSupportKinds(iBC());
+  const deg = (k.B === 'libre' ? 1 : 2) - 1;
+  const nS = (k.A === 'res' ? 1 : 0) + (k.B === 'res' ? 1 : 0);
+  const parts = [deg ? `Hiperestática (grado ${deg})` : 'Isostática'];
+  if (k.A === 'emp' && k.B === 'emp') parts.push('empotrado en ambos extremos');
+  else if (k.B === 'libre') parts.push(k.A === 'emp' ? 'empotrado en A, libre en B' : 'resorte en A, libre en B');
+  if (nS) parts.push(nS === 1 ? '1 apoyo elástico' : '2 apoyos elásticos');
+  const cls = loads.length ? 'ok' : 'warn';
+  if (!loads.length) parts.push('sin cargas');
+  const ico = cls === 'ok' ? '<path d="M20 6 9 17l-5-5"/>' : '<path d="M12 8v5"/><path d="M12 16.5v.5"/><circle cx="12" cy="12" r="9.5"/>';
+  el.className = 'estado ' + cls;
+  el.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">${ico}</svg><span>${parts.join(' · ')}</span>`;
 }
 
 function getKA() {
@@ -617,8 +637,27 @@ function setLoad(id, field, val) {
     const n = typeof val === 'number' ? val : parseSci(String(val));
     l[field] = isNaN(n) ? (typeof val === 'string' ? +val : 0) : n;
   }
+  tUpdateLoadSummary(l);
   clearTimeout(_tShaftRedrawTimer);
   _tShaftRedrawTimer = setTimeout(drawShaftDiagram, 120);
+}
+
+const T_LOAD_INFO = { pun: { tag: 'T', name: 'Puntual' }, dis: { tag: 't', name: 'Distribuida' }, tri: { tag: 't', name: 'Triangular' }, pol: { tag: 't(x)', name: 'Polinomio' } };
+function tLoadSummary(l) {
+  const u = currentUnits;
+  const at = l.tipo === 'pun' ? `x = ${fmtX(+l.x || 0)} m` : `${fmtX(+l.xa || 0)} → ${fmtX(l.xb != null ? +l.xb : iL())} m`;
+  let det;
+  if (l.tipo === 'pun') det = `${fmtSI(+l.val || 0)} ${u.unitMoment}`;
+  else if (l.tipo === 'dis') det = `${fmtSI(+l.val || 0)} ${u.unitMomentPerLen}`;
+  else if (l.tipo === 'tri') det = `${fmtSI(+l.va || 0)} → ${fmtSI(+l.vb || 0)} ${u.unitMomentPerLen}`;
+  else det = u.unitMomentPerLen;
+  return { det, at };
+}
+function tUpdateLoadSummary(l) {
+  const el = document.getElementById('tLsum' + l.id);
+  if (!el) return;
+  const { det, at } = tLoadSummary(l);
+  el.innerHTML = `${escHtml(det)}<span class="ri-at">${escHtml(at)}</span>`;
 }
 
 function renderLoads() {
@@ -626,44 +665,26 @@ function renderLoads() {
   document.getElementById('hLoad').style.display = loads.length ? 'none' : 'block';
   drawShaftDiagram();
   document.getElementById('cLoad').innerHTML = loads.map(l => {
-    const bcls = l.tipo === 'pun' ? 'b-pun' : l.tipo === 'pol' ? 'b-pol' : 'b-dis';
-    const blbl = l.tipo === 'pun' ? 'Puntual' : l.tipo === 'dis' ? 'Distribuida' : l.tipo === 'tri' ? 'Triangular' : 'Polinomio';
-    let body = '';
-
-    if (l.tipo === 'pun') {
-      body = `<div class="r2">
-        <div class="f"><label>posición x (m)</label><input type="number" value="${l.x}" step="0.001" onchange="setLoad(${l.id},'x',this.value)"></div>
-        ${sciField({label:`T (${u.unitMoment})`, value:l.val, onChangeFn:`setLoad(${l.id},'val',__v__)`})}
-      </div>`;
-    } else if (l.tipo === 'dis') {
-      body = `<div class="r3">
-        <div class="f"><label>x inicio (m)</label><input type="number" value="${l.xa}" step="0.001" onchange="setLoad(${l.id},'xa',this.value)"></div>
-        <div class="f"><label>x fin (m)</label><input type="number" value="${l.xb}" step="0.001" onchange="setLoad(${l.id},'xb',this.value)"></div>
-        ${sciField({label:`t₀ (${u.unitMomentPerLen})`, value:l.val, onChangeFn:`setLoad(${l.id},'val',__v__)`})}
-      </div>`;
-    } else if (l.tipo === 'tri') {
-      body = `<div class="r2">
-        <div class="f"><label>x inicio (m)</label><input type="number" value="${l.xa}" step="0.001" onchange="setLoad(${l.id},'xa',this.value)"></div>
-        <div class="f"><label>x fin (m)</label><input type="number" value="${l.xb}" step="0.001" onchange="setLoad(${l.id},'xb',this.value)"></div>
-      </div>
-      <div class="r2">
-        ${sciField({label:`t(x inicio) (${u.unitMomentPerLen})`, value:l.va, onChangeFn:`setLoad(${l.id},'va',__v__)`})}
-        ${sciField({label:`t(x fin) (${u.unitMomentPerLen})`, value:l.vb, onChangeFn:`setLoad(${l.id},'vb',__v__)`})}
-      </div>`;
-    } else {
-      body = `<div class="r2">
-        <div class="f"><label>x inicio (m)</label><input type="number" value="${l.xa}" step="0.001" onchange="setLoad(${l.id},'xa',this.value)"></div>
-        <div class="f"><label>x fin (m)</label><input type="number" value="${l.xb}" step="0.001" onchange="setLoad(${l.id},'xb',this.value)"></div>
-      </div>
-      <div class="r1"><div class="f"><label>expresión T(x) en ${u.unitMomentPerLen} — usa: x, L, PI</label>
-        <textarea onchange="setLoad(${l.id},'expr',this.value)">${escHtml(l.expr || '')}</textarea>
-      </div></div>
-      <div style="font-family:var(--mono);font-size:9px;color:var(--txt3);margin-top:2px">Operadores: + − * / ^ ( ) &nbsp; ej: 5*10^4*(1+(x/L)^2)</div>`;
-    }
-
-    return `<div class="card"><div class="card-head"><span class="badge ${bcls}">${blbl}</span><button class="del" onclick="delLoad(${l.id})">&#x2715;</button></div>${body}</div>`;
-  }).join('');
-  setTimeout(initSciBadges, 0);
+    const info = T_LOAD_INFO[l.tipo] || T_LOAD_INFO.pol;
+    const xF = (field, sym) => fRiF(sym, `<input type="number" inputmode="decimal" value="${+l[field] || 0}" step="0.001" onchange="setLoad(${l.id},'${field}',this.value)">`, 'm');
+    const vF = (field, sym, unit) => fRiF(sym, fRiTxt(l[field] != null ? l[field] : 0, `setLoad(${l.id},'${field}',this.value)`), unit);
+    let body;
+    if (l.tipo === 'pun') body = xF('x', 'x') + vF('val', 'T', u.unitMoment + ' (+x)');
+    else if (l.tipo === 'dis') body = xF('xa', 'x<sub>i</sub>') + xF('xb', 'x<sub>f</sub>') + vF('val', 't', u.unitMomentPerLen);
+    else if (l.tipo === 'tri') body = xF('xa', 'x<sub>i</sub>') + xF('xb', 'x<sub>f</sub>') + vF('va', 't<sub>i</sub>', u.unitMomentPerLen) + vF('vb', 't<sub>f</sub>', u.unitMomentPerLen);
+    else body = xF('xa', 'x<sub>i</sub>') + xF('xb', 'x<sub>f</sub>') +
+      `<div class="r1"><div class="f"><label>t(x) en ${u.unitMomentPerLen} · variables: x, L, PI</label>
+        <textarea onchange="setLoad(${l.id},'expr',this.value)">${escHtml(l.expr || '')}</textarea></div></div>
+       <p class="ri-note">Operadores: + − * / ^ ( ) · ej.: 5*10^4*(1+(x/L)^2)</p>`;
+    const { det, at } = tLoadSummary(l);
+    return `<div class="ri ri-load ri-${l.tipo}">
+      <div class="ri-h"><span class="ri-tag">${info.tag}</span><span class="ri-name">${info.name}<span class="ri-sub" id="tLsum${l.id}">${escHtml(det)}<span class="ri-at">${escHtml(at)}</span></span></span>
+        <button class="del" type="button" onclick="delLoad(${l.id})" aria-label="Quitar carga ${info.name}">&#x2715;</button></div>
+      ${body}
+    </div>`;
+  }).join('') + '<p class="ri-note">Signo: (+) vector según +x, regla de la mano derecha.</p>';
+  if (!loads.length) document.getElementById('cLoad').innerHTML = '';
+  tUpdateEstado();
 }
 
 // ── UTILS ─────────────────────────────────────────────────────
@@ -712,11 +733,10 @@ function showErr(m) {
   e.style.display = m ? 'block' : 'none';
 }
 
-function switchTab(name, el) {
-  document.querySelectorAll('.tab').forEach(t => t.classList.remove('on'));
-  el.classList.add('on');
-  document.getElementById('t-geo').style.display = name === 'geo' ? '' : 'none';
-  document.getElementById('t-loads').style.display = name === 'loads' ? '' : 'none';
+// Las pestañas Geometría / Cargas se quitaron (panel en una columna)
+function switchTab(name) {
+  const el = document.getElementById(name === 'loads' ? 'cLoad' : 'cSeg');
+  if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
 }
 
 
@@ -776,6 +796,8 @@ function clearSelections() {
 }
 
 // ── CHARTS ────────────────────────────────────────────────────
+let tSelQuiet = false;   // la lectura en x mueve la marca sin el recuadro con valores
+const T_CHART_SYM = { cT: '|T|', cPhi: '|φ|', cTau: '|τ|', cQ: '|t|', cGJ: 'GJ' };
 function mkChart(id, labels, data, color, yLbl, stepped, dec) {
   if (charts[id]) charts[id].destroy();
   dec = dec !== undefined ? dec : 3;
@@ -783,85 +805,38 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
   const n = data.length;
   if (n === 0) return;
 
-  let maxIdx = 0, minIdx = 0;
-  for (let i = 1; i < n; i++) {
-    if (data[i] > data[maxIdx]) maxIdx = i;
-    if (data[i] < data[minIdx]) minIdx = i;
-  }
-
+  // Rótulos (como en Flexión): |máx| con su x, resaltado; extremo de signo contrario;
+  // extremos no nulos; optativos (se omiten si pisarían otro) en los saltos. En T(x),
+  // x₀ donde T pasa por cero sin salto (ahí φ tiene su extremo).
+  let iMax = 0;
+  for (let i = 1; i < n; i++) if (Math.abs(data[i]) > Math.abs(data[iMax])) iMax = i;
+  const threshold = Math.abs(data[iMax]) * 1e-3;
   const annotations = {};
-  const threshold = Math.max(...data.map(Math.abs)) * 0.001;
-
-  function mkAnnotation(idx, pos, isMax) {
-    const val = data[idx];
-    if (Math.abs(val) < threshold && threshold > 0) return null;
-
-    const lbl = fmtVal(val, dec);
-    return {
-      type: 'point',
-      xValue: labels[idx],
-      yValue: val,
-      radius: 4,
-      backgroundColor: color,
-      borderColor: TH.c('bg'),
-      borderWidth: 2,
-      label: {
-        display: true,
-        content: lbl + ' ' + yLbl,
-        position: pos,
-        backgroundColor: TH.c('bg3'),
-        borderColor: color + '60',
-        borderWidth: 1,
-        borderRadius: 3,
-        color: color,
-        font: { family: 'Geist Mono, monospace', size: 10 },
-        padding: { x: 5, y: 3 },
-        xAdjust: 0,
-        yAdjust: isMax ? -18 : 18,
-      }
-    };
+  const sym = T_CHART_SYM[id] || '|y|';
+  const pt = (key, xv, yv, content, hl, up, opt) => {
+    annotations[key] = { type: 'point', xValue: xv, yValue: yv, radius: hl ? 4.5 : 3.5, backgroundColor: color, borderColor: TH.c('bg'), borderWidth: 2,
+      label: { display: true, content, hl, optional: !!opt, yAdjust: up ? -18 : 18 } };
+  };
+  if (Math.abs(data[iMax]) > 0)
+    pt('pt' + iMax, labels[iMax], data[iMax], `${sym} máx = ${fmtSI(Math.abs(data[iMax]))} ${yLbl}` + (maxOnRange(labels, data, iMax) ? '' : ` · x = ${fmtX(+labels[iMax])} m`), true, data[iMax] >= 0);
+  let iOpp = -1;
+  for (let i = 0; i < n; i++) if (data[i] * data[iMax] < 0 && (iOpp < 0 || Math.abs(data[i]) > Math.abs(data[iOpp]))) iOpp = i;
+  if (iOpp >= 0 && Math.abs(data[iOpp]) > threshold) pt('pt' + iOpp, labels[iOpp], data[iOpp], `${fmtSI(data[iOpp])} ${yLbl}`, false, data[iOpp] >= 0);
+  [0, n - 1].forEach(i => { if (!annotations['pt' + i] && Math.abs(data[i]) > threshold) pt('pt' + i, labels[i], data[i], `${fmtSI(data[i])} ${yLbl}`, false, data[i] >= 0); });
+  for (let i = 0; i + 1 < n; i++) {
+    if (labels[i] !== labels[i + 1] || !(Math.abs(data[i] - data[i + 1]) > threshold)) continue;
+    [[i, data[i] >= data[i + 1]], [i + 1, data[i + 1] > data[i]]].forEach(([j, up]) => {
+      if (!annotations['pt' + j] && Math.abs(data[j]) > threshold) pt('pt' + j, labels[j], data[j], `${fmtSI(data[j])} ${yLbl}`, false, up, true);
+    });
   }
-
-  const added = new Set();
-  const candidates = [
-    [maxIdx, 'center', true],
-    [minIdx, 'center', false],
-    [0, 'center', data[0] >= 0],
-    [n - 1, 'center', data[n - 1] >= 0],
-  ];
-
-  const midIdx = Math.floor(n / 2);
-  candidates.push([midIdx, 'center', data[midIdx] >= 0]);
-
-  candidates.forEach(([idx, pos, up], ci) => {
-    if (added.has(idx)) return;
-
-    let tooClose = false;
-    for (const ai of added) {
-      if (Math.abs(ai - idx) < Math.floor(n / 8)) {
-        tooClose = true;
-        break;
-      }
+  if (id === 'cT') {
+    // x₀: T cambia de signo dentro de un tramo continuo (no en un salto)
+    for (let i = 0; i + 1 < n; i++) {
+      const a = data[i], b = data[i + 1];
+      if (labels[i] === labels[i + 1] || !(a * b < 0)) continue;
+      const xa = +labels[i], xb = +labels[i + 1], x0 = xa + (xb - xa) * a / (a - b);
+      pt('x0_' + i, x0, 0, `x₀ = ${fmtX(x0)} m`, false, true);
     }
-
-    if (tooClose && ci > 1) return;
-    added.add(idx);
-
-    const ann = mkAnnotation(idx, pos, up);
-    if (ann) annotations['pt' + idx] = ann;
-  });
-
-  const hasNeg = data.some(v => v < -threshold);
-  const hasPos = data.some(v => v > threshold);
-  if (hasNeg && hasPos) {
-    annotations['zero'] = {
-      type: 'line',
-      yMin: 0,
-      yMax: 0,
-      borderColor: TH.rgba('txt',0.08),
-      borderWidth: 1,
-      borderDash: [4,3]
-    };
   }
 
   const selIdx = selectedPoints[id];
@@ -888,7 +863,7 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
       borderWidth: 2
     };
 
-    annotations['selectedLabel'] = {
+    if (!tSelQuiet) annotations['selectedLabel'] = {
       type: 'label',
       xValue: xSel,
       yValue: ySel,
@@ -899,8 +874,8 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
       borderRadius: 6,
       padding: 6,
       content: [
-        `x = ${parseFloat(xSel).toFixed(4)} m`,
-        `y = ${fmtVal(ySel, dec)} ${yLbl}`
+        `x = ${fmtX(+xSel)} m`,
+        `y = ${fmtSI(ySel)} ${yLbl}`
       ],
       font: {
         family: 'Geist Mono, monospace',
@@ -943,6 +918,7 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
         mode: 'nearest',
         intersect: false
       },
+      layout: { padLeft: T_PAD_L, padRight: T_PAD_R },
       onClick: (evt, elements, chartInstance) => {
         const points = chartInstance.getElementsAtEventForMode(
           evt,
@@ -954,8 +930,10 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
         if (points.length) {
           const clickedIdx = points[0].index;
           selectedPoints[id] = clickedIdx;
+          if (LECT.t) { setTimeout(() => lectSet('t', +labels[clickedIdx], id, true), 0); return; }
           setTimeout(() => {   // rehacer el gráfico fuera de su propio manejador de eventos
             mkChart(id, labels, data, color, yLbl, stepped, dec);
+            drawShaftDiagram();
             if (lastSolveData) {
               try {
                 const eIdx = tPointToElem(id, clickedIdx);
@@ -984,8 +962,8 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
           titleFont: { family: 'Geist Mono', size: 10 },
           bodyFont: { family: 'Geist Mono', size: 12 },
           callbacks: {
-            title: (items) => `x = ${items[0].parsed.x.toFixed(4)} m`,
-            label: (c) => `y = ${fmtVal(c.parsed.y, dec)} ${yLbl}`
+            title: (items) => `x = ${fmtX(items[0].parsed.x)} m`,
+            label: (c) => `y = ${fmtSI(c.parsed.y)} ${yLbl}`
           }
         }
       },
@@ -997,7 +975,7 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
             color: TH.c('txt4'),
             font: { family: 'Geist Mono', size: 10 },
             maxTicksLimit: 6,
-            callback: v => (+v).toFixed(3)
+            callback: v => fmtSI(+v, 4, 2)
           }
         },
         y: (() => {
@@ -1037,6 +1015,7 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
     }
   });
 
+  chart._args = [id, labels, data, color, yLbl, stepped, dec];
   charts[id] = chart;
   if (tDiscOn && _T_DISC_CHARTS.includes(id)) { tDiscDecorate(id, chart); tDiscUpdate(chart); }
 }
@@ -1293,7 +1272,8 @@ function solve() {
   for (let e = 0; e < nEl; e++) {
     xsP.push(xN[e].toFixed(6), xN[e+1].toFixed(6));
     dTp.push(si2u_moment(TL[e]), si2u_moment(TR[e]));
-    dTauP.push(si2u_stress(tauL[e]), si2u_stress(tauR[e]));
+    // τ con signo: el de T (en sección circular elástica τ tiene un solo signo en toda la sección)
+    dTauP.push(Math.sign(TL[e]) * si2u_stress(tauL[e]), Math.sign(TR[e]) * si2u_stress(tauR[e]));
   }
   const disp_GJ   = Array.from(GJe).map(v => si2u_GJ(v));
   const disp_phi  = phi.map(v => v * 1000);  // always mrad
@@ -1307,14 +1287,6 @@ function solve() {
 
   document.getElementById('emptyState').style.display = 'none';
   document.getElementById('resContent').style.display = '';
-
-  document.getElementById('mrow').innerHTML = [
-    {l:'<span class="sym">φ</span> máx',    v:(phiMax*1000).toFixed(4), u:'mrad',         h:false},
-    {l:'T máx',      v:disp_tMax.toFixed(3),     u:u.unitMoment,   h:false},
-    {l:'<span class="sym">τ</span> máx',    v:disp_tauMax.toFixed(3),   u:u.unitStress,   h:true },
-    {l:'T<sub>A</sub>',        v:disp_reacA.toFixed(3),    u:u.unitMoment,   h:false},
-    {l:'Error eq.',  v:(eqErrShown*100).toFixed(3), u:'%',          h:false},
-  ].map(m => `<div class="met${m.h?' hi':''}"><p class="ml">${m.l}</p><p class="mv${m.h?' hi':''}">${m.v}<span class="mu"> ${m.u}</span></p></div>`).join('');
 
   const xs  = xN.map(x => x.toFixed(6));
   const xsE = Array.from({length:nEl},  (_,i) => ((xN[i] + xN[i + 1]) / 2).toFixed(6));
@@ -1333,45 +1305,13 @@ function solve() {
   // Update chart title units in DOM
   updateChartUnitLabels();
 
-  setTimeout(() => {
-    const cvs = document.getElementById('cvRes');
-    if (cvs) {
-      cvs.style.width = '100%';
-      drawSegBarData(cvs, xsE, dE, L);
-    }
-  }, 50);
 
-  const fmt3 = v => si2u_moment(v).toFixed(3);
-
-  const rightSupportText =
-    bc === 'FF' ? `<div class="ir"><span class="ik">TB (x=L)</span><span class="iv">${fmt3(reacB)} ${u.unitMoment}</span></div>` :
-    bc === 'SC' ? `<div class="ir"><span class="ik">TB (x=L) empotrado</span><span class="iv">${fmt3(reacB)} ${u.unitMoment}</span></div>` :
-    bc === 'FS' || bc === 'SS' ? `<div class="ir"><span class="ik">TB = K_B·φ(L)</span><span class="iv">${fmt3(reacB)} ${u.unitMoment}</span></div>` :
-    `<div class="ir"><span class="ik">Extremo B</span><span class="iv" style="color:var(--txt3)">libre</span></div>`;
-
-  const leftSupportText =
-    bc === 'SF' || bc === 'SC' || bc === 'SS'
-      ? `<div class="ir"><span class="ik">TA = K_A·φ(0)</span><span class="iv">${fmt3(reacA)} ${u.unitMoment}</span></div>`
-      : `<div class="ir"><span class="ik">TA (x=0)</span><span class="iv">${fmt3(reacA)} ${u.unitMoment}</span></div>`;
-
-  document.getElementById('tReact').innerHTML = `
-    ${leftSupportText}
-    ${rightSupportText}
-    <div class="ir"><span class="ik">TA${includeB?' + TB':''}</span><span class="iv">${disp_totalR.toFixed(3)} ${u.unitMoment}</span></div>`;
-
-  document.getElementById('tEq').innerHTML = `
-    <div class="ir"><span class="ik">Carga total</span><span class="iv">${disp_totalF.toFixed(3)} ${u.unitMoment}</span></div>
-    <div class="ir"><span class="ik">TA${includeB?' + TB':''}</span><span class="iv">${disp_totalR.toFixed(3)} ${u.unitMoment}</span></div>
-    <div class="ir"><span class="ik">Error</span><span class="iv ${eqErrShown<0.01?'ok':'warn'}">${(eqErrShown*100).toFixed(4)}% ${eqErrShown<0.01?'✓':'!'}</span></div>`;
-
-  document.getElementById('tMax').innerHTML = `
-    <div class="ir"><span class="ik">x(tau máx)</span><span class="iv">${(tauL[tauIdx] >= tauR[tauIdx] ? xN[tauIdx] : xN[tauIdx+1]).toFixed(4)} m</span></div>
-    <div class="ir"><span class="ik">tau máx</span><span class="iv" style="color:var(--orange)">${disp_tauMax.toFixed(3)} ${u.unitStress}</span></div>
-    <div class="ir"><span class="ik">T(x tau máx)</span><span class="iv">${si2u_moment(T[tauIdx]).toFixed(3)} ${u.unitMoment}</span></div>
-    <div class="ir"><span class="ik">phi máx</span><span class="iv">${(phiMax*1000).toFixed(4)} mrad</span></div>`;
+  // Resumen, tabla de máximos y verificación (equilibrio ΣT, compatibilidad φ_B)
+  tRenderSummary({ xN, nEl, L, TL, TR, tauL, tauR, phi, reacA, reacB, totalF, bc });
+  tApplyShow();
 
   // ── Store solve results and draw section panel at τ_max ───────
-  lastSolveData = { T, tau, GJe, le, nEl, L, xN: Float64Array.from(xN), TL, TR, tauL, tauR, phi: Float64Array.from(phi), tauIdx };
+  lastSolveData = { T, tau, GJe, le, nEl, L, xN: Float64Array.from(xN), TL, TR, tauL, tauR, phi: Float64Array.from(phi), tauIdx, reacA, reacB, bc };
   tDiscAfterSolve(tauIdx);
   // Reset selected points so we start fresh at τ_max location
   Object.keys(selectedPoints).forEach(k => delete selectedPoints[k]);
@@ -1380,6 +1320,8 @@ function solve() {
     drawSectionPanelForElem(tauIdx);
     // Also re-render cTau to show the selected point
     mkChart('cTau', xsP, dTauP, TH.c('red'), u.unitStress, false, decTau);
+    drawShaftDiagram();                       // reacciones y x elegida en el esquema
+    if (LECT.t) { LECT.t.x = xTauSel(); lectRender('t'); }
   }, 80);
 }
 
@@ -1538,6 +1480,8 @@ function drawSectionPanel(elemIdx) {
   if (dW < 20 || dH < 20) { return; } // too narrow to draw
 
   const tau_max = tauAt(ro);
+  // signo de τ: el de T en la sección (τ(r) se dibuja de un solo lado; el signo va en los rótulos)
+  const sgnT = T_elem < 0 ? -1 : 1, sgnS = v => fmtSI(sgnT * v);
 
   // ── FIX: for composite sections the nucleus can have higher τ than the
   //    outer fiber, so we must scale the Y axis to the true maximum.
@@ -1708,7 +1652,7 @@ function drawSectionPanel(elemIdx) {
     ctx.font = 'bold 9px Geist Mono,monospace';
     ctx.fillStyle = TH.rgba('red',0.90);
     ctx.textAlign = 'right';
-    ctx.fillText(fmtSciPreview(tauMaxDisp) + ' ' + u.unitStress, dR, dT + 10);
+    ctx.fillText(sgnS(tauMaxDisp) + ' ' + u.unitStress, dR, dT + 10);
 
     // τ at ri label — composite: show both nucleus and annulus values
     if ((isHollow || isComposite) && ri > 0) {
@@ -1718,19 +1662,19 @@ function drawSectionPanel(elemIdx) {
         ctx.font = '8px Geist Mono,monospace';
         ctx.fillStyle = TH.rgba('red',0.70);
         ctx.textAlign = 'left';
-        ctx.fillText(fmtSciPreview(tauRiAnnDisp), px(ri) + 3, py(tauAt(ri * 1.0001)) - 3);
+        ctx.fillText(sgnS(tauRiAnnDisp), px(ri) + 3, py(tauAt(ri * 1.0001)) - 3);
         // Nucleus side (may be above annulus)
         const tauRiCoreDisp = si2u_stress(tauAt(ri * 0.9999));
         ctx.fillStyle = TH.rgba('acc',0.80);
         ctx.textAlign = 'right';
-        ctx.fillText(fmtSciPreview(tauRiCoreDisp), px(ri) - 3, py(tauAt(ri * 0.9999)) - 3);
+        ctx.fillText(sgnS(tauRiCoreDisp), px(ri) - 3, py(tauAt(ri * 0.9999)) - 3);
       } else {
         const tauRiVal  = tauAt(ri);
         const tauRiDisp = si2u_stress(tauRiVal);
         ctx.font = '8px Geist Mono,monospace';
         ctx.fillStyle = TH.rgba('red',0.70);
         ctx.textAlign = 'left';
-        ctx.fillText(fmtSciPreview(tauRiDisp), px(ri) + 3, py(tauRiVal) - 3);
+        ctx.fillText(sgnS(tauRiDisp), px(ri) + 3, py(tauRiVal) - 3);
       }
     }
   } else {
@@ -1750,30 +1694,30 @@ function drawSectionPanel(elemIdx) {
   const tau_ro_disp = si2u_stress(tau_max);
 
   const chips = [
-    mkChip('x =', xm.toFixed(4) + ' m',               'var(--txt2)'),
+    mkChip('x =', fmtX(xm) + ' m',                    'var(--txt2)'),
     mkChip('seg.',  (segIdx+1) + ' — ' + typeStr,      'var(--txt2)'),
-    mkChip('D_e =', (de*1000).toFixed(2) + ' mm',      segCol),
+    mkChip('D_e =', fmtX(de*1000) + ' mm',             segCol),
   ];
-  if (ri > 0) chips.push(mkChip(isComposite ? 'D_int =' : 'D_i =', (di*1000).toFixed(2) + ' mm', 'var(--txt2)'));
-  chips.push(mkChip('T =',     fmtSciPreview(T_disp) + ' ' + u.unitMoment,     'var(--blue)'));
-  chips.push(mkChip('τ_max =', fmtSciPreview(tau_ro_disp) + ' ' + u.unitStress,'var(--red)'));
+  if (ri > 0) chips.push(mkChip(isComposite ? 'D_int =' : 'D_i =', fmtX(di*1000) + ' mm', 'var(--txt2)'));
+  chips.push(mkChip('T =',     fmtSI(T_disp) + ' ' + u.unitMoment,     'var(--blue)'));
+  chips.push(mkChip('τ(r_e) =', sgnS(tau_ro_disp) + ' ' + u.unitStress,'var(--red)'));
   if (isHollow) {
     const v = si2u_stress(tauAt(ri));
-    chips.push(mkChip('τ(r_i) =', fmtSciPreview(v) + ' ' + u.unitStress, 'var(--orange)'));
+    chips.push(mkChip('τ(r_i) =', sgnS(v) + ' ' + u.unitStress, 'var(--orange)'));
   }
   if (isComposite) {
     const vA = si2u_stress(tauAt(ri * 1.0001));
     const vC = si2u_stress(tauAt(ri * 0.9999));
-    chips.push(mkChip('τ_anillo(r_i) =', fmtSciPreview(vA) + ' ' + u.unitStress, 'var(--orange)'));
-    chips.push(mkChip('τ_núcleo(r_i) =', fmtSciPreview(vC) + ' ' + u.unitStress, 'var(--acc)'));
+    chips.push(mkChip('τ_anillo(r_i) =', sgnS(vA) + ' ' + u.unitStress, 'var(--orange)'));
+    chips.push(mkChip('τ_núcleo(r_i) =', sgnS(vC) + ' ' + u.unitStress, 'var(--acc)'));
   }
 
   const sep = '<span style="color:var(--brd2);margin:0 4px">|</span>';
   document.getElementById('stpInfo').innerHTML = chips.join(sep);
-  document.getElementById('stpXBadge').textContent = 'x = ' + xm.toFixed(4) + ' m';
+  document.getElementById('stpXBadge').textContent = 'x = ' + fmtX(xm) + ' m';
 
   // Save diagram geometry for interactive hover/click
-  stpDiagState = { dL, dR, dB, dT, dW, dH, ro, ri, isHollow, isComposite, tauFn: tauAt, tauMaxPlot: tau_max_plot, s, elemIdx, xm };
+  stpDiagState = { dL, dR, dB, dT, dW, dH, ro, ri, isHollow, isComposite, tauFn: tauAt, tauMaxPlot: tau_max_plot, s, elemIdx, xm, sgnT };
   stpAttachEvents();
 
   } catch(e) { console.warn('drawSectionPanel error:', e); }
@@ -1916,7 +1860,7 @@ function stpHandlePointer(e, isClick) {
   tip.innerHTML =
     '<span style="color:var(--txt3)">r =</span> <b style="color:var(--txt)">' + r_mm.toFixed(3) + ' mm</b><br>' +
     '<span style="color:var(--red)">τ =</span> <b style="color:var(--red)">' +
-    (inVoid ? '—' : fmtSciPreview(tau_d) + ' ' + u.unitStress) + '</b>' +
+    (inVoid ? '—' : fmtSI((stpDiagState.sgnT || 1) * tau_d) + ' ' + u.unitStress) + '</b>' +
     (matLabel ? '<br>' + matLabel : '');
 
   const tipW = 148, tipH = matLabel ? 58 : 44;
@@ -2047,259 +1991,265 @@ function drawSegBarData(cvs, xsE, dE, L) {
 }
 
 // ── SHAFT DIAGRAM ─────────────────────────────────────────────
-function drawShaftDiagram() {
-  const cvs = document.getElementById('cvShaft');
-  if (!cvs) return;
-  const W = (cvs.parentElement ? cvs.parentElement.clientWidth : 600) || 600;
-  const H = 120;
-  cvs.width = W; cvs.height = H;
-  const ctx = cvs.getContext('2d');
-  ctx.clearRect(0, 0, W, H);
+// ── ESQUEMA DEL EJE (SVG, en perspectiva) ────────────────────
+// Misma escala x que los diagramas (márgenes T_PAD_L / T_PAD_R iguales a los de
+// DGChart con layout.padLeft / padRight). Diseño: tableros "Torsión · noche" y
+// "Torsión · distribuidos" del lienzo (generador esquema_torsion.py, estilo '3d').
+// Cilindros con sombreado, conos, tapas, juntas y escalones; anillos de par de un
+// trazo; franja de intensidad para t(x) con anillos chicos que dan el sentido;
+// reacciones en gris (después de calcular); cotas y rótulo de cada segmento.
+const T_PAD_L = 60, T_PAD_R = 40;
+let tSchemeOverlaps = 0;   // rótulos pisados en el último esquema (para las pruebas)
 
-  const L   = iL() || 0.312;
-  const PAD = 46;
-  const sY  = Math.round(H * 0.62);  // shaft centerline Y — low enough for labels above
-  const sH  = 20;
-  const bX1 = PAD, bX2 = W - PAD;
-  const bW  = bX2 - bX1;
-  const toX = x => bX1 + (x / L) * bW;
-  const pal = [TH.c('acc'),TH.c('blue'),TH.c('orange'),TH.c('teal'),TH.c('purple'),TH.c('red')];
-
-  // ── Shaft body ──────────────────────────────────────────────
-  if (!segs.length) {
-    ctx.fillStyle = TH.rgba('txt',0.06);
-    ctx.fillRect(bX1, sY - sH/2, bW, sH);
-  } else {
-    segs.forEach((s, i) => {
-      const x1 = toX(s.xa), x2 = toX(s.xb);
-      const col = pal[i % pal.length];
-      ctx.fillStyle = col + '28';
-      ctx.fillRect(x1, sY - sH/2, x2 - x1, sH);
-      ctx.strokeStyle = col + '80';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x1, sY - sH/2, x2 - x1, sH);
-    });
+// x elegida en los diagramas (punto marcado), o null
+function tSelectedX() {
+  if (tReadX !== null && lastSolveData) return tReadX;
+  for (const id of ['cT', 'cPhi', 'cTau', 'cQ', 'cGJ']) {
+    const i = selectedPoints[id], ch = charts[id];
+    if (i === undefined || !ch) continue;
+    const p = ch.data.datasets[0].data[i];
+    if (p) return +p.x;
   }
+  return null;
+}
 
-  // centerline dashed
-  ctx.save();
-  ctx.strokeStyle = TH.rgba('txt',0.10);
-  ctx.lineWidth = 0.8;
-  ctx.setLineDash([4, 3]);
-  ctx.beginPath(); ctx.moveTo(bX1, sY); ctx.lineTo(bX2, sY); ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.restore();
+// Apoyos del código de borde: A (x = 0) y B (x = L)
+function tSupportKinds(bc) {
+  const A = (bc === 'SF' || bc === 'SC' || bc === 'SS') ? 'res' : 'emp';
+  const B = (bc === 'FF' || bc === 'SC') ? 'emp' : (bc === 'FS' || bc === 'SS') ? 'res' : 'libre';
+  return { A, B };
+}
 
-  // ── BCs ──────────────────────────────────────────────────────
-  // First letter = A (left): F=fixed, S=spring
-  // Second letter = B (right): F=free, C=fixed, S=spring
-  const bc = iBC();
-  const leftFixed   = (bc === 'FF' || bc === 'FC' || bc === 'FS');
-  const leftSpring  = (bc === 'SF' || bc === 'SC' || bc === 'SS');
-  const rightFixed  = (bc === 'FF' || bc === 'SC');
-  const rightFree   = (bc === 'FC' || bc === 'SF');
-  const rightSpring = (bc === 'FS' || bc === 'SS');
-
-  function drawFixed(x, side) {
-    const w = 9, hh = sH + 14;
-    const rx = side === 'left' ? x - w : x;
-    ctx.fillStyle = TH.rgba('blue',0.16);
-    ctx.fillRect(rx, sY - hh/2, w, hh);
-    ctx.strokeStyle = TH.rgba('blue',0.80);
-    ctx.lineWidth = 1.4;
-    ctx.strokeRect(rx, sY - hh/2, w, hh);
-    ctx.strokeStyle = TH.rgba('blue',0.30);
-    ctx.lineWidth = 1;
-    for (let yy = sY - hh/2 + 5; yy < sY + hh/2; yy += 5) {
-      const ex = side === 'left' ? rx : rx + w;
-      const dx = side === 'left' ? -5 : 5;
-      ctx.beginPath(); ctx.moveTo(ex, yy); ctx.lineTo(ex + dx, yy + 4); ctx.stroke();
-    }
+function tSchemeSVG(W, selX, span, extra = 0) {
+  const L = iL() || 1;
+  const compact = W < 600;
+  const X0 = span ? span[0] : T_PAD_L, X1 = span ? span[1] : W - T_PAD_R;
+  const sx = x => X0 + (X1 - X0) * (+x) / L;
+  const C = { ink: TH.c('txt'), ink2: TH.c('txt2'), ink3: TH.c('txt3'), beam: TH.c('beam'), load: TH.c('teal'), spring: TH.c('acc'),
+              halo: TH.c('bg2'), acc: TH.c('acc'), bg: TH.c('bg'), cap: TH.c('cylcap') };
+  const S = DGSym, r1 = v => Math.round(v * 10) / 10, FS = 12;
+  const u = currentUnits, MU = u.unitMoment, QU = u.unitMomentPerLen;
+  const v4 = v => fmtSI(v);
+  const sg = segs.length ? segs : [{ xa: 0, xb: L, d: 0.05, di: 0 }];
+  // radios: el diámetro mayor dibuja Rmax
+  const Rmax = compact ? 20 : 24;
+  const dmax = Math.max(...sg.map(s => Math.max(+s.d || 0, s.d2 !== undefined ? +s.d2 : 0))) || 1;
+  const rad = d => (+d || 0) / 2 * (2 * Rmax / dmax);
+  const segAt = x => sg.find(s => x >= s.xa - 1e-9 && x <= s.xb + 1e-9) || sg[sg.length - 1];
+  const dAt = (s, x, key2, key1) => { const a = +s[key1] || 0, b = s[key2] !== undefined ? +s[key2] : a, len = (s.xb - s.xa) || 1; return a + (b - a) * (x - s.xa) / len; };
+  const Rx = x => rad(dAt(segAt(x), x, 'd2', 'd'));
+  // cargas repartidas: intensidad t(x) en unidades del usuario
+  const tOf = l => x => l.tipo === 'dis' ? (+l.val || 0)
+    : l.tipo === 'tri' ? (+l.va || 0) + ((+l.vb || 0) - (+l.va || 0)) * (x - (+l.xa || 0)) / (((+l.xb || L) - (+l.xa || 0)) || 1)
+    : (evalExpr(l.expr, x, L) || 0);
+  const dist = loads.filter(l => l.tipo === 'dis' || l.tipo === 'tri' || l.tipo === 'pol');
+  const hs = compact ? 26 : 30;
+  let tmax = 0, hpos = 0, hneg = 0;
+  dist.forEach(l => { const f = tOf(l), a = +l.xa || 0, b = l.xb != null ? +l.xb : L; for (let i = 0; i <= 60; i++) tmax = Math.max(tmax, Math.abs(f(a + (b - a) * i / 60))); });
+  dist.forEach(l => { const f = tOf(l), a = +l.xa || 0, b = l.xb != null ? +l.xb : L; for (let i = 0; i <= 60; i++) { const v = f(a + (b - a) * i / 60) / (tmax || 1); hpos = Math.max(hpos, hs * v); hneg = Math.max(hneg, -hs * v); } });
+  const top = 6, conv = !compact;
+  const yb = top + (conv ? 20 : 4) + (Rmax + 12) + (dist.length ? hpos + hneg + 16 : 18) + 14;
+  const ysb = yb - Rmax - 14 - hneg;                       // línea base de la franja de intensidad
+  const yRing = x => Rx(x) + 17;                            // radio de los anillos de par puntual
+  const res = lastSolveData, solved = !!(res && Math.abs((res.L || L) - L) < 1e-9);
+  // extra: aire adicional debajo del eje cuando los rótulos no entran (drawShaftDiagram reintenta)
+  const yc = yb + (compact ? 104 : 96) + extra, ys = yc + 24;
+  const H = ys + (segs.length ? 26 : 4);
+  const lab = S.Labeler(W, top, H, C.halo, FS);
+  // prueba cada variante (una línea, dos líneas) en todos los lugares y usa la que menos pisa
+  const placeBest = (variants, col, cands, weight, optional) => {
+    let best = variants[0], bp = Infinity;
+    for (const v of variants) { const p = lab.test(v, cands); if (p < bp) { bp = p; best = v; } if (!p) break; }
+    if (optional && bp > 0) return;                 // secundario (k en el celular): si no entra, va solo en los datos
+    lab.place(best, col, cands, weight);
+  };
+  const jobsLoads = [], jobsReac = [], jobsK = [];
+  const back = [], body = [], front = [], late = [];
+  const bc = iBC(), kinds = tSupportKinds(bc);
+  if (conv) {
+    const t = '(+) vector según +x · regla de la mano derecha';
+    late.push(`<text x="${W - 4}" y="${top + 12}" text-anchor="end" font-size="11" fill="${C.ink3}">${S.esc(t)}</text>`);
+    lab.add([W - 4 - t.length * 11 * 0.61 - 2, top, W - 2, top + 16]);
   }
-
-  function drawFreeEnd(x) {
-    ctx.strokeStyle = TH.rgba('txt',0.22);
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(x, sY - sH/2 - 3); ctx.lineTo(x, sY + sH/2 + 3); ctx.stroke();
-  }
-
-  function drawTorsionalSpring(x, side) {
-    const nCoil = 4, amp = 6, step = 6;
-    const dir   = side === 'left' ? -1 : 1;
-    ctx.strokeStyle = TH.rgba('orange',0.90);
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    let cx = x;
-    ctx.moveTo(cx, sY);
-    cx += dir * 3; ctx.lineTo(cx, sY);
-    for (let i = 0; i < nCoil * 2; i++) {
-      cx += dir * step;
-      ctx.lineTo(cx, sY + (i % 2 === 0 ? amp : -amp));
+  // ── pares distribuidos: franja con signo respecto de la línea base + anillos chicos ──
+  const reacX = solved ? [0, ...(kinds.B !== 'libre' ? [L] : [])] : [];
+  dist.forEach(l => {
+    const f = tOf(l), xa = Math.max(0, +l.xa || 0), xb = Math.min(L, l.xb != null ? +l.xb : L);
+    if (!(xb > xa) || !tmax) return;
+    const k = hs / tmax, Xa = sx(xa), Xb = sx(xb);
+    const pts = []; for (let i = 0; i <= 80; i++) { const x = xa + (xb - xa) * i / 80; pts.push([sx(x), ysb - k * f(x)]); }
+    const poly = [[Xa, ysb], ...pts, [Xb, ysb]].map(p => r1(p[0]) + ',' + r1(p[1])).join(' ');
+    back.push(`<polygon points="${poly}" fill="${C.load}" opacity=".10"/>`);
+    back.push(S.line(Xa, ysb, Xb, ysb, C.load, 1, 'opacity=".55"'));
+    const nh = Math.floor((Xb - Xa) / 7);
+    for (let i = 1; i < nh; i++) { const X = Xa + (Xb - Xa) * i / nh, v = f(xa + (xb - xa) * i / nh); if (Math.abs(v) > 0.02 * tmax) back.push(S.line(X, ysb, X, ysb - k * v, C.load, 1, 'opacity=".35"')); }
+    back.push(`<polyline points="${poly}" fill="none" stroke="${C.load}" stroke-width="1.6" stroke-linejoin="round"/>`);
+    const ymin = Math.min(ysb, ...pts.map(p => p[1])), ymax = Math.max(ysb, ...pts.map(p => p[1]));
+    lab.add([Xa - 2, ymin - 2, Xb + 2, ymax + 2]);
+    // anillos chicos sobre el eje (sentido de t en cada lugar)
+    const nr = Math.max(compact ? 2 : 3, Math.floor((Xb - Xa) / (compact ? 42 : 64)));
+    for (let i = 0; i < nr; i++) {
+      const x = xa + (xb - xa) * (i + 0.5) / nr, v = f(x);
+      if (Math.abs(v) < 0.04 * tmax) continue;
+      if (reacX.some(xr => Math.abs(sx(x) - sx(xr)) < (compact ? 30 : 34) + 16)) continue;
+      const rg = S.ring3d(sx(x), yb, Rx(x) + 11, v > 0, C.load, 1.6, C.halo, 10, 8);
+      back.push(rg.back); front.push(rg.front);
     }
-    cx += dir * 3; ctx.lineTo(cx, sY);
-    ctx.stroke();
-    // Ground wall
-    const gX = cx;
-    const hw = 9;
-    ctx.strokeStyle = TH.rgba('orange',0.90); ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(gX, sY - hw); ctx.lineTo(gX, sY + hw); ctx.stroke();
-    ctx.strokeStyle = TH.rgba('orange',0.30); ctx.lineWidth = 1;
-    for (let yy = sY - hw; yy <= sY + hw; yy += 5) {
-      ctx.beginPath(); ctx.moveTo(gX, yy); ctx.lineTo(gX + dir * 4, yy + 3); ctx.stroke();
+    let Rloc = 0; for (let i = 0; i <= 40; i++) Rloc = Math.max(Rloc, Rx(xa + (xb - xa) * i / 40));
+    lab.add([Xa - 2, yb - Rloc - 13, Xb + 2, yb + Rloc + 13]);
+    // rótulos de la franja
+    const near = (xr, v) => { const Yr = ysb - k * v; return v >= 0 ? [Yr - 6] : [Yr + 16]; };
+    const put = (xr, txt) => {
+      const v = f(xr), Xr = sx(xr), an = Math.abs(xr - xa) < 1e-9 ? 'start' : Math.abs(xr - xb) < 1e-9 ? 'end' : 'middle', dx = an === 'start' ? 4 : an === 'end' ? -4 : 0;
+      lab.place(txt, C.load, [...near(xr, v).map(y => [Xr + dx, y, an]), [Xr + dx, ymin - 6, an], [Xr + dx, ymin - 22, an]]);
+    };
+    if (l.tipo === 'dis') put((xa + xb) / 2, 't = ' + v4(Math.abs(+l.val || 0)) + ' ' + QU);
+    else if (l.tipo === 'tri') { if (+l.va) put(xa, v4(+l.va) + ' ' + QU); if (+l.vb) put(xb, v4(+l.vb) + ' ' + QU); }
+    else put((xa + xb) / 2, 't(x) = ' + (l.expr || ''));
+  });
+  // ── eje: cilindros, conos, huecos, compuestos ──
+  const gid = 'tcyl' + Math.random().toString(36).slice(2, 7);
+  body.push(`<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${TH.c('cyl1')}"/><stop offset=".28" stop-color="${TH.c('cyl2')}"/><stop offset=".55" stop-color="${TH.c('cyl3')}"/><stop offset="1" stop-color="${TH.c('cyl4')}"/></linearGradient></defs>`);
+  const R1 = s => rad(s.d), R2 = s => rad(s.d2 !== undefined ? s.d2 : s.d);
+  const ri1 = s => rad(s.di || 0), ri2 = s => rad(s.di2 !== undefined ? s.di2 : (s.di || 0));
+  sg.forEach(s => {
+    const x0 = sx(s.xa), x1 = sx(s.xb), Ra = R1(s), Rb = R2(s);
+    body.push(`<polygon points="${r1(x0)},${r1(yb - Ra)} ${r1(x1)},${r1(yb - Rb)} ${r1(x1)},${r1(yb + Rb)} ${r1(x0)},${r1(yb + Ra)}" fill="url(#${gid})"/>`);
+    body.push(S.line(x0, yb - Ra, x1, yb - Rb, C.beam, 1.6) + S.line(x0, yb + Ra, x1, yb + Rb, C.beam, 1.6));
+    if ((+s.di || 0) > 0) {
+      const a = ri1(s), b = ri2(s), dash = s.composite ? 'stroke-dasharray="2 3"' : 'stroke-dasharray="6 4"';
+      [-1, 1].forEach(k => body.push(S.line(x0 + 2, yb + k * a, x1 - 2, yb + k * b, s.composite ? C.ink2 : C.beam, 1, dash + ' opacity=".8"')));
     }
-  }
-
-  if (leftFixed)        drawFixed(bX1, 'left');
-  else if (leftSpring)  drawTorsionalSpring(bX1, 'left');
-  else                  drawFreeEnd(bX1);
-
-  if (rightFixed)       drawFixed(bX2, 'right');
-  else if (rightFree)   drawFreeEnd(bX2);
-  else if (rightSpring) drawTorsionalSpring(bX2, 'right');
-
-  // End labels A / B
-  ctx.font = '9px Geist Mono,monospace';
-  ctx.fillStyle = TH.rgba('txt',0.40);
-  ctx.textAlign = 'center';
-  ctx.fillText('A', bX1 - (leftFixed ? 18 : leftSpring ? 22 : 6), sY + 4);
-  ctx.fillText('B', bX2 + (rightFixed ? 18 : rightSpring ? 22 : 6), sY + 4);
-
-  // ── Loads ────────────────────────────────────────────────────
-  const arcCol = TH.rgba('acc',0.90);
-  const arcFnt = TH.rgba('acc',0.52);
-
-  // Draws a torque ring that wraps around the shaft in 3D perspective.
-  // Front half (right side of ellipse): solid.  Back half (left side): dashed.
-  // Arrowhead at the rightmost point of the front face:
-  //   positive (CCW from right) → arrowhead points UP ↑
-  //   negative (CW from right)  → arrowhead points DOWN ↓
-  function drawTorqueRing(cx, ry, positive, color) {
-    const rx = Math.max(4, ry * 0.42);  // horizontal depth for perspective
-    const AH = 5;
-    const faint = color.replace(/[\d.]+\)$/, m => (parseFloat(m) * 0.32).toFixed(2) + ')');
-
-    ctx.save();
-
-    // Back half (left side, dashed)
-    ctx.strokeStyle = faint;
-    ctx.lineWidth = 1.2;
-    ctx.setLineDash([2, 3]);
-    ctx.beginPath();
-    ctx.ellipse(cx, sY, rx, ry, 0, -Math.PI / 2, Math.PI / 2, true);  // top→bottom through left
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Front half (right side, solid)
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    if (positive) {
-      ctx.ellipse(cx, sY, rx, ry, 0, Math.PI / 2, -Math.PI / 2, true);  // bottom→top through right
-    } else {
-      ctx.ellipse(cx, sY, rx, ry, 0, -Math.PI / 2, Math.PI / 2, false); // top→bottom through right
+    lab.add([x0, yb - Math.max(Ra, Rb) - 1, x1, yb + Math.max(Ra, Rb) + 1]);
+  });
+  // tapas (extremo derecho de cada tramo), juntas y escalones
+  sg.forEach((s, i) => {
+    const x1 = sx(s.xb), R = R2(s), nxt = sg[i + 1];
+    if (nxt && R1(nxt) > R + 0.5) return;                 // la tapa queda tapada por el tramo siguiente, más grueso
+    if (nxt && Math.abs(R1(nxt) - R) <= 0.5) {             // mismo diámetro: junta
+      body.push(`<path d="M${r1(x1)},${r1(yb - R)} A${r1(0.34 * R)},${r1(R)} 0 0 1 ${r1(x1)},${r1(yb + R)}" fill="none" stroke="${C.beam}" stroke-width="1.4"/>`);
+      body.push(`<path d="M${r1(x1)},${r1(yb - R)} A${r1(0.34 * R)},${r1(R)} 0 0 0 ${r1(x1)},${r1(yb + R)}" fill="none" stroke="${C.beam}" stroke-width="1" stroke-dasharray="3 3" opacity=".6"/>`);
+      return;
     }
-    ctx.stroke();
-
-    // Arrowhead at rightmost point of front arc (cx+rx, sY): ↑ or ↓
-    ctx.fillStyle = color;
-    const tx = cx + rx, ty = sY;
-    ctx.beginPath();
-    if (positive) {
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(tx - AH, ty + AH * 1.4);
-      ctx.lineTo(tx + AH, ty + AH * 1.4);
-    } else {
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(tx - AH, ty - AH * 1.4);
-      ctx.lineTo(tx + AH, ty - AH * 1.4);
-    }
-    ctx.closePath(); ctx.fill();
-
-    ctx.restore();
-  }
-
-  loads.forEach(l => {
-    if (l.tipo === 'pun') {
-      const px  = toX(+l.x || 0);
-      const val = +l.val || 0;
-      const ry  = sH / 2 + 7;
-      drawTorqueRing(px, ry, val >= 0, arcCol);
-      ctx.font = '9px Geist Mono,monospace';
-      ctx.fillStyle = arcCol;
-      ctx.textAlign = 'center';
-      ctx.fillText(fmtSciPreview(Math.abs(val)), px, sY - ry - 5);
-
-    } else if (l.tipo === 'dis') {
-      const x1  = toX(+l.xa || 0);
-      const x2  = toX(+l.xb || L);
-      const val = +l.val || 0;
-      const ry  = sH / 2 + 5;
-      const sp  = ry * 1.8 + 8;
-      for (let px = x1 + sp / 2; px <= x2 - sp / 4; px += sp)
-        drawTorqueRing(px, ry, val >= 0, arcFnt);
-      // Envelope lines connecting ring tops and bottoms
-      const lineTop = sY - ry, lineBot = sY + ry;
-      ctx.strokeStyle = TH.rgba('acc',0.30);
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(x1, lineTop); ctx.lineTo(x2, lineTop); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x1, lineBot); ctx.lineTo(x2, lineBot); ctx.stroke();
-      ctx.font = '9px Geist Mono,monospace';
-      ctx.fillStyle = arcCol;
-      ctx.textAlign = 'center';
-      ctx.fillText(fmtSciPreview(Math.abs(val)), (x1 + x2) / 2, lineTop - 5);
-
-    } else if (l.tipo === 'tri') {
-      const x1     = toX(+l.xa || 0);
-      const x2     = toX(+l.xb || L);
-      const va     = +l.va || 0, vb = +l.vb || 0;
-      const maxAbs = Math.max(Math.abs(va), Math.abs(vb)) || 1;
-      const domVal = Math.abs(va) >= Math.abs(vb) ? (va || vb) : (vb || va);
-      const ryMax  = sH / 2 + 7;
-      const nArr   = Math.max(3, Math.round((x2 - x1) / (ryMax * 1.6 + 6)));
-      for (let i = 0; i <= nArr; i++) {
-        const frac = i / nArr;
-        const px   = x1 + (x2 - x1) * frac;
-        const qv   = va * (1 - frac) + vb * frac;
-        if (Math.abs(qv) < 1e-12 * maxAbs) continue;
-        const ry = Math.max(4, ryMax * Math.abs(qv) / maxAbs);
-        drawTorqueRing(px, ry, qv >= 0, arcFnt);
-      }
-
-    } else if (l.tipo === 'pol') {
-      const x1     = toX(+l.xa || 0);
-      const x2     = toX(+l.xb || L);
-      const midX   = (+l.xa + (+l.xb || L)) / 2;
-      const midVal = evalExpr(l.expr, midX, iL()) || 0;
-      const ry     = sH / 2 + 5;
-      const sp     = ry * 1.8 + 8;
-      for (let px = x1 + sp / 2; px <= x2 - sp / 4; px += sp)
-        drawTorqueRing(px, ry, midVal >= 0, arcFnt);
-      const lineTop = sY - ry;
-      ctx.strokeStyle = TH.rgba('acc',0.30);
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(x1, lineTop); ctx.lineTo(x2, lineTop); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x1, sY + ry); ctx.lineTo(x2, sY + ry); ctx.stroke();
-      ctx.font = '9px Geist Mono,monospace';
-      ctx.fillStyle = arcCol;
-      ctx.textAlign = 'center';
-      ctx.fillText(l.expr || 't(x)', (x1 + x2) / 2, lineTop - 5);
+    if (!nxt && kinds.B === 'emp') return;                 // extremo empotrado: la tapa queda dentro del muro
+    body.push(`<ellipse cx="${r1(x1)}" cy="${r1(yb)}" rx="${r1(0.34 * R)}" ry="${r1(R)}" fill="${C.cap}" stroke="${C.beam}" stroke-width="1.6"/>`);
+    const ri = ri2(s);
+    if (ri > 0 && !s.composite) body.push(`<ellipse cx="${r1(x1)}" cy="${r1(yb)}" rx="${r1(0.34 * ri)}" ry="${r1(ri)}" fill="${C.bg}" stroke="${C.beam}" stroke-width="1.2"/>`);
+    if (ri > 0 && s.composite) body.push(`<ellipse cx="${r1(x1)}" cy="${r1(yb)}" rx="${r1(0.34 * ri)}" ry="${r1(ri)}" fill="none" stroke="${C.ink2}" stroke-width="1" stroke-dasharray="2 2"/>`);
+  });
+  sg.forEach((s, i) => {
+    if (!i) return;
+    const x0 = sx(s.xa), R = R1(s);
+    if (R > R2(sg[i - 1]) + 0.5) {
+      body.push(`<path d="M${r1(x0)},${r1(yb - R)} A${r1(0.34 * R)},${r1(R)} 0 0 1 ${r1(x0)},${r1(yb + R)}" fill="none" stroke="${C.beam}" stroke-width="1.6"/>`);
+      body.push(`<path d="M${r1(x0)},${r1(yb - R)} A${r1(0.34 * R)},${r1(R)} 0 0 0 ${r1(x0)},${r1(yb + R)}" fill="none" stroke="${C.beam}" stroke-width="1" stroke-dasharray="3 3" opacity=".6"/>`);
     }
   });
-
-  // ── x-axis ticks ─────────────────────────────────────────────
-  ctx.font = '8px Geist Mono,monospace';
-  ctx.fillStyle = TH.rgba('txt',0.22);
-  ctx.strokeStyle = TH.rgba('txt',0.08);
-  ctx.lineWidth = 0.5;
-  const nTicks = Math.min(6, Math.floor(bW / 60));
-  for (let i = 0; i <= nTicks; i++) {
-    const frac = i / nTicks;
-    const px   = bX1 + frac * bW;
-    ctx.textAlign = 'center';
-    ctx.fillText((frac * L).toFixed(3) + 'm', px, sY + sH/2 + 14);
-    ctx.beginPath(); ctx.moveTo(px, sY + sH/2); ctx.lineTo(px, sY + sH/2 + 4); ctx.stroke();
+  body.push(S.line(sx(0) - 14, yb, sx(L) + 14, yb, C.ink3, 0.8, 'stroke-dasharray="14 3 2 3" opacity=".9"'));
+  // ── malla de elementos finitos (interruptor "Discretización") ──
+  body.push(tDiscShaftOverlaySVG(sx, yb, Rmax));
+  // ── pares puntuales ──
+  loads.filter(l => l.tipo === 'pun').forEach(l => {
+    const x = Math.max(0, Math.min(L, +l.x || 0)), X = sx(x), val = +l.val || 0;
+    if (!val) return;
+    const ry = Math.max(Rx(x - 1e-6), Rx(x + 1e-6)) + 17;
+    const rg = S.ring3d(X, yb, ry, val > 0, C.load, 2.2, C.halo, 11, 9);
+    back.push(rg.back); front.push(rg.front); lab.add(rg.box);
+    const vt = v4(Math.abs(val)) + ' ' + MU, cands = [];
+    const rows = [yb - ry - 10, yb + ry + 20, yb - ry - 26];
+    for (let y = yb + ry + 36; y <= yc - 22; y += 16) rows.push(y);
+    rows.forEach(y => cands.push([X, y, 'middle'], [X + 12, y, 'start'], [X - 12, y, 'end']));
+    jobsLoads.push(() => placeBest(['T = ' + vt, ...(compact ? [['T =', vt]] : [])], C.load, cands, 500));
+  });
+  // ── apoyos ──
+  const hW = Rmax + 14;
+  const wall = (X, side) => {
+    let o = S.line(X, yb - hW, X, yb + hW, C.beam, 2.4);
+    for (let k = -hW + 2; k < hW; k += 7) o += S.line(X, yb + k, X + side * 9, yb + k + 7, C.beam, 1.1);
+    front.push(o); lab.add([Math.min(X, X + side * 12) - 1, yb - hW - 1, Math.max(X, X + side * 12) + 1, yb + hW + 8]);
+  };
+  const spring = (X, side, k, name) => {
+    const R = Rx(side < 0 ? 0 : L), zz = [[X, yb], [X + side * 4, yb]];
+    for (let i = 1; i <= 6; i++) zz.push([X + side * (4 + i * 3.6), yb + (i % 2 ? -7 : 7)]);
+    zz.push([X + side * 28, yb], [X + side * 31, yb]);
+    let o = `<polyline points="${zz.map(p => r1(p[0]) + ',' + r1(p[1])).join(' ')}" fill="none" stroke="${C.spring}" stroke-width="1.8" stroke-linejoin="round"/>`;
+    const Xw = X + side * 31, h = 13;
+    o += S.line(Xw, yb - h, Xw, yb + h, C.beam, 2.2);
+    for (let kk = -h + 2; kk < h; kk += 6) o += S.line(Xw, yb + kk, Xw + side * 7, yb + kk + 6, C.beam, 1);
+    front.push(o); lab.add([Math.min(X, Xw + side * 8) - 1, yb - h - 2, Math.max(X, Xw + side * 8) + 1, yb + h + 6]);
+    if (k) {
+      const vk = v4(k) + ' ' + u.unitSpringK, an = side < 0 ? 'start' : 'end', d = side < 0 ? -2 : 2;
+      const cands = [[X + d, yb - R - 12, an], [X + d, yb + R + 22, an], [X - side * 12, yb - R - 26, an]];
+      for (let y = yb + R + 38; y <= yc - 22; y += 16) cands.push([X + d, y, an]);
+      jobsK.push(() => placeBest(['k_' + name + ' = ' + vk, ['k_' + name + ' =', vk]], C.spring, cands, 400, compact));
+    }
+  };
+  const kA = parseSci(document.getElementById('iKA')?.value), kB = parseSci(document.getElementById('iKB')?.value);
+  if (kinds.A === 'emp') wall(sx(0), -1); else spring(sx(0), -1, isNaN(kA) ? 0 : kA, 'A');
+  if (kinds.B === 'emp') wall(sx(L), 1); else if (kinds.B === 'res') spring(sx(L), 1, isNaN(kB) ? 0 : kB, 'B');
+  // ── reacciones (después de calcular), en gris ──
+  if (solved) {
+    const rs = [[0, -(res.reacA || 0), 'A', 1]];
+    if (kinds.B !== 'libre') rs.push([L, -(res.reacB || 0), 'B', -1]);
+    rs.forEach(([xr, R, n, lado]) => {
+      if (!(Math.abs(R) > 0)) return;
+      const ry = Rx(xr) + 10, X = sx(xr) + lado * ((compact ? 16 : 20) + 0.34 * ry - 6);
+      const rg = S.ring3d(X, yb, ry, R > 0, C.ink2, 1.5, C.halo, 8, 7);
+      back.push(rg.back); front.push(rg.front); lab.add(rg.box);
+      const an = lado > 0 ? 'start' : 'end', val = v4(si2u_moment(Math.abs(R))) + ' ' + MU;
+      const one = 'T_' + n + ' = ' + val, two = ['T_' + n + ' =', val];
+      const cands = [[X, yb + ry + 20, an], [sx(xr) + lado * 6, yb + ry + 18, an], [X, yb - ry - 10, an], [X + lado * 14, yb + ry + 34, an]];
+      for (let y = yb + ry + 50; y <= yc - 22; y += 16) cands.push([X, y, an]);
+      jobsReac.push(() => placeBest(compact ? [two, one] : [one, two], C.ink2, cands, 400));
+    });
   }
-  tDiscShaftOverlay(ctx, toX, sY, sH);
+  // la fila de cotas ocupa su lugar antes de ubicar los rótulos de abajo
+  lab.add([0, yc - 18, W, H]);
+  [...jobsLoads, ...jobsReac, ...jobsK].forEach(f => f());
+  // ── cotas entre puntos notables y rótulo de cada segmento ──
+  const ks = [...new Set([0, L, ...sg.map(s => +s.xb), ...loads.filter(l => l.tipo === 'pun').map(l => +l.x),
+    ...dist.flatMap(l => [+l.xa || 0, l.xb != null ? +l.xb : L])].map(x => +Math.max(0, Math.min(L, x)).toFixed(9)))].sort((a, b) => a - b);
+  for (let i = 0; i + 1 < ks.length; i++) {
+    const a = ks[i], b = ks[i + 1]; if (b - a < L * 1e-6) continue;
+    const txt = fmtSI(b - a, 4, 2) + ' m', w = txt.length * 12 * 0.61;
+    late.push(S.line(sx(a), yc, sx(b), yc, C.ink3, 1) + S.line(sx(a) - 4, yc + 4, sx(a) + 4, yc - 4, C.ink3, 1.2) + S.line(sx(b) - 4, yc + 4, sx(b) + 4, yc - 4, C.ink3, 1.2));
+    if (sx(b) - sx(a) > w + 8) late.push(`<text x="${r1((sx(a) + sx(b)) / 2)}" y="${yc - 6}" text-anchor="middle" font-size="12" fill="${C.ink2}">${txt}</text>`);
+  }
+  if (segs.length) sg.forEach((s, i) => {
+    const a = sx(s.xa), b = sx(s.xb), mm = v => fmtX((+v || 0) * 1000);
+    const var_ = s.d2 !== undefined, hol = (+s.di || 0) > 0, arr = compact ? '→' : ' → ';
+    let d = 'Ø ' + mm(s.d) + (var_ ? arr + mm(s.d2) : '');
+    if (hol) d += (s.composite ? ' · núcleo ' : ' / ') + mm(s.di) + (s.di2 !== undefined && var_ ? arr + mm(s.di2) : '');
+    const cands = ['S' + (i + 1) + ' · ' + d + ' mm', 'S' + (i + 1) + ' · ' + d, 'S' + (i + 1)];
+    const txt = cands.find(t => t.length * 12 * 0.61 < b - a - 8);
+    late.push(S.line(a + 3, ys - 4, b - 3, ys - 4, C.beam, 1, 'opacity=".5"') + S.line(a + 3, ys - 8, a + 3, ys, C.beam, 1, 'opacity=".5"') + S.line(b - 3, ys - 8, b - 3, ys, C.beam, 1, 'opacity=".5"'));
+    if (txt) late.push(`<text x="${r1((a + b) / 2)}" y="${ys + 14}" text-anchor="middle" font-size="12" fill="${C.ink2}">${S.esc(txt)}</text>`);
+  });
+  // x elegida en un diagrama
+  if (selX !== null && selX !== undefined) late.push(S.line(sx(selX), top + 18, sx(selX), yc - 14, C.acc, 1.2, 'stroke-dasharray="4 3"'));
+  tSchemeOverlaps = lab.overlaps();
+  return { svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${S.FONT}" role="img" aria-label="Esquema del eje con apoyos, pares aplicados y reacciones">${back.join('')}${body.join('')}${front.join('')}${late.join('')}${lab.svg()}</svg>`, H };
+}
+
+function drawShaftDiagram() {
+  const host = document.getElementById('tShaft');
+  if (!host) return;
+  const W = host.clientWidth;
+  if (!W) return;
+  // misma x que los diagramas: se mide el área de dibujo del primer diagrama visible
+  let span = null;
+  const ref = [...document.querySelectorAll('#tCharts .cc:not(.off) .dg-host')].find(e => e.offsetParent), hb = host.getBoundingClientRect();
+  if (ref) {
+    const rr = ref.getBoundingClientRect();
+    if (rr.width > 100) span = [rr.left - hb.left + T_PAD_L, rr.right - hb.left - T_PAD_R];
+    if (span && (span[0] < 30 || span[1] > W - 30)) span = null;
+  }
+  const selX = tSelectedX();
+  let out = null;
+  for (const extra of [0, 22, 44]) { out = tSchemeSVG(W, selX, span, extra); if (!tSchemeOverlaps) break; }
+  host.innerHTML = out.svg;
+  const badge = document.getElementById('tShaftBadge');
+  if (badge) badge.textContent = selX !== null ? 'x = ' + fmtX(selX) + ' m' : '—';
 }
 
 
@@ -2629,30 +2579,23 @@ function tDiscCSV() {
 }
 
 // Superposición en el esquema del eje (canvas): nodos y elemento seleccionado
-function tDiscShaftOverlay(ctx, toX, sY, sH) {
-  if (!tDiscOn || !lastSolveData || tDiscSigNow() !== tDiscSig) return;
+// Nodos y elemento elegido sobre el esquema del eje (SVG)
+function tDiscShaftOverlaySVG(sx, yb, R) {
+  if (!tDiscOn || !lastSolveData || tDiscSigNow() !== tDiscSig) return '';
   const { xN, nEl } = lastSolveData;
   const forced = tDiscForced(xN);
-  const dxMin = Math.min(...Array.from({ length: nEl }, (_, e) => toX(xN[e + 1]) - toX(xN[e])));
-  ctx.save();
+  const dxMin = Math.min(...Array.from({ length: nEl }, (_, e) => sx(xN[e + 1]) - sx(xN[e])));
+  let o = '';
   for (let i = 0; i <= nEl; i++) {
     const f = forced.has(i);
     if (!f && dxMin < 3) continue;
-    const X = toX(xN[i]);
-    ctx.strokeStyle = f ? TH.rgba('acc',0.85) : TH.rgba('txt',0.30);
-    ctx.lineWidth = f ? 1.2 : 0.7;
-    ctx.setLineDash(f ? [] : [2, 2]);
-    ctx.beginPath(); ctx.moveTo(X, sY - sH / 2 - 5); ctx.lineTo(X, sY + sH / 2 + 5); ctx.stroke();
+    o += DGSym.line(sx(xN[i]), yb - R - 5, sx(xN[i]), yb + R + 5, f ? TH.rgba('acc', 0.85) : TH.rgba('txt', 0.30), f ? 1.2 : 0.7, f ? '' : 'stroke-dasharray="2 2"');
   }
-  ctx.setLineDash([]);
   if (tDiscSel !== null && tDiscSel < nEl) {
-    const xa = toX(xN[tDiscSel]), xb = toX(xN[tDiscSel + 1]);
-    ctx.fillStyle = TH.rgba('acc',0.14);
-    ctx.fillRect(xa, sY - sH / 2 - 3, xb - xa, sH + 6);
-    ctx.strokeStyle = TH.c('acc'); ctx.lineWidth = 1.6;
-    ctx.strokeRect(xa, sY - sH / 2 - 3, xb - xa, sH + 6);
+    const xa = sx(xN[tDiscSel]), xb = sx(xN[tDiscSel + 1]);
+    o += `<rect x="${xa.toFixed(1)}" y="${(yb - R - 3).toFixed(1)}" width="${(xb - xa).toFixed(1)}" height="${(2 * R + 6).toFixed(1)}" fill="${TH.rgba('acc', 0.14)}" stroke="${TH.c('acc')}" stroke-width="1.6"/>`;
   }
-  ctx.restore();
+  return o;
 }
 
 window.addEventListener('resize', () => { if (tDiscOn && lastSolveData) tDiscDrawMesh(); });
@@ -2697,8 +2640,8 @@ function tFineSeries(id) {
     for (let i = 0; i <= c.nEl; i++) pts.push({ x: c.xN[i], y: c.phi[i] * 1000 });
   } else {
     for (let e = 0; e < c.nEl; e++) {
-      const a = id === 'cT' ? si2u_moment(c.TL[e]) : si2u_stress(c.tauL[e]);
-      const b = id === 'cT' ? si2u_moment(c.TR[e]) : si2u_stress(c.tauR[e]);
+      const a = id === 'cT' ? si2u_moment(c.TL[e]) : Math.sign(c.TL[e]) * si2u_stress(c.tauL[e]);
+      const b = id === 'cT' ? si2u_moment(c.TR[e]) : Math.sign(c.TR[e]) * si2u_stress(c.tauR[e]);
       pts.push({ x: c.xN[e], y: a }, { x: c.xN[e + 1], y: b });
     }
   }
@@ -2963,9 +2906,9 @@ function tExportPNG() {
     title: 'MM1 Libre v3.6 — Torsión FEM',
     subtitle: `L = ${L.toFixed(4)} m  ·  ${segs.length} segmento(s)  ·  ${loads.length} carga(s)  ·  BC: ${iBC()}`,
     accent: TH.c('acc'),
-    diagramId: 'cvShaft', diagramH: 120,
-    chartIds: ['cQ','cT','cPhi','cTau','cGJ'], charts,
-    metrics: { rowId: 'mrow', itemSel: '.met', lblSel: '.ml', valSel: '.mv', spacing: 160 },
+    diagramId: 'tShaft', diagramH: (() => { const sv = document.querySelector('#tShaft svg'); const vb = sv && (sv.getAttribute('viewBox') || '').split(/\s+/).map(Number); return vb && vb[2] ? Math.round(900 * vb[3] / vb[2]) : 160; })(),
+    chartIds: ['cT','cPhi','cTau','cQ','cGJ'], charts,
+    metrics: { rowId: 'mrow', itemSel: '.rs', lblSel: '.rs-l', valSel: '.rs-v', spacing: 170 },
     filename: 'resultados_torsion.png',
   });
 }
@@ -2996,3 +2939,158 @@ window.addEventListener('resize', () => {
     drawSegBarData(cvRes, xsE, dE, L);
   }
 });
+
+
+// ── RESUMEN Y TABLA "MÁXIMOS Y VERIFICACIÓN" ──────────────────
+// Reacciones como vectores: la del extremo es −reacA / −reacB (reacA = T(0⁺), reacB = −T(L⁻)
+// con el signo de las cargas). τ con el signo de T. El equilibrio ΣT se arma aparte con las
+// cargas tal como se ingresaron (totalF) y las reacciones.
+function tRenderSummary(r) {
+  const { xN, nEl, L, TL, TR, tauL, tauR, phi, reacA, reacB, totalF, bc } = r;
+  const u = currentUnits, MU = u.unitMoment, SU = u.unitStress;
+  const k = tSupportKinds(bc);
+  const X = x => `x = ${fmtX(x)} m`;
+  const segN = x => { const i = segs.findIndex(s => x >= s.xa - 1e-9 && x <= s.xb + 1e-9); return 'S' + ((i < 0 ? segs.length - 1 : i) + 1); };
+  const tiles = [], rows = [];
+  const rA = -reacA, rB = k.B === 'libre' ? 0 : -reacB;
+  const rot = v => v > 0 ? '(+x)' : v < 0 ? '(−x)' : '';
+  tiles.push({ l: 'T<sub>A</sub>', v: fmtSI(si2u_moment(Math.abs(rA))), u: MU, n: k.A === 'res' ? 'resorte' : 'reacción' });
+  rows.push(['T<sub>A</sub>', `${fmtSI(si2u_moment(Math.abs(rA)))} ${MU}`, 'x = 0 · ' + (k.A === 'res' ? 'resorte de giro' : 'reacción del empotramiento') + ' · vector ' + rot(rA)]);
+  if (k.B !== 'libre') {
+    tiles.push({ l: 'T<sub>B</sub>', v: fmtSI(si2u_moment(Math.abs(rB))), u: MU, n: k.B === 'res' ? 'resorte' : 'reacción' });
+    rows.push(['T<sub>B</sub>', `${fmtSI(si2u_moment(Math.abs(rB)))} ${MU}`, X(L) + ' · ' + (k.B === 'res' ? 'resorte de giro' : 'reacción del empotramiento') + ' · vector ' + rot(rB)]);
+  }
+  // |T| máx
+  let Tm = 0, xT = 0, sT = 1;
+  for (let e = 0; e < nEl; e++) {
+    if (Math.abs(TL[e]) > Tm) { Tm = Math.abs(TL[e]); xT = xN[e]; sT = Math.sign(TL[e]); }
+    if (Math.abs(TR[e]) > Tm) { Tm = Math.abs(TR[e]); xT = xN[e + 1]; sT = Math.sign(TR[e]); }
+  }
+  tiles.push({ l: '|T| máx', v: fmtSI(si2u_moment(Tm)), u: MU, n: X(xT) });
+  rows.push(['|T|<sub>máx</sub>', `${fmtSI(si2u_moment(Tm))} ${MU}`, X(xT) + (sT < 0 ? ' · negativo' : ' · positivo')]);
+  // |τ| máx (radio exterior), con el signo de T
+  let tm = 0, xt = 0, st = 1;
+  for (let e = 0; e < nEl; e++) {
+    if (tauL[e] > tm) { tm = tauL[e]; xt = xN[e]; st = Math.sign(TL[e]) || 1; }
+    if (tauR[e] > tm) { tm = tauR[e]; xt = xN[e + 1]; st = Math.sign(TR[e]) || 1; }
+  }
+  const sAt = segs.find(s => xt >= s.xa - 1e-9 && xt <= s.xb + 1e-9) || segs[segs.length - 1];
+  const dAt = sAt ? (sAt.d + ((sAt.d2 !== undefined ? sAt.d2 : sAt.d) - sAt.d) * ((xt - sAt.xa) / ((sAt.xb - sAt.xa) || 1))) : 0;
+  tiles.push({ l: '|τ| máx', v: fmtSI(si2u_stress(tm)), u: SU, n: X(xt) + ' · ' + segN(xt), hl: true });
+  rows.push(['|τ|<sub>máx</sub>', `${fmtSI(si2u_stress(tm))} ${SU}`, X(xt) + ` · r = ${fmtX(dAt * 500)} mm (${segN(xt)}) · ` + (st < 0 ? 'negativo' : 'positivo')]);
+  // x₀ donde T = 0 (dentro de un tramo continuo)
+  const x0s = [];
+  for (let e = 0; e < nEl; e++) if (TL[e] * TR[e] < 0) x0s.push(xN[e] + (xN[e + 1] - xN[e]) * TL[e] / (TL[e] - TR[e]));
+  if (x0s.length) rows.push(['x<sub>0</sub>', x0s.map(x => fmtX(x)).join(' · ') + ' m', 'T = 0: ahí φ tiene un extremo']);
+  // φ máx
+  let ip = 0; for (let i = 1; i <= nEl; i++) if (Math.abs(phi[i]) > Math.abs(phi[ip])) ip = i;
+  tiles.push({ l: 'φ máx', v: fmtSI(Math.abs(phi[ip]) * 1000), u: 'mrad', n: X(xN[ip]) });
+  rows.push(['|φ|<sub>máx</sub>', `${fmtSI(Math.abs(phi[ip]) * 1000)} mrad`, X(xN[ip]) + ` · = ${fmtSI(Math.abs(phi[ip]) * 180 / Math.PI, 4)}° · máximo en los nodos`]);
+  if (k.B !== 'emp') rows.push(['φ<sub>B</sub>', `${fmtSI(phi[nEl] * 1000)} mrad`, X(L) + ' · giro del extremo B']);
+  // verificación
+  const sumT = totalF + rA + rB, sc = Math.abs(totalF) + Math.abs(rA) + Math.abs(rB);
+  const okT = Math.abs(sumT) <= 1e-4 * Math.max(sc, 1e-12);
+  const decT = Math.min(8, Math.max(0, 3 - Math.floor(Math.log10(Math.max(si2u_moment(sc), 1e-12)))));
+  const eq = [`<span class="${okT ? 'eq-ok' : 'eq-bad'}" title="residuo ${fmtSI(si2u_moment(sumT))} ${MU}">ΣT = T<sub>A</sub> + cargas${k.B !== 'libre' ? ' + T<sub>B</sub>' : ''} = ${fmtSI(okT ? 0 : si2u_moment(sumT), 4, okT ? decT : null)} ${MU} ${okT ? '✓' : '⚠'}</span>`];
+  if (k.B === 'emp') {
+    const pm = Math.max(...Array.from(phi).map(Math.abs)) || 1, okP = Math.abs(phi[nEl]) <= 1e-9 * pm;
+    eq.push(`<span class="${okP ? 'eq-ok' : 'eq-bad'}">φ<sub>B</sub> = ${okP ? '0' : fmtSI(phi[nEl] * 1000)} mrad ${okP ? '✓' : '⚠'}</span>`);
+  }
+  document.getElementById('mrow').innerHTML = tiles.map(t =>
+    `<div class="rs${t.hl ? ' hl' : ''}"><span class="rs-l">${t.l}</span><span class="rs-v"><b>${t.v}</b> <span class="rs-u">${t.u}</span></span><span class="rs-n">${t.n || '&nbsp;'}</span></div>`).join('');
+  document.getElementById('tTMaxV').innerHTML =
+    `<table class="maxv"><tbody>${rows.map(([a, b, c]) => `<tr><th scope="row">${a}</th><td class="num">${b}</td><td>${c}</td></tr>`).join('')}</tbody></table>
+     <div class="eqline">${eq.join('')}</div>`;
+  const mb = document.getElementById('tMobMax');
+  if (mb) mb.innerHTML = `<span class="rs-l">|τ| máx</span> <b>${fmtSI(si2u_stress(tm))}</b> <span class="rs-u">${SU}</span>`;
+}
+
+// ── DIAGRAMAS A MOSTRAR ───────────────────────────────────────
+// T, φ y τ prendidos; t(x) y GJ apagados. Se recuerda en el navegador.
+const T_SHOW_DEF = { T: true, phi: true, tau: true, q: false, GJ: false };
+const T_SHOW_LBL = { T: 'T', phi: 'φ', tau: 'τ', q: 't(x)', GJ: 'GJ' };
+const tShow = (() => {
+  let o = {};
+  try { o = JSON.parse(localStorage.getItem('mm1_tshow') || '{}') || {}; } catch (e) { o = {}; }
+  const r = {}; for (const k in T_SHOW_DEF) r[k] = typeof o[k] === 'boolean' ? o[k] : T_SHOW_DEF[k];
+  return r;
+})();
+function tToggleShow(k, on) {
+  tShow[k] = !!on;
+  try { localStorage.setItem('mm1_tshow', JSON.stringify(tShow)); } catch (e) {}
+  tApplyShow();
+  if (lastSolveData && LECT.t && LECT.t.x !== null) lectSet('t', LECT.t.x, null, true);
+}
+function tApplyShow() {
+  document.querySelectorAll('#tCharts .cc[data-k]').forEach(el => el.classList.toggle('off', !tShow[el.dataset.k]));
+  if (lastSolveData) requestAnimationFrame(() => drawShaftDiagram());
+  const bar = document.getElementById('tShow');
+  if (!bar) return;
+  bar.innerHTML = '<span class="mostrar-l">Mostrar</span>' + Object.keys(T_SHOW_DEF)
+    .map(k => `<label><input type="checkbox"${tShow[k] ? ' checked' : ''} onchange="tToggleShow('${k}',this.checked)"><span class="sym">${T_SHOW_LBL[k]}</span></label>`).join('');
+}
+
+// Calcular desde el botón: en el celular pasa a Resultados
+function tSolveUI() {
+  solve();
+  const ok = lastSolveData && !(document.getElementById('errBox').textContent || '').trim();
+  if (ok && isMobileW()) mobTab('t', 'res');
+  updateMobBar('t');
+}
+
+
+// ── LECTURA EN x (Torsión) ───────────────────────────────────
+function xTauSel() {
+  const d = lastSolveData; if (!d) return 0;
+  const i = d.tauIdx; return d.tauL[i] >= d.tauR[i] ? d.xN[i] : d.xN[i + 1];
+}
+function tElemAt(x) {
+  const d = lastSolveData; if (!d) return 0;
+  let e = 0; while (e < d.nEl - 1 && x >= d.xN[e + 1] - 1e-12) e++; return e;
+}
+lectInit('t', {
+  host: 'tLect',
+  L: () => (lastSolveData && lastSolveData.L) || iL(),
+  series: () => [['T', 'cT', 'blue', 'unitMoment'], ['phi', 'cPhi', 'green', null], ['tau', 'cTau', 'red', 'unitStress'], ['q', 'cQ', 'teal', 'unitMomentPerLen']]
+    .filter(([k]) => tShow[k]).map(([k, id, c, uk]) => ({ id, sym: T_SHOW_LBL[k], unit: uk ? currentUnits[uk] : 'mrad', col: TH.c(c) })),
+  extra: x => {
+    const s = segs.find(q => x >= q.xa - 1e-9 && x <= q.xb + 1e-9) || segs[segs.length - 1];
+    if (!s) return [];
+    const t = (x - s.xa) / ((s.xb - s.xa) || 1), d = s.d + ((s.d2 !== undefined ? s.d2 : s.d) - s.d) * t;
+    const out = [{ sym: 'Ø', val: fmtX(d * 1000), unit: 'mm' }];
+    if ((+s.di || 0) > 0) { const di = s.di + ((s.di2 !== undefined ? s.di2 : s.di) - s.di) * t; out.push({ sym: s.composite ? 'Ø núcleo' : 'Ø int.', val: fmtX(di * 1000), unit: 'mm' }); }
+    return out;
+  },
+  where: x => {
+    const i = segs.findIndex(q => x >= q.xa - 1e-9 && x <= q.xb + 1e-9);
+    const inT = loads.some(l => l.tipo !== 'pun' && x >= (+l.xa || 0) - 1e-9 && x <= (l.xb != null ? +l.xb : iL()) + 1e-9);
+    return 'S' + ((i < 0 ? segs.length - 1 : i) + 1) + (inT ? ' · dentro de t' : '');
+  },
+  notable: () => {
+    const L = (lastSolveData && lastSolveData.L) || iL(), out = [{ x: 0, t: 'A' }, { x: L, t: 'B' }];
+    segs.slice(0, -1).forEach(s => out.push({ x: +s.xb, t: 'cambio de sección' }));
+    loads.forEach(l => { if (l.tipo === 'pun') out.push({ x: +l.x, t: 'T aplicado' }); else { out.push({ x: +l.xa || 0, t: 'inicio de t' }); out.push({ x: l.xb != null ? +l.xb : L, t: 'fin de t' }); } });
+    const d = lastSolveData;
+    if (d) {
+      for (let e = 0; e < d.nEl; e++) if (d.TL[e] * d.TR[e] < 0) out.push({ x: d.xN[e] + (d.xN[e + 1] - d.xN[e]) * d.TL[e] / (d.TL[e] - d.TR[e]), t: 'T = 0' });
+      out.push({ x: xTauSel(), t: '|τ| máx' });
+      let ip = 0; for (let i = 1; i <= d.nEl; i++) if (Math.abs(d.phi[i]) > Math.abs(d.phi[ip])) ip = i;
+      out.push({ x: d.xN[ip], t: 'φ máx' });
+    }
+    return out;
+  },
+  onX: (x, srcId) => {
+    if (!lastSolveData) return;
+    ['cT', 'cPhi', 'cTau', 'cQ', 'cGJ'].forEach(id => {
+      const ch = charts[id]; if (!ch || !ch._args) return;
+      selectedPoints[id] = lectNearestIdx(ch._args[1], x);
+      tSelQuiet = id !== srcId;
+      try { mkChart(...ch._args); } finally { tSelQuiet = false; }
+    });
+    tReadX = x;
+    drawShaftDiagram();
+    const e = tElemAt(x);
+    try { drawSectionPanelForElem(e); if (tDiscOn) tDiscSelect(e, true); } catch (err) { console.warn(err); }
+  },
+});
+let tReadX = null;

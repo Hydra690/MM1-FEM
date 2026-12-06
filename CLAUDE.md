@@ -121,6 +121,21 @@ All result diagrams are `DGChart` (js/draw.js) drawn into `<div class="dg-host">
 - **Phone (≤ 860 px):** tabs Datos / Resultados (`fMobTab`, class `mob-res` on `#moduleFlexion`); after "Calcular" it switches to Resultados; on Datos a fixed bottom bar shows |M| máx and "Ver resultados" (`fUpdateMobBar`). Fields 44 px tall with 16 px text.
 - `fmtX(v)` (shared.js): positions with 4 significant figures and no trailing zeros.
 
+### Torsion layout (redesign, stage 4)
+
+- **Shaft schematic** (`tSchemeSVG(W, selX, span, extra)` / `drawShaftDiagram()` in torsion.js, host `#tShaft`): profile view in perspective (gradient cylinders from tokens `--cyl1..4`, `--cylcap`; cones; hollow bores dashed; composite core dotted; end caps, joints and steps), torque rings of one stroke (`DGSym.ring3d`, positive = vector along +x), distributed torque as a signed intensity band with small rings giving the sense, walls / torsional springs at A and B (`tSupportKinds(bc)`), grey reaction rings with `T_A`, `T_B` after solving (actual reaction = −reacA, −reacB), dimension lines and one label per segment (Ø, Ø→Ø, /bore, · núcleo). Labels are placed after all geometry, in order loads → reactions → spring constants (`k` is optional on phones); `drawShaftDiagram` retries with 22 / 44 px more room below the shaft until no label overlaps (`tSchemeOverlaps`). The x scale comes from the first visible chart in `#tCharts` (charts use `layout.padLeft = T_PAD_L`, `padRight = T_PAD_R`; DGChart now accepts `padRight`). `tDiscShaftOverlaySVG` draws the mesh on the shaft.
+- **Diagrams** stacked in `#tCharts` (T, φ, τ, then t(x) and GJ off by default; `tShow`, `tApplyShow`, localStorage `mm1_tshow`). Labels as in Flexion (|max| with x, highlighted; opposite sign; ends; optional at jumps) plus `x₀` where T crosses zero inside an element. **τ(x) is drawn with the sign of T** (display only: `lastSolveData.tau/tauL/tauR` stay as magnitudes for the battery); the fine-mesh overlay too; the section viewer τ(r) stays one-sided with the sign in its labels (`sgnT`).
+- **Data panel** in one column (`#tAside.f-aside`): status banner `#tEstado` (`tUpdateEstado`), units, EJE, EXTREMOS (rows A and B with chips; `tSetEnd` sets the hidden `#iBC` select, so `iBC()`, files and links keep the codes FF FC FS SF SC SS; `k` inputs `#iKA` / `#iKB` live inside the rows), SEGMENTOS (unchanged cards), CARGAS (rows via `fRiF` / `fRiTxt`, summary `tLoadSummary`).
+- **Results:** tiles `#mrow` (T_A, T_B, |T| máx, |τ| máx highlighted, φ máx) and table `#tTMaxV` with ΣT (loads as entered + reactions) and φ_B = 0 when B is fixed (`tRenderSummary`). `tSolveUI()` is the button (switches to Resultados on phones).
+
+### Lectura en x (shared, shared.js)
+
+`lectInit(p, cfg)` registers a module (`t`, `f`); `lectRender(p)` builds the card in `cfg.host` (range input = the handle, previous / next notable point, value of each visible diagram at x via `lectValueAt` on the chart data, plus `cfg.extra(x)` such as Ø). `lectSet(p, x, srcId, now)` moves it and calls `cfg.onX`, which sets the selected point of every chart (`lectNearestIdx`, rebuilding from `chart._args`; the value box only on the clicked chart: `tSelQuiet` / `fSelQuiet`), the dashed x in the schematic (`tReadX` / `fReadX`) and the section viewer. Chart clicks go through `lectSet`. On phones the card is sticky under the tabs and the buttons show only ‹ ›.
+
+### Phone tabs (shared, main.js)
+
+Modules with class `has-mob` get Datos / Resultados tabs: `mobTab(p, t)`, `updateMobBar(p)`, `isMobileW()` (ids `<p>MobTabD`, `<p>MobTabR`, `<p>MobBar`, `<p>MobMax`). Flexion's `fMobTab` / `fUpdateMobBar` are thin wrappers.
+
 ### Undo/Redo (all three modules)
 
 Flexion has its own `fPushUndo()`/`fTrackEdit()`/`fApplySnap()`. Torsion and axial use the shared `createUndoManager({snapshot, restore, updateUI})` factory in `shared.js`, wired as `tPushUndo/tTrackEdit/tUndo/tRedo` and `aPushUndo/aTrackEdit/aUndo/aRedo`. In all cases: `push()` before destructive ops (add/delete), `trackEdit()` is a 900ms debounced snapshot for field edits, max 60 entries, Ctrl+Z / Ctrl+Y bound per visible module. Snapshots reuse each module's `getProjectData`/`applyProjectData` (axial covers both Ejes and Barras).

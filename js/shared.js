@@ -795,3 +795,120 @@ function fmtX(v) {
   const t = fmtSI(v, 4);
   return /,/.test(t) && !/·10/.test(t) ? t.replace(/0+$/, '').replace(/,$/, '') : t;
 }
+
+// ¿El |máx| de una serie se alcanza en todo un tramo (valor constante)? Entonces
+// su x no dice nada y el rótulo va sin x.
+function maxOnRange(labels, data, iMax) {
+  const m = Math.abs(data[iMax]); let x0 = Infinity, x1 = -Infinity;
+  data.forEach((v, i) => { if (Math.abs(Math.abs(v) - m) <= m * 1e-9) { x0 = Math.min(x0, +labels[i]); x1 = Math.max(x1, +labels[i]); } });
+  const span = Math.abs(+labels[labels.length - 1] - +labels[0]) || 1;
+  return x1 - x0 > span * 1e-3;
+}
+
+// Fila de dato: símbolo · campo · unidad (panel de datos en una columna)
+function fRiF(sym, input, unit, title) {
+  return `<label class="ri-f"${title ? ` title="${title}"` : ''}><span class="ri-sym">${sym}</span>${input}<span class="ri-u">${unit || ''}</span></label>`;
+}
+function fRiNum(value, onchange, extra) {
+  return `<input type="number" inputmode="decimal" value="${value}" step="any" onchange="${onchange}"${extra ? ' ' + extra : ''}>`;
+}
+// Igual, en texto: acepta notación científica (5e4, 2,5·10^3 → parseSci al guardar)
+function fRiTxt(value, onchange, extra) {
+  return `<input type="text" inputmode="decimal" value="${escHtml(String(value))}" onchange="${onchange}"${extra ? ' ' + extra : ''}>`;
+}
+
+
+// ── LECTURA EN x (pieza común de los módulos) ─────────────────
+// Panel con un deslizador (la "manija") que recorre la viga o el eje, botones de punto
+// anterior / siguiente entre puntos notables y el valor de cada diagrama visible en x.
+// Cada módulo la registra con lectInit(p, cfg):
+//   host: id del contenedor · L(): largo · notable(): [{x, t}] · series(): [{id, sym, unit, col}]
+//   extra(x): [{sym, val, unit}] · where(x): texto corto (tramo) · onX(x, srcId): mover marcas
+const LECT = {};
+function lectInit(p, cfg) { LECT[p] = { cfg, x: null }; }
+// valor de una serie {x, y} en x (interpolación lineal; en un salto, el valor de la derecha
+// salvo en el extremo final)
+function lectValueAt(data, x) {
+  if (!data || !data.length) return NaN;
+  const n = data.length, xe = +data[n - 1].x;
+  if (x <= +data[0].x) return +data[0].y;
+  if (x >= xe) { for (let i = n - 1; i > 0; i--) if (+data[i - 1].x < +data[i].x) return +data[i].y; return +data[n - 1].y; }
+  for (let i = 0; i + 1 < n; i++) {
+    const a = +data[i].x, b = +data[i + 1].x;
+    if (b > a && x >= a && x < b) return +data[i].y + (+data[i + 1].y - +data[i].y) * (x - a) / (b - a);
+  }
+  return +data[n - 1].y;
+}
+// índice más cercano a x en una lista de abscisas (en un salto, el de la derecha)
+function lectNearestIdx(xs, x) {
+  let k = 0;
+  for (let i = 1; i < xs.length; i++) if (Math.abs(+xs[i] - x) <= Math.abs(+xs[k] - x) + 1e-15) k = i;
+  if (k + 1 < xs.length && +xs[k + 1] === +xs[k] && x < +xs[xs.length - 1]) k++;
+  else if (k > 0 && +xs[k - 1] === +xs[k] && x >= +xs[xs.length - 1]) k = Math.max(0, k - 1);
+  return k;
+}
+function lectNotable(p) {
+  const st = LECT[p]; if (!st) return [];
+  const L = st.cfg.L(), m = new Map();
+  st.cfg.notable().forEach(({ x, t }) => {
+    if (!isFinite(x) || x < -1e-12 || x > L + 1e-12) return;
+    const key = Math.round(Math.max(0, Math.min(L, x)) / (L || 1) * 1e7);
+    const o = m.get(key); if (o) { if (!o.t.includes(t)) o.t.push(t); } else m.set(key, { x: Math.max(0, Math.min(L, x)), t: [t] });
+  });
+  return [...m.values()].sort((a, b) => a.x - b.x);
+}
+function lectRender(p) {
+  const st = LECT[p]; if (!st) return;
+  const el = document.getElementById(st.cfg.host); if (!el) return;
+  const L = st.cfg.L();
+  if (st.x === null || st.x > L) st.x = 0;
+  el.innerHTML = `<div class="lect-top">
+      <span class="lect-t">Lectura en x</span>
+      <span class="lect-x" id="${p}LectX"></span>
+      <span class="lect-where" id="${p}LectW"></span>
+      <span class="lect-nav">
+        <button type="button" class="lect-btn" id="${p}LectPrev" onclick="lectStep('${p}',-1)"></button>
+        <button type="button" class="lect-btn" id="${p}LectNext" onclick="lectStep('${p}',1)"></button>
+      </span>
+    </div>
+    <input type="range" class="lect-range" id="${p}LectR" min="0" max="${L}" step="${L / 2000}" value="${st.x}" aria-label="Posición x de la lectura (m)"
+      oninput="lectSet('${p}', +this.value)">
+    <div class="lect-vals" id="${p}LectV"></div>`;
+  lectSet(p, st.x, null, true);
+}
+let _lectRaf = {};
+function lectSet(p, x, srcId, now) {
+  const st = LECT[p]; if (!st) return;
+  const L = st.cfg.L();
+  st.x = Math.max(0, Math.min(L, +x || 0));
+  const r = document.getElementById(p + 'LectR'); if (r && Math.abs(+r.value - st.x) > L / 4000) r.value = st.x;
+  const xEl = document.getElementById(p + 'LectX'); if (xEl) xEl.innerHTML = `x = <b>${fmtX(st.x)}</b> m`;
+  const wEl = document.getElementById(p + 'LectW'); if (wEl) wEl.textContent = st.cfg.where ? st.cfg.where(st.x) : '';
+  // valores
+  const vals = st.cfg.series().map(s => {
+    const ch = (typeof DGChart !== 'undefined') && DGChart.getChart(s.id);
+    const dd = ch ? ch.data.datasets[0].data : null;
+    let y = dd ? lectValueAt(dd, st.x) : NaN;
+    if (dd && isFinite(y)) { const mx = Math.max(...dd.map(q => Math.abs(+q.y))); if (Math.abs(y) <= mx * 1e-6) y = 0; }   // ruido de interpolación cerca de un cero
+    return `<span class="lect-v"><span class="lect-s" style="color:${s.col}">${s.sym}</span> <b>${fmtSI(y)}</b> <span class="lect-u">${s.unit}</span></span>`;
+  }).concat((st.cfg.extra ? st.cfg.extra(st.x) : []).map(e => `<span class="lect-v"><span class="lect-s">${e.sym}</span> <b>${e.val}</b> <span class="lect-u">${e.unit}</span></span>`));
+  const vEl = document.getElementById(p + 'LectV'); if (vEl) vEl.innerHTML = vals.join('');
+  // anterior / siguiente
+  const pts = lectNotable(p), eps = (L || 1) * 1e-6;
+  const prev = [...pts].reverse().find(q => q.x < st.x - eps), next = pts.find(q => q.x > st.x + eps);
+  const lbl = (q, dir) => q ? `<span class="lect-dir">${dir < 0 ? '‹ Punto anterior' : 'Punto siguiente ›'}</span><span class="lect-pt">${fmtX(q.x)} m · ${q.t.join(', ')}</span>` : `<span class="lect-dir">${dir < 0 ? '‹ Punto anterior' : 'Punto siguiente ›'}</span><span class="lect-pt">—</span>`;
+  const pb = document.getElementById(p + 'LectPrev'), nb = document.getElementById(p + 'LectNext');
+  const aria = (q, t) => t + (q ? ': ' + fmtX(q.x) + ' m, ' + q.t.join(', ') : '');
+  if (pb) { pb.innerHTML = lbl(prev, -1); pb.disabled = !prev; pb.setAttribute('aria-label', aria(prev, 'Punto anterior')); }
+  if (nb) { nb.innerHTML = lbl(next, 1); nb.disabled = !next; nb.setAttribute('aria-label', aria(next, 'Punto siguiente')); }
+  // marcas en diagramas y esquema (una vez por cuadro)
+  if (now) { st.cfg.onX(st.x, srcId); return; }
+  cancelAnimationFrame(_lectRaf[p]);
+  _lectRaf[p] = requestAnimationFrame(() => st.cfg.onX(st.x, srcId));
+}
+function lectStep(p, dir) {
+  const st = LECT[p]; if (!st) return;
+  const pts = lectNotable(p), eps = (st.cfg.L() || 1) * 1e-6;
+  const q = dir < 0 ? [...pts].reverse().find(q => q.x < st.x - eps) : pts.find(q => q.x > st.x + eps);
+  if (q) lectSet(p, q.x, null, true);
+}

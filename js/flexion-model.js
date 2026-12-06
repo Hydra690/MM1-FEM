@@ -340,14 +340,6 @@ function fSupLabel(s) {
   };
 }
 
-// Fila de dato: símbolo · campo · unidad (panel de datos en una columna)
-function fRiF(sym, input, unit, title) {
-  return `<label class="ri-f"${title ? ` title="${title}"` : ''}><span class="ri-sym">${sym}</span>${input}<span class="ri-u">${unit || ''}</span></label>`;
-}
-function fRiNum(value, onchange, extra) {
-  return `<input type="number" inputmode="decimal" value="${value}" step="any" onchange="${onchange}"${extra ? ' ' + extra : ''}>`;
-}
-
 const fShowDelta = new Set();   // apoyos con los campos δ abiertos (solo interfaz, no se guarda)
 function fRenderSupports() {
   const el = document.getElementById('fSupList');

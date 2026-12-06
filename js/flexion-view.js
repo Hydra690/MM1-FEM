@@ -4,6 +4,8 @@
 // compartir y export. Depende de flexion-model.js y flexion-solve.js.
 // ══════════════════════════════════════════════════════════════
 // ── FLEXION CHARTS ─────────────────────────────────────────────
+let fSelQuiet = false;   // la lectura en x mueve la marca sin el recuadro con valores
+let fReadX = null;
 const F_CHART_SYM = { fcV2: '|V|', fcM: '|M|', fcTheta: '|θ|', fcV: '|v|', fcQ: '|q|', fcN: '|N|', fcTau: 'τ', fcSig: '|σ|', fcRas: '|q|' };
 function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false, tension = 0.35, includeZero = false) {
   if (fCharts[id]) fCharts[id].destroy();
@@ -23,7 +25,7 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
       label: { display: true, content, hl, yAdjust: up ? -18 : 18 } };
   };
   if (Math.abs(data[iMax]) > 0)
-    pt(iMax, `${sym} máx = ${fmtSI(Math.abs(data[iMax]))} ${yLbl} · x = ${fmtX(+labels[iMax])} m`, true, data[iMax] >= 0);
+    pt(iMax, `${sym} máx = ${fmtSI(Math.abs(data[iMax]))} ${yLbl}` + (maxOnRange(labels, data, iMax) ? '' : ` · x = ${fmtX(+labels[iMax])} m`), true, data[iMax] >= 0);
   let iOpp = -1;
   for (let i = 0; i < n; i++) if (data[i] * data[iMax] < 0 && (iOpp < 0 || Math.abs(data[i]) > Math.abs(data[iOpp]))) iOpp = i;
   if (iOpp >= 0 && Math.abs(data[iOpp]) > threshold) pt(iOpp, `${fmtSI(data[iOpp])} ${yLbl}`, false, data[iOpp] >= 0);
@@ -52,7 +54,7 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
   if(selIdx!==undefined&&selIdx>=0&&selIdx<data.length){
     annotations['selLine']={type:'line',xMin:labels[selIdx],xMax:labels[selIdx],borderColor:color,borderWidth:1,borderDash:[3,3]};
     annotations['selPt']={type:'point',xValue:labels[selIdx],yValue:data[selIdx],radius:5,backgroundColor:TH.c('txt'),borderColor:color,borderWidth:2};
-    annotations['selLbl']={type:'label',xValue:labels[selIdx],yValue:data[selIdx],backgroundColor:TH.c('bg'),borderColor:color,borderWidth:1,color:TH.c('txt'),borderRadius:6,padding:6,
+    if(!fSelQuiet) annotations['selLbl']={type:'label',xValue:labels[selIdx],yValue:data[selIdx],backgroundColor:TH.c('bg'),borderColor:color,borderWidth:1,color:TH.c('txt'),borderRadius:6,padding:6,
       content:[`x = ${fmtSI(+labels[selIdx],4,4)} m`,`y = ${fmtSI(data[selIdx])} ${yLbl}`],font:{family:'Geist Mono,monospace',size:10},position:{x:'start',y:'top'},xAdjust:10,yAdjust:-10};
   }
 
@@ -80,6 +82,7 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
           if(pts.length){
             fSelectedPoints[id]=pts[0].index;
             fLastClickedChart = id;
+            if (LECT.f) { const xi = +labels[pts[0].index]; setTimeout(() => lectSet('f', xi, id, true), 0); return; }
             setTimeout(() => {
               try { fMkChart(id,labels,data,color,yLbl,stepped,dec,reverseY,tension,includeZero); drawBeamDiagram(); }
               catch(err) { console.error('Error al redibujar la gráfica de flexión:', err); }
@@ -95,6 +98,7 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
       scales:{x:{type:'linear',min:+labels[0],max:+labels[labels.length-1],grid:{color:TH.rgba('txt',0.03)},ticks:{color:TH.c('txt4'),font:{family:'Geist Mono,monospace',size:10},maxTicksLimit:6,callback:v=>fmtSI(+v,4,2)}},y:yConfig}
     }
   });
+  chart._args = [id, labels, data, color, yLbl, stepped, dec, reverseY, tension, includeZero];
   fCharts[id] = chart;
 }
 
@@ -328,6 +332,7 @@ function fSchemeSVG(W, selX, span) {
 
 // x elegida en los diagramas (la del último diagrama tocado)
 function fSelectedX() {
+  if (fReadX !== null && fLastSolveData) return fReadX;
   const priorityCharts = ['fcN', 'fcM', 'fcV2', 'fcV', 'fcTheta', 'fcQ', 'fcTau', 'fcSig', 'fcRas'];
   const ordered = fLastClickedChart ? [fLastClickedChart, ...priorityCharts.filter(c => c !== fLastClickedChart)] : priorityCharts;
   for (const cid of ordered) {
@@ -364,7 +369,7 @@ function drawBeamDiagram() {
   }
   const badge = document.getElementById('fBeamBadge');
   if (selXm !== null) {
-    if (badge) badge.textContent = 'x = ' + fmtSI(selXm, 4, 4) + ' m';
+    if (badge) badge.textContent = 'x = ' + fmtX(selXm) + ' m';
     drawFlexSection(selXm);
   } else {
     if (badge) badge.textContent = '—';
@@ -1337,6 +1342,7 @@ function fToggleShow(k, on) {
   fShow[k] = !!on;
   try { localStorage.setItem('mm1_fshow', JSON.stringify(fShow)); } catch (e) {}
   fApplyShow();
+  if (fLastSolveData && LECT.f && LECT.f.x !== null) lectSet('f', LECT.f.x, null, true);
 }
 function fApplyShow() {
   document.querySelectorAll('#fCharts .cc[data-k]').forEach(el => {
@@ -1357,24 +1363,54 @@ function fApplyShow() {
 // En pantallas ≤ 860 px el módulo muestra una sola de las dos columnas. Al
 // calcular se pasa a Resultados; desde Datos, la barra inferior muestra |M| máx
 // y vuelve a los resultados.
-function fIsMobile() { return window.matchMedia('(max-width: 860px)').matches; }
-function fMobTab(t) {
-  const m = document.getElementById('moduleFlexion');
-  if (!m) return;
-  const res = t === 'res';
-  m.classList.toggle('mob-res', res);
-  const d = document.getElementById('fMobTabD'), r = document.getElementById('fMobTabR');
-  if (d) { d.setAttribute('aria-selected', String(!res)); d.tabIndex = res ? -1 : 0; }
-  if (r) { r.setAttribute('aria-selected', String(res)); r.tabIndex = res ? 0 : -1; }
-  fUpdateMobBar();
-  if (fIsMobile()) {
-    const top = m.getBoundingClientRect().top + window.scrollY - 4;
-    if (window.scrollY > top) window.scrollTo(0, top);
-    if (res && fLastSolveData) requestAnimationFrame(() => drawBeamDiagram());
-  }
-}
-function fUpdateMobBar() {
-  const bar = document.getElementById('fMobBar'), m = document.getElementById('moduleFlexion');
-  if (!bar || !m) return;
-  bar.hidden = !(fLastSolveData && !m.classList.contains('mob-res'));
-}
+function fIsMobile() { return isMobileW(); }
+function fMobTab(t) { mobTab('f', t); }
+function fUpdateMobBar() { updateMobBar('f'); }
+
+
+// ── LECTURA EN x (Flexión) ───────────────────────────────────
+lectInit('f', {
+  host: 'fLect',
+  L: () => (fLastSolveData && fLastSolveData.L) || fGetL(),
+  series: () => [['V', 'fcV2', 'red', () => fForceLabel()], ['M', 'fcM', 'blue', () => fMomentLabel()], ['th', 'fcTheta', 'green', () => 'mrad'], ['v', 'fcV', 'purple', () => fDeflLabel()],
+                 ['q', 'fcQ', 'teal', () => fFpLLabel()], ['N', 'fcN', 'blue', () => fForceLabel()], ['tau', 'fcTau', 'red', () => fStressLabel()], ['sig', 'fcSig', 'red', () => fStressLabel()]]
+    .filter(([k]) => fShow[k] && (k !== 'N' || fNAvail)).map(([k, id, c, u]) => ({ id, sym: F_SHOW_LBL[k], unit: u(), col: TH.c(c) })),
+  where: x => {
+    const i = fSegs.findIndex(q => x >= q.xa - 1e-9 && x <= q.xb + 1e-9);
+    const sup = fSupports.find(s => Math.abs(+s.x - x) < 1e-9);
+    return 'S' + ((i < 0 ? fSegs.length - 1 : i) + 1) + (sup ? ' · apoyo ' + fSupportNames().get(sup.id) : '');
+  },
+  notable: () => {
+    const L = (fLastSolveData && fLastSolveData.L) || fGetL(), out = [{ x: 0, t: 'x = 0' }, { x: L, t: 'x = L' }];
+    const names = fSupportNames();
+    fSupports.forEach(s => out.push({ x: +s.x, t: 'apoyo ' + names.get(s.id) }));
+    fSegs.slice(0, -1).forEach(s => out.push({ x: +s.xb, t: 'cambio de sección' }));
+    fLoads.forEach(l => {
+      if (l.tipo === 'pun') out.push({ x: +l.x, t: 'P' });
+      else if (l.tipo === 'mom') out.push({ x: +l.x, t: 'C' });
+      else if (l.tipo === 'axial') out.push({ x: +l.x, t: 'N' });
+      else { out.push({ x: +l.xa || 0, t: 'inicio de carga' }); out.push({ x: l.xb != null ? +l.xb : L, t: 'fin de carga' }); }
+    });
+    const d = fLastSolveData;
+    if (d) {
+      const mc = DGChart.getChart('fcM'), vc = DGChart.getChart('fcV'), Vc = DGChart.getChart('fcV2');
+      const amax = c => { if (!c) return null; const p = c.data.datasets[0].data; let k = 0; p.forEach((q, i) => { if (Math.abs(q.y) > Math.abs(p[k].y)) k = i; }); return +p[k].x; };
+      const xm = amax(mc), xv = amax(vc);
+      if (xm !== null) out.push({ x: xm, t: '|M| máx' });
+      if (xv !== null) out.push({ x: xv, t: '|v| máx' });
+      if (Vc) { const p = Vc.data.datasets[0].data; for (let i = 0; i + 1 < p.length; i++) if (+p[i].x < +p[i + 1].x && p[i].y * p[i + 1].y < 0) out.push({ x: +p[i].x + (+p[i + 1].x - +p[i].x) * p[i].y / (p[i].y - p[i + 1].y), t: 'V = 0' }); }
+    }
+    return out;
+  },
+  onX: (x, srcId) => {
+    if (!fLastSolveData) return;
+    Object.keys(fCharts).forEach(id => {
+      const ch = fCharts[id]; if (!ch || !ch._args) return;
+      fSelectedPoints[id] = lectNearestIdx(ch._args[1], x);
+      fSelQuiet = id !== srcId;
+      try { fMkChart(...ch._args); } finally { fSelQuiet = false; }
+    });
+    fReadX = x;
+    drawBeamDiagram();
+  },
+});
