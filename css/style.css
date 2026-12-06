@@ -72,6 +72,37 @@
   --shadow-rgb:60,50,30;
   --field-rgb:255,255,255;
 }
+:root[data-theme="papel"]{   /* lámina A4 impresa: fondo blanco, tinta casi negra, colores por magnitud oscurecidos */
+  color-scheme:light;
+  --bg:#FFFFFF;      --bg-rgb:255,255,255;
+  --bg2:#FFFFFF;     --bg2-rgb:255,255,255;
+  --bg3:#F4F4F4;     --bg3-rgb:244,244,244;
+  --bg4:#E7E1D5;     --bg4-rgb:231,225,213;
+  --txt:#111111;     --txt-rgb:17,17,17;
+  --txt2:#333333;    --txt2-rgb:51,51,51;
+  --txt3:#555555;    --txt3-rgb:85,85,85;
+  --txt4:#9A9890;    --txt4-rgb:154,152,144;
+  --brd:rgba(28,30,33,0.13);
+  --brd2:rgba(28,30,33,0.24);
+  --brdsolid:#D8D1C3; --brdsolid-rgb:216,209,195;
+  --acc:#9A6A00;     --acc-rgb:154,106,0;
+  --acc2:rgba(245,200,66,0.22);
+  --accink:#FFFDF8;  --accink-rgb:255,253,248;
+  --red:#B0362A;     --red-rgb:176,54,42;
+  --blue:#1F4E8C;    --blue-rgb:31,78,140;
+  --green:#1F6B45;   --green-rgb:31,107,69;
+  --purple:#5B3FA0;  --purple-rgb:91,63,160;
+  --teal:#0F6B5C;    --teal-rgb:15,107,92;
+  --orange:#C2561A;  --orange-rgb:194,86,26;
+  --cold:#1C7FA6;    --cold-rgb:28,127,166;
+  --beam:#222222;    --beam-rgb:34,34,34;
+  --beamfill:#FFFFFF; --beamfill-rgb:255,255,255;
+  --beamfill2:#E2DCCF; --beamfill2-rgb:226,220,207;
+  --cyl1:#E6E9EC; --cyl2:#F7F8F9; --cyl3:#D6DBE0; --cyl4:#BCC4CB; --cylcap:#E6E9EC;
+  --shadow-rgb:60,50,30;
+  --field-rgb:255,255,255;
+}
+
 
 *{box-sizing:border-box;margin:0;padding:0}
 
@@ -1851,3 +1882,79 @@ table.dtab td sub{ font-size:9px; }
 }
 .mostrar label.w{ font-family:var(--sans); font-style:normal; font-size:13px; }
 @media (max-width: 860px){ .mostrar label.w{ font-size:14px; } }
+
+/* ═══ LÁMINA A4 · diálogo "Exportar lámina" y puntos fijados (etapa 6) ═══════ */
+.lam-ov{ position:fixed; inset:0; z-index:200; background:rgba(var(--shadow-rgb),.55); display:flex; align-items:center; justify-content:center; padding:24px; }
+.lam-ov[hidden]{ display:none; }
+body.lam-open{ overflow:hidden; }
+.lam-dlg{ width:100%; max-width:1080px; max-height:calc(100vh - 48px); display:flex; flex-direction:column; background:var(--bg2); color:var(--txt); border:1px solid var(--brd2); border-radius:10px; box-shadow:0 24px 60px rgba(var(--shadow-rgb),.5); }
+.lam-hd{ display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid var(--brd); }
+.lam-hd h2{ margin:0; flex:1; font-family:var(--osi); font-size:19px; font-weight:400; letter-spacing:.05em; }
+.lam-hd h2 span{ font-family:var(--sans); font-size:14px; letter-spacing:0; color:var(--txt3); }
+.lam-x{ width:36px; height:36px; border:0; border-radius:6px; background:transparent; color:var(--txt2); cursor:pointer; display:flex; align-items:center; justify-content:center; }
+.lam-x:hover{ background:var(--bg3); color:var(--txt); }
+.lam-bd{ display:grid; grid-template-columns:minmax(0,1fr) 380px; min-height:0; overflow:auto; }
+.lam-opts{ padding:16px 20px; display:flex; flex-direction:column; gap:18px; border-right:1px solid var(--brd); min-width:0; }
+.lam-opts section{ display:flex; flex-direction:column; gap:8px; }
+.lam-opts section[hidden]{ display:none; }
+.lam-opts h3,.lam-prev h3{ margin:0; font-family:var(--osi); font-size:13px; font-weight:400; letter-spacing:.08em; color:var(--txt3); }
+.lam-h{ margin:0; font-size:12.5px; line-height:1.45; color:var(--txt3); }
+.lam-seg{ display:flex; gap:2px; padding:3px; border:1px solid var(--brd2); border-radius:6px; background:var(--bg); }
+.lam-seg button{ flex:1; border:0; padding:8px 10px; border-radius:4px; font:inherit; font-size:13.5px; background:transparent; color:var(--txt2); cursor:pointer; }
+.lam-seg button.on{ background:var(--acc); color:var(--accink); font-weight:500; }
+.lam-names,.lam-2{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-items:center; }
+.lam-dlg input[type="text"]{ height:36px; box-sizing:border-box; border:1px solid var(--brd2); border-radius:4px; padding:0 10px; background:var(--bg); color:var(--txt); font-family:var(--sans); font-size:14px; min-width:0; width:100%; outline:none; }
+.lam-dlg input[type="text"]:focus{ border-color:rgba(var(--acc-rgb),.6); box-shadow:0 0 0 3px rgba(var(--acc-rgb),.12); }
+.lam-link{ justify-self:start; border:0; background:transparent; color:var(--acc); font:inherit; font-size:13px; cursor:pointer; padding:4px 0; }
+.lam-chk{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px 12px; }
+.lam-chk label{ display:flex; align-items:center; gap:8px; font-size:13.5px; padding:4px 0; cursor:pointer; min-width:0; }
+.lam-chk input{ width:16px; height:16px; accent-color:var(--acc); margin:0; flex:none; }
+.lam-chk i{ flex:none; width:14px; height:3px; border-radius:2px; }
+.lam-pin{ display:grid; grid-template-columns:24px auto minmax(0,1fr) 32px; gap:10px; align-items:center; padding:6px 0; border-top:1px solid var(--brd); }
+.lam-badge{ flex:none; display:inline-flex; width:20px; height:20px; border-radius:10px; background:var(--txt); color:var(--bg2); align-items:center; justify-content:center; font-family:var(--mono); font-size:11.5px; font-weight:600; }
+.lam-px{ font-family:var(--mono); font-size:14px; white-space:nowrap; }
+.lam-pv2{ font-family:var(--mono); font-size:12px; color:var(--txt3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lam-del{ width:32px; height:32px; border:0; border-radius:6px; background:transparent; color:var(--txt3); cursor:pointer; }
+.lam-del:hover{ background:var(--bg3); color:var(--txt); }
+.lam-addpin{ display:flex; align-items:center; gap:8px; padding-top:4px; }
+.lam-addpin input[type="text"]{ width:110px; text-align:right; font-family:var(--mono); }
+.lam-xl{ font-family:var(--osi); font-style:italic; font-size:16px; }
+.lam-u{ font-size:13px; color:var(--txt3); }
+.lam-btn{ height:38px; padding:0 14px; border:1px solid var(--brd2); border-radius:4px; background:var(--bg); color:var(--txt); font:inherit; font-size:14px; cursor:pointer; }
+.lam-btn:hover{ border-color:var(--acc); }
+.lam-btn:disabled{ opacity:.6; cursor:progress; }
+.lam-go{ background:var(--acc); border-color:var(--acc); color:var(--accink); font-weight:500; }
+.lam-err{ margin:0; font-size:13px; color:var(--red); }
+.lam-err:empty{ display:none; }
+.lam-prev{ padding:16px 20px; display:flex; flex-direction:column; gap:10px; background:var(--bg); min-width:0; }
+.lam-pv{ width:100%; aspect-ratio:794 / 1123; box-shadow:0 6px 20px rgba(var(--shadow-rgb),.35); border-radius:2px; overflow:hidden; background:#fff; }
+.lam-pv svg{ display:block; width:100%; height:100%; }
+.lam-ft{ display:flex; justify-content:flex-end; gap:10px; padding:12px 20px; border-top:1px solid var(--brd); }
+.lam-dlg button:focus-visible,.lam-dlg input:focus-visible{ outline:2px solid var(--acc); outline-offset:2px; }
+@media (max-width: 860px){
+  .lam-ov{ padding:0; align-items:stretch; }
+  .lam-dlg{ max-height:none; height:100%; border-radius:0; }
+  .lam-bd{ grid-template-columns:1fr; }
+  .lam-opts{ border-right:0; border-bottom:1px solid var(--brd); }
+  .lam-chk{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .lam-chk label{ min-height:40px; font-size:15px; }
+  .lam-dlg input[type="text"]{ height:44px; font-size:16px; }
+  .lam-seg button{ min-height:40px; font-size:14px; }
+  .lam-btn{ height:44px; }
+  .lam-names,.lam-2{ grid-template-columns:1fr; }
+  .lam-prev{ max-width:420px; width:100%; margin:0 auto; }
+}
+/* Lectura en x: fijar el punto para la lámina */
+.lect-pinrow{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+.lect-fix{ display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:0 10px; border:1px solid var(--brd2); border-radius:6px; background:var(--bg3); color:var(--txt); font:inherit; font-size:12.5px; cursor:pointer; }
+.lect-fix:hover{ border-color:var(--acc); color:var(--acc); }
+.lect-pins{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.lect-pins:empty{ display:none; }
+.lect-pins-l{ font-size:12px; color:var(--txt3); }
+.lect-pin{ display:inline-flex; align-items:center; gap:6px; height:30px; padding:0 2px 0 6px; border:1px solid var(--brd2); border-radius:999px; background:var(--bg3); font-family:var(--mono); font-size:12.5px; }
+.lect-pin .lam-badge{ width:18px; height:18px; font-size:10.5px; }
+.lect-pin button{ width:24px; height:24px; border:0; border-radius:12px; background:transparent; color:var(--txt3); cursor:pointer; }
+.lect-pin button:hover{ background:var(--bg4); color:var(--txt); }
+@media (max-width: 860px){ .lect-fix{ min-height:40px; font-size:14px; } .lect-pin{ height:36px; } .lect-pin button{ width:32px; height:32px; } }
+@media print{ .lam-ov{ display:none !important; } }
+.lam-sym{ font-family:var(--osi); font-style:italic; font-size:15px; }

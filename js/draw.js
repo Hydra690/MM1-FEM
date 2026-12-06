@@ -37,7 +37,8 @@ const DGChart = (() => {
   }
   function tickTxt(v, step) {
     const d = Math.max(0, Math.min(6, -Math.floor(Math.log10(Math.abs(step) || 1) + 1e-9)));
-    return (+v.toFixed(d)).toString();
+    const t = (+v.toFixed(d)).toString();
+    return t.replace('.', ',').replace(/^-/, '\u2212');              // coma decimal y signo menos (SI)
   }
   function resolve(v, ctx) { return typeof v === 'function' ? v(ctx) : v; }
 

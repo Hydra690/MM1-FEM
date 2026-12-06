@@ -873,8 +873,10 @@ function lectRender(p) {
     </div>
     <input type="range" class="lect-range" id="${p}LectR" min="0" max="${L}" step="${L / 2000}" value="${st.x}" aria-label="Posición x de la lectura (m)"
       oninput="lectSet('${p}', +this.value)">
-    <div class="lect-vals" id="${p}LectV"></div>`;
+    <div class="lect-vals" id="${p}LectV"></div>
+    ${typeof LAM !== 'undefined' ? `<div class="lect-pinrow"><button type="button" class="lect-fix" onclick="LAM.pinCurrent('${p}')" title="Fija esta x: sale marcada en los diagramas y en la tabla de la lámina A4"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.8V4h6v6.8l2.6 3.2H6.4z"/></svg><span>Fijar en la lámina</span></button><div class="lect-pins" id="${p}LectPins"></div></div>` : ''}`;
   lectSet(p, st.x, null, true);
+  if (typeof LAM !== 'undefined') LAM.renderChips(p);
 }
 let _lectRaf = {};
 function lectSet(p, x, srcId, now) {

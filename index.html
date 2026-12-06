@@ -33,6 +33,7 @@
     <div class="hdr-exp">
       <button class="hbtn hbtn-a" type="button" id="hdrExpBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="hdrExpMenu" onclick="hdrToggleExport()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9"/><path d="m7 14 5-5 5 5"/><path d="M5 4h14"/></svg><span class="lbl">Exportar</span></button>
       <div class="hdr-menu" id="hdrExpMenu" role="menu" hidden>
+        <button type="button" role="menuitem" onclick="hdrAction('lamina')">Lámina A4 para entregar (PDF o PNG)</button>
         <button type="button" role="menuitem" onclick="hdrAction('png')">Imagen PNG de los resultados</button>
         <button type="button" role="menuitem" onclick="hdrAction('csv')">Datos CSV</button>
         <button type="button" role="menuitem" onclick="hdrAction('print')">Imprimir / guardar PDF</button>
@@ -718,6 +719,7 @@
 <script src="js/flexion-solve.js"></script>
 <script src="js/flexion-view.js"></script>
 <script src="js/axial.js"></script>
+<script src="js/lamina.js"></script>
 <script src="js/main.js"></script>
 <div class="manual-overlay" id="manualOverlay" onclick="closeManual()"></div>
 <div class="manual-drawer" id="manualDrawer">

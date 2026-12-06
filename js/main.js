@@ -246,6 +246,7 @@ function hdrAction(act) {
   if (act === 'open') { const inp = document.getElementById(p + 'LoadInput'); if (inp) inp.click(); }
   else if (act === 'save')  window[p + 'SaveProject']();
   else if (act === 'share') window[p + 'ShareLink']();
+  else if (act === 'lamina') LAM.open();
   else if (act === 'png')   window[p + 'ExportPNG']();
   else if (act === 'csv')   window[p + 'ExportCSV']();
   else if (act === 'print') window.print();
