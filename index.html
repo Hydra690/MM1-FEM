@@ -125,7 +125,7 @@
     <section class="sec">
       <div class="sec-h"><h3 class="sec-t">Segmentos y sección</h3><button class="sec-add" type="button" onclick="addSeg()">+ Segmento</button></div>
       <canvas class="seg-bar" id="cvSeg"></canvas>
-      <div id="cSeg"></div>
+      <div id="cSeg" class="ri-list"></div>
       <p class="subhint">Podés ajustar los límites internos de cada segmento. El primero empieza en 0 y el último termina en L.</p>
     </section>
 
@@ -558,9 +558,14 @@
         <div id="eEnds" class="ri-list"></div>
       </section>
       <section class="sec">
-        <div class="sec-h"><h3 class="sec-t">Segmentos y uniones</h3><button class="sec-add" type="button" onclick="eAddSeg()">+ Segmento</button></div>
-        <div id="eCSeg"></div>
-        <p class="subhint">El primer segmento empieza en x = 0. Entre segmentos, la unión puede ser rígida, con holgura Δ o con resorte k.</p>
+        <div class="sec-h"><h3 class="sec-t">Segmentos y sección</h3><button class="sec-add" type="button" onclick="eAddSeg()">+ Segmento</button></div>
+        <div id="eCSeg" class="ri-list"></div>
+        <p class="subhint">El primer segmento empieza en x = 0; cada uno termina en su x<sub>f</sub>.</p>
+      </section>
+      <section class="sec" id="eUniSec" hidden>
+        <div class="sec-h"><h3 class="sec-t">Uniones</h3></div>
+        <div id="eCUni" class="ri-list"></div>
+        <p class="subhint">Entre dos segmentos la unión puede ser rígida, con holgura Δ (se cierra si la pieza la recorre) o con resorte k.</p>
       </section>
       <section class="sec">
         <div class="sec-h"><h3 class="sec-t">Cargas</h3></div>
@@ -827,16 +832,16 @@
         <tr><td>Longitud L</td><td>Largo total del eje. <strong>x = 0 es el extremo A</strong> (izquierda) y x = L el extremo B.</td></tr>
         <tr><td>Elementos/segmento</td><td>Cantidad de elementos finitos en cada segmento. 20 a 50 alcanzan en casi todos los casos.</td></tr>
         <tr><td>Extremos A y B</td><td><strong>Empotrado</strong> (φ = 0), <strong>Libre</strong> (solo B: T = 0) o <strong>Resorte</strong> de rigidez k (T = k·φ).</td></tr>
-        <tr><td>Segmentos</td><td>Cada tramo tiene su sección y su G. <strong>+ Segmento</strong> agrega uno; el primero empieza en 0 y el último termina en L, y podés mover los límites internos.</td></tr>
+        <tr><td>Segmentos</td><td>Una fila por tramo: arriba, el tipo y el resumen (Ø en mm, G, de dónde a dónde va); abajo, las fichas <strong>Maciza / Hueca / Compuesta</strong> y <strong>Variable</strong> (diámetro que cambia linealmente; no en la compuesta), y los datos: x<sub>f</sub> (dónde termina), diámetros en mm, G y, solo de lectura, J (GJ en la compuesta). <strong>+ Segmento</strong> agrega uno; el primero empieza en 0 y el último termina en L.</td></tr>
       </table>
       <h3>Tipos de sección</h3>
       <table>
         <tr><th>Tipo</th><th>Datos</th></tr>
-        <tr><td>Maciza</td><td>Diámetro d.</td></tr>
-        <tr><td>Variable</td><td>Diámetro al inicio y al final: tronco de cono.</td></tr>
-        <tr><td>Hueca</td><td>Diámetro exterior d e interior d<sub>i</sub> (d<sub>i</sub> &lt; d).</td></tr>
-        <tr><td>Hueca Var.</td><td>Tubo cónico: diámetros exteriores e interiores al inicio y al final.</td></tr>
-        <tr><td>Comp.</td><td>Compuesta: núcleo y anillo de dos materiales (G y G₂). La rigidez es GJ = G·J<sub>anillo</sub> + G₂·J<sub>núcleo</sub>.</td></tr>
+        <tr><td>Maciza</td><td>Diámetro D.</td></tr>
+        <tr><td>Maciza + Variable</td><td>Diámetro al inicio y al final (D<sub>i</sub>, D<sub>f</sub>): tronco de cono.</td></tr>
+        <tr><td>Hueca</td><td>Diámetro exterior D e interior d (d &lt; D).</td></tr>
+        <tr><td>Hueca + Variable</td><td>Tubo cónico: diámetros exteriores e interiores al inicio y al final.</td></tr>
+        <tr><td>Compuesta</td><td>Núcleo y anillo de dos materiales (G<sub>núcleo</sub> y G<sub>anillo</sub>). La rigidez es GJ = G<sub>anillo</sub>·J<sub>anillo</sub> + G<sub>núcleo</sub>·J<sub>núcleo</sub>.</td></tr>
       </table>
       <h3>Cargas</h3>
       <table>
@@ -914,8 +919,8 @@
       <table>
         <tr><th>Dato</th><th>Descripción</th></tr>
         <tr><td>Extremos A y B</td><td><strong>Empotrado</strong> (u = 0), <strong>Libre</strong> (R = 0) o <strong>Resorte</strong>. Con Empotrado podés poner una holgura Δ entre la pieza y el apoyo.</td></tr>
-        <tr><td>Secciones</td><td>Rect., Rect. hueca, Circ., Circ. hueca y compuestas de dos materiales, exterior e interior (C.Rect, C.Circ). <strong>◀▶ Sección variable</strong> hace que cambie linealmente a lo largo del tramo.</td></tr>
-        <tr><td>Uniones</td><td>Entre dos segmentos la unión puede ser <strong>rígida</strong>, con <strong>holgura Δ</strong> (los tramos trabajan juntos recién cuando se cierra) o con <strong>resorte k</strong>.</td></tr>
+        <tr><td>Segmentos</td><td>Una fila por tramo con fichas de sección: <strong>Rect.</strong>, <strong>Rect. H</strong> (hueca), <strong>Circ.</strong>, <strong>Circ. H</strong> y compuestas de dos materiales, exterior e interior (<strong>Comp. rect.</strong>, <strong>Comp. circ.</strong>). <strong>Variable</strong> hace que las dimensiones cambien linealmente a lo largo del tramo. Debajo, x<sub>f</sub>, las dimensiones, E y, solo de lectura, el área A.</td></tr>
+        <tr><td>Uniones</td><td>Con dos o más segmentos aparece la sección <strong>Uniones</strong>: entre cada par, <strong>Rígida</strong>, <strong>Holgura Δ</strong> (los tramos trabajan juntos recién cuando se cierra) o <strong>Resorte k</strong>.</td></tr>
         <tr><td>Cargas</td><td>Puntual, Distribuida, Triangular y Temperatura ΔT. Positivas hacia +x (de A hacia B).</td></tr>
       </table>
       <p>Resultados: N(x), u(x), σ(x) y ε(x), la sección en la x de la lectura (σ = N/A, igual en toda la sección; en una compuesta cada material tiene la misma ε y σ = E·ε) y las reacciones. <strong>N &gt; 0 es tracción.</strong> Si hay holguras, la tabla de máximos dice si cada una <strong>se cierra</strong> o <strong>queda abierta</strong>.</p>

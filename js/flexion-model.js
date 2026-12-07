@@ -48,7 +48,19 @@ function fSnapState() {
   });
 }
 
+// Edición de campo pendiente (se guarda a los 900 ms): antes de otro paso o de Deshacer,
+// se guarda primero, para que la pila quede en orden.
+function _fFlushEdit() {
+  if (!_fPreEditSnap) return;
+  clearTimeout(_fEditTimer);
+  fUndoStack.push(_fPreEditSnap);
+  if (fUndoStack.length > F_MAX_UNDO) fUndoStack.shift();
+  fRedoStack.length = 0;
+  _fPreEditSnap = null;
+  fUpdateUndoUI();
+}
 function fPushUndo() {
+  _fFlushEdit();
   fUndoStack.push(fSnapState());
   if (fUndoStack.length > F_MAX_UNDO) fUndoStack.shift();
   fRedoStack.length = 0;
@@ -58,15 +70,7 @@ function fPushUndo() {
 function fTrackEdit() {
   if (!_fPreEditSnap) _fPreEditSnap = fSnapState();
   clearTimeout(_fEditTimer);
-  _fEditTimer = setTimeout(() => {
-    if (_fPreEditSnap) {
-      fUndoStack.push(_fPreEditSnap);
-      if (fUndoStack.length > F_MAX_UNDO) fUndoStack.shift();
-      fRedoStack.length = 0;
-      fUpdateUndoUI();
-      _fPreEditSnap = null;
-    }
-  }, 900);
+  _fEditTimer = setTimeout(_fFlushEdit, 900);
 }
 
 function fApplySnap(snap) {
@@ -86,6 +90,7 @@ function fApplySnap(snap) {
 }
 
 function fUndo() {
+  _fFlushEdit();
   if (!fUndoStack.length) return;
   fRedoStack.push(fSnapState());
   fApplySnap(fUndoStack.pop());

@@ -227,6 +227,11 @@ Las reacciones se muestran en valor absoluto con su sentido (texto o flecha en e
 
 ## 6. Interfaz de resultados
 
+- **Segmentos en filas** (Torsión y Ejes): una fila por tramo con el tipo, un resumen y el tramo;
+  fichas de sección (Maciza / Hueca / Compuesta + Variable en Torsión; Rect. / Rect. H / Circ. / Circ. H /
+  Comp. rect. / Comp. circ. + Variable en Ejes) y los datos. Torsión pide los diámetros en mm (se guardan
+  en m) y muestra J (GJ en la compuesta); Ejes muestra A. Las uniones de Ejes van en su propia sección.
+  Deshacer guarda primero una edición de campo pendiente antes de otro paso.
 - **Perspectiva de los ejes** (Torsión, Ejes y la vista de malla): se miran desde −x, igual que los anillos
   de par. Se ven las caras izquierdas; el extremo derecho de cada tramo es su silueta redondeada. En un
   escalón que baja, la silueta del tramo grueso tapa el arranque del fino; en uno que sube se ve la cara

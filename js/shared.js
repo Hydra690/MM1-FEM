@@ -663,14 +663,18 @@ function createUndoManager({ snapshot, restore, updateUI, max = 60 }) {
     redoStack.length = 0;
     refresh();
   };
+  // Una edición de campo guarda su paso recién a los 900 ms: si antes llega otro paso o un
+  // Deshacer, primero se guarda el pendiente (si no, entraba tarde y desordenaba la pila).
+  const flush = () => { if (preEdit) { clearTimeout(timer); pushSnap(preEdit); preEdit = null; } };
   return {
-    push() { pushSnap(snapshot()); },
+    push() { flush(); pushSnap(snapshot()); },
     trackEdit() {
       if (!preEdit) preEdit = snapshot();
       clearTimeout(timer);
-      timer = setTimeout(() => { if (preEdit) { pushSnap(preEdit); preEdit = null; } }, 900);
+      timer = setTimeout(flush, 900);
     },
     undo() {
+      flush();
       if (!undoStack.length) return;
       redoStack.push(snapshot());
       restore(undoStack.pop());

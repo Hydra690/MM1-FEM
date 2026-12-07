@@ -351,7 +351,7 @@ function eSetSeg(id, field, rawVal) {
   else if   (field === 'A')  { s.A  = aAreaToSI(v); }
   s.A = eComputeA(s);
   clearTimeout(_eRedrawTimer);
-  _eRedrawTimer = setTimeout(() => { eDrawDiagram(); eDrawSegPreview(s); }, 120);
+  _eRedrawTimer = setTimeout(() => { eDrawDiagram(); }, 120);
 }
 
 // Area of the section at its START dimensions
@@ -448,187 +448,84 @@ function eToggleVariable(id) {
   eRenderSegs();
 }
 
+// ── SEGMENTOS EN FILAS (diseño: S1 · tipo · resumen · tramo; fichas; campos) ──
+// Fichas de sección (una sola) + Variable (aparte; las compuestas son constantes).
+// Las uniones van en su propia sección (Rígida / Holgura Δ / Resorte k).
+const E_SEC_TYPES = [['rect', 'Rect.'], ['rectH', 'Rect. H'], ['circ', 'Circ.'], ['circH', 'Circ. H'], ['compRect', 'Comp. rect.'], ['compCirc', 'Comp. circ.']];
+const E_SEC_NAME = { rect: 'Rectangular', rectH: 'Rectangular hueca', circ: 'Circular maciza', circH: 'Circular hueca', compRect: 'Compuesta rectangular', compCirc: 'Compuesta circular' };
+function eSegSummary(s) {
+  const t = eGetSecType(s), v = !!s.variable && !t.startsWith('comp');
+  const n = x => fmtX(aDimFromSI(+x || 0)), to = (a, b) => v && b !== undefined && b !== a ? `${n(a)} → ${n(b)}` : n(a);
+  let g;
+  if (t === 'rect') g = v ? `${n(s.b)} × ${n(s.h)} → ${n(s.b2 ?? s.b)} × ${n(s.h2 ?? s.h)}` : `${n(s.b)} × ${n(s.h)}`;
+  else if (t === 'rectH') g = (v ? `${n(s.b)} × ${n(s.h)} → ${n(s.b2 ?? s.b)} × ${n(s.h2 ?? s.h)}` : `${n(s.b)} × ${n(s.h)}`) + ` · t ${to(s.t || 0.005, s.t2)}`;
+  else if (t === 'circ') g = `Ø ${to(s.d, s.d2)}`;
+  else if (t === 'circH') g = `Ø ${to(s.d, s.d2)} / ${to(s.di || 0, s.di2)}`;
+  else if (t === 'compRect') g = `${n(s.b)} × ${n(s.h)} / ${n(s.bI || s.b * 0.6)} × ${n(s.hI || s.h * 0.6)}`;
+  else g = `Ø ${n(s.d)} / ${n(s.di || 0)}`;
+  const E = t.startsWith('comp') ? `E ${fmtX(aEfromSI(s.E))} / ${fmtX(aEfromSI(s.E2 || s.E))} ${aELbl()}` : `E ${fmtX(aEfromSI(s.E))} ${aELbl()}`;
+  return { name: E_SEC_NAME[t] + (v ? ' variable' : ''), det: `${g} ${aUnitDim} · ${E}`, at: `${fmtX(aLfromSI(s.xa))} → ${fmtX(aLfromSI(s.xb))} ${aUnitLen}` };
+}
 function eRenderSegs() {
   const cont = document.getElementById('eCSeg');
   if (!cont) return;
-
-  const mainTypes = [
-    {id:'rect',     label:'Rect.'},
-    {id:'rectH',    label:'Rect.H'},
-    {id:'circ',     label:'Circ.'},
-    {id:'circH',    label:'Circ.H'},
-    {id:'compRect', label:'C.Rect'},
-    {id:'compCirc', label:'C.Circ'},
-  ];
-
-  function lenInp(sid, field, val, lbl, step) {
-    return `<div class="f"><label>${lbl} (${aUnitDim})</label>
-      <input type="number" value="${aDimFmt(val)}" step="${step||0.01}" min="0.0001"
-        onchange="eSetSeg(${sid},'${field}',this.value);eRenderSegs()"></div>`;
-  }
-  function lenInpOpt(sid, field, val, lbl) {  // nullable (0 allowed)
-    return `<div class="f"><label>${lbl} (${aUnitDim})</label>
-      <input type="number" value="${aDimFmt(val||0)}" step="0.01" min="0"
-        onchange="eSetSeg(${sid},'${field}',this.value);eRenderSegs()"></div>`;
-  }
-
   cont.innerHTML = eSegs.map((s, i) => {
-    const cur = eGetSecType(s);
-    const v   = s.variable;
-
-    // ── Section type buttons (3×2 grid) ───────────────────────
-    const secTypeRow = `<div class="sec-type-row" style="grid-template-columns:repeat(3,1fr)">${
-      mainTypes.map(t => `<button class="sec-type-btn${cur===t.id?' on':''}" onclick="eSetSecType(${s.id},'${t.id}')">${t.label}</button>`).join('')
-    }</div>`;
-
-    // ── Variable toggle ────────────────────────────────────────
-    const canBeVar = !cur.startsWith('comp');
-    const varBtn = canBeVar ? `<button class="sec-type-btn${v?' on':''}"
-      onclick="eToggleVariable(${s.id})"
-      style="width:100%;margin-bottom:6px;font-size:9px">
-      ${v ? '◀▶ Variable activo' : '◀▶ Sección variable'}
-    </button>` : '';
-
-    // ── Dimension fields ───────────────────────────────────────
-    let dimRow = '';
-    if (cur === 'rect') {
-      if (v) {
-        dimRow = `
-        <p class="subhint" style="margin-bottom:3px">Inicio (x = ${aLfmt(s.xa)} ${aUnitLen})</p>
-        <div class="r2">${lenInp(s.id,'b',s.b,'b — ancho')}${lenInp(s.id,'h',s.h,'h — alto')}</div>
-        <p class="subhint" style="margin-bottom:3px">Fin (x = ${aLfmt(s.xb)} ${aUnitLen})</p>
-        <div class="r2">${lenInp(s.id,'b2',s.b2??s.b,'b fin')}${lenInp(s.id,'h2',s.h2??s.h,'h fin')}</div>`;
-      } else {
-        dimRow = `<div class="r2">${lenInp(s.id,'b',s.b,'b — ancho')}${lenInp(s.id,'h',s.h,'h — alto')}</div>`;
-      }
-    } else if (cur === 'rectH') {
-      const lbl = v ? 'Inicio — ' : '';
-      dimRow = `<div class="r2">${lenInp(s.id,'b',s.b,lbl+'B ext.')}${lenInp(s.id,'h',s.h,lbl+'H ext.')}</div>
-        <div class="r1">${lenInp(s.id,'t',s.t||0.005,'t — espesor pared',0.0005)}</div>`;
-      if (v) dimRow += `
-        <p class="subhint" style="margin-bottom:3px">Fin</p>
-        <div class="r2">${lenInp(s.id,'b2',s.b2??s.b,'B fin')}${lenInp(s.id,'h2',s.h2??s.h,'H fin')}</div>
-        <div class="r1">${lenInp(s.id,'t2',s.t2??s.t??0.005,'t fin',0.0005)}</div>`;
-    } else if (cur === 'circ') {
-      if (v) {
-        dimRow = `
-        <div class="r2">
-          ${lenInp(s.id,'d',s.d,'d inicio')}
-          ${lenInp(s.id,'d2',s.d2??s.d,'d fin')}
-        </div>`;
-      } else {
-        dimRow = `<div class="r1">${lenInp(s.id,'d',s.d,'d — diámetro')}</div>`;
-      }
-    } else if (cur === 'circH') {
-      if (v) {
-        dimRow = `
-        <div class="r2">${lenInp(s.id,'d',s.d,'D inicio')}${lenInp(s.id,'d2',s.d2??s.d,'D fin')}</div>
-        <div class="r2">${lenInpOpt(s.id,'di',s.di,'d_i inicio')}${lenInpOpt(s.id,'di2',s.di2??s.di,'d_i fin')}</div>`;
-      } else {
-        dimRow = `<div class="r2">${lenInp(s.id,'d',s.d,'D — ext.')}${lenInpOpt(s.id,'di',s.di,'d — int.')}</div>`;
-      }
-    } else if (cur === 'compRect') {
-      dimRow = `
-        <p class="subhint" style="margin-bottom:3px">Sección exterior (material 1)</p>
-        <div class="r2">${lenInp(s.id,'b',s.b,'B ext.')}${lenInp(s.id,'h',s.h,'H ext.')}</div>
-        <p class="subhint" style="margin-bottom:3px">Sección interior (material 2)</p>
-        <div class="r2">${lenInp(s.id,'bI',s.bI||s.b*0.6,'b int.')}${lenInp(s.id,'hI',s.hI||s.h*0.6,'h int.')}</div>`;
-    } else if (cur === 'compCirc') {
-      dimRow = `<div class="r2">${lenInp(s.id,'d',s.d,'D — ext.')}${lenInpOpt(s.id,'di',s.di,'d — int. (interfaz)')}</div>`;
-    }
-
-    // ── E fields ────────────────────────────────────────────────
-    const isComp = cur.startsWith('comp');
-    const Eval  = +aEfromSI(s.E).toFixed(6);
-    const E2val = +aEfromSI(s.E2).toFixed(6);
-    let eRows = `<div class="r1"><div class="f">
-      <label>${isComp ? 'E₁ — material exterior' : 'E — módulo de elasticidad'} (${aELbl()})</label>
-      <input type="number" value="${Eval}" step="any" min="0.0001"
-        onchange="eSetSeg(${s.id},'E',this.value);eRenderSegs()">
-    </div></div>`;
-    if (isComp) {
-      eRows += `<div class="r1"><div class="f">
-        <label>E₂ — material interior (${aELbl()})</label>
-        <input type="number" value="${E2val}" step="any" min="0.0001"
-          onchange="eSetSeg(${s.id},'E2',this.value);eRenderSegs()">
-      </div></div>`;
-    }
-
-    // ── Properties panel ────────────────────────────────────────
-    const A_cm2 = (eComputeA(s) * 1e4).toFixed(4);
-    const EA_eff = eComputeEA(s);
-    const Eeff_GPa = (EA_eff / eComputeA(s) / 1e9).toFixed(2);
-    const props = `
-    <div style="background:rgba(var(--acc-rgb),0.05);border:1px solid rgba(var(--acc-rgb),0.15);border-radius:8px;padding:7px 10px;margin-top:6px">
-      <p style="font-family:var(--mono);font-size:9px;color:var(--txt3);letter-spacing:.08em;text-transform:uppercase;margin-bottom:5px">Propiedades</p>
-      <div style="display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-family:var(--mono);font-size:10px">
-        <span style="color:var(--txt3)">A =</span><span style="color:var(--acc)">${A_cm2} cm²</span>
-        ${isComp ? `<span style="color:var(--txt3)">E_ef =</span><span style="color:var(--txt2)">${aEfromSI(EA_eff/eComputeA(s)).toFixed(4)} ${aELbl()}</span>` :
-                   `<span style="color:var(--txt3)">E =</span><span style="color:var(--txt2)">${aEfromSI(s.E).toFixed(4)} ${aELbl()}</span>`}
-        <span style="color:var(--txt3)">L =</span><span style="color:var(--txt2)">${aLfmt(s.xb-s.xa)} ${aUnitLen}</span>
-      </div>
+    const cur = eGetSecType(s), comp = cur.startsWith('comp'), v = !!s.variable && !comp;
+    const chips = E_SEC_TYPES.map(([id, txt]) => `<button type="button" class="chip${cur === id ? ' on' : ''}" aria-pressed="${cur === id}" title="${E_SEC_NAME[id]}" onclick="${cur === id ? '' : `eSetSecType(${s.id},'${id}')`}">${txt}</button>`).join('') +
+      `<button type="button" class="chip chip-tog${v ? ' on' : ''}" aria-pressed="${v}" onclick="eToggleVariable(${s.id})"${comp ? ' disabled title="La sección compuesta es constante"' : ' title="Dimensiones que cambian linealmente a lo largo del segmento"'}>Variable</button>`;
+    const dimIn = (field, sym, val) => fRiF(sym, `<input type="number" inputmode="decimal" value="${+aDimFromSI(+val || 0).toFixed(4)}" step="any" min="0" aria-label="${sym.replace(/<[^>]+>/g, '')} del segmento ${i + 1}" onchange="eSetSeg(${s.id},'${field}',this.value);eRenderSegs()">`, aUnitDim);
+    let dims = '';
+    if (cur === 'rect') dims = v ? dimIn('b', 'b<sub>i</sub>', s.b) + dimIn('h', 'h<sub>i</sub>', s.h) + dimIn('b2', 'b<sub>f</sub>', s.b2 ?? s.b) + dimIn('h2', 'h<sub>f</sub>', s.h2 ?? s.h)
+                                  : dimIn('b', 'b', s.b) + dimIn('h', 'h', s.h);
+    else if (cur === 'rectH') dims = v ? dimIn('b', 'B<sub>i</sub>', s.b) + dimIn('h', 'H<sub>i</sub>', s.h) + dimIn('t', 't<sub>i</sub>', s.t || 0.005) + dimIn('b2', 'B<sub>f</sub>', s.b2 ?? s.b) + dimIn('h2', 'H<sub>f</sub>', s.h2 ?? s.h) + dimIn('t2', 't<sub>f</sub>', s.t2 ?? s.t ?? 0.005)
+                                       : dimIn('b', 'B', s.b) + dimIn('h', 'H', s.h) + dimIn('t', 't', s.t || 0.005);
+    else if (cur === 'circ') dims = v ? dimIn('d', 'd<sub>i</sub>', s.d) + dimIn('d2', 'd<sub>f</sub>', s.d2 ?? s.d) : dimIn('d', 'd', s.d);
+    else if (cur === 'circH') dims = v ? dimIn('d', 'D<sub>i</sub>', s.d) + dimIn('d2', 'D<sub>f</sub>', s.d2 ?? s.d) + dimIn('di', 'd<sub>i</sub>', s.di || 0) + dimIn('di2', 'd<sub>f</sub>', s.di2 ?? s.di ?? 0)
+                                       : dimIn('d', 'D', s.d) + dimIn('di', 'd', s.di || 0);
+    else if (cur === 'compRect') dims = dimIn('b', 'B', s.b) + dimIn('h', 'H', s.h) + dimIn('bI', 'b<sub>int</sub>', s.bI || s.b * 0.6) + dimIn('hI', 'h<sub>int</sub>', s.hI || s.h * 0.6);
+    else dims = dimIn('d', 'D', s.d) + dimIn('di', 'd<sub>int</sub>', s.di || 0);
+    const eIn = (field, sym, val) => fRiF(sym, fRiTxt(+(+aEfromSI(val)).toPrecision(6), `eSetSeg(${s.id},'${field}',parseSci(this.value));eRenderSegs()`, `aria-label="${sym.replace(/<[^>]+>/g, '')} del segmento ${i + 1}"`), aELbl());
+    const es = comp ? eIn('E', 'E<sub>ext</sub>', s.E) + eIn('E2', 'E<sub>int</sub>', s.E2 || s.E) : eIn('E', 'E', s.E);
+    // área, solo de lectura (en la unidad de las secciones, al cuadrado)
+    const aTxt = x => fmtSI(eGetAAtXm(s, x) / Math.pow(aDimToSI(1), 2));
+    const aRow = fRiF('A', `<input type="text" value="${v ? aTxt(s.xa) + ' → ' + aTxt(s.xb) : aTxt(s.xa)}" disabled aria-label="Área del segmento ${i + 1}">`, aUnitDim + '²', comp ? 'Área total (los dos materiales)' : '');
+    const xf = fRiF('x<sub>f</sub>', `<input type="number" inputmode="decimal" value="${+aLfromSI(s.xb).toFixed(4)}" step="any" aria-label="x final del segmento ${i + 1}" onchange="eSetSegBoundary(${s.id},this.value)">`, aUnitLen);
+    const sm = eSegSummary(s);
+    return `<div class="ri ri-seg">
+      <div class="ri-h"><span class="ri-tag">S${i + 1}</span><span class="ri-name">${sm.name}<span class="ri-sub">${escHtml(sm.det)}<span class="ri-at">${escHtml(sm.at)}</span></span></span>
+        ${eSegs.length > 1 ? `<button class="del" type="button" onclick="eDelSeg(${s.id})" aria-label="Quitar el segmento ${i + 1}">&#x2715;</button>` : '<span></span>'}</div>
+      <div class="ri-chips">${chips}</div>
+      ${xf}${dims}${es}${aRow}
     </div>`;
-
-    // (antes esto era un "return" y el separador de la unión de abajo nunca se mostraba)
-    const card = `<div class="card">
-      <div class="card-head">
-        <span class="badge b-seg">segmento ${i+1}</span>
-        ${eSegs.length>1 ? `<button class="del" onclick="eDelSeg(${s.id})">&#x2715;</button>` : ''}
-      </div>
-      <div class="r2">
-        <div class="f readonly"><label>x inicio (${aUnitLen})</label><input type="number" value="${aLfmt(s.xa)}" disabled></div>
-        <div class="f"><label>x fin (${aUnitLen})</label>
-          <input type="number" value="${aLfmt(s.xb)}" step="0.001"
-            min="${(aLfromSI(s.xa)+0.001).toFixed(4)}"
-            onchange="eSetSegBoundary(${s.id},this.value)">
-        </div>
-      </div>
-      ${secTypeRow}
-      ${varBtn}
-      ${dimRow}
-      ${eRows}
-      <canvas class="seg-sec-preview" id="eSegPrev_${s.id}"></canvas>
-      ${props}
-    </div>`;
-
-    // ── Unión entre segmentos: rígida / holgura Δ / resorte k ───────
-    if (i < eSegs.length - 1) {
-      const typ = eIfTypeAt(i);
-      const gapVal = aLfromSI(eGaps[i] || 0).toFixed(4);
-      const kVal = eSprings[i] > 0 ? +(aFfromSI(eSprings[i]) * aLtoSI(1)).toPrecision(6) : '';
-      const act = typ !== 'rig';
-      const colT = typ === 'spr' ? TH.c('acc') : TH.c('blue');
-      const opt = (v, t) => `<option value="${v}"${typ===v?' selected':''}>${t}</option>`;
-      const inp = typ === 'gap'
-        ? `<span style="font-size:9px;color:var(--txt3)">Δ (${aUnitLen})</span>
-           <input type="number" value="${gapVal}" step="0.0001" min="0" aria-label="Holgura de la unión ${i+1}"
-             style="width:80px;font-family:var(--mono);font-size:10px;background:rgba(var(--field-rgb),0.3);border:1px solid rgba(var(--txt-rgb),0.15);border-radius:4px;padding:3px 6px;color:${colT}"
-             onchange="eSetGap(${i},this.value);eRenderSegs()">`
-        : typ === 'spr'
-        ? `<span style="font-size:9px;color:var(--txt3)">k (${aUnitForce}/${aUnitLen})</span>
-           <input type="text" value="${kVal}" aria-label="Rigidez del resorte de la unión ${i+1}"
-             style="width:90px;font-family:var(--mono);font-size:10px;background:rgba(var(--field-rgb),0.3);border:1px solid rgba(var(--txt-rgb),0.15);border-radius:4px;padding:3px 6px;color:${colT}"
-             onchange="eSetSpring(${i},this.value);eRenderSegs()">`
-        : '';
-      return card + `
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 10px;margin:2px 0;
-          background:${act?(typ==='spr'?TH.rgba('acc',0.07):TH.rgba('blue',0.07)):TH.rgba('txt',0.02)};
-          border-radius:7px;border:1px dashed ${act?(typ==='spr'?TH.rgba('acc',0.45):TH.rgba('blue',0.4)):TH.rgba('txt',0.1)}">
-          <span style="font-size:10px">${typ==='spr'?'⌇':'↔'}</span>
-          <span style="font-size:9px;color:var(--txt3)">Unión ${i+1}</span>
-          <select aria-label="Tipo de unión ${i+1}" onchange="eSetIfType(${i},this.value)"
-            style="font-size:10px;background:rgba(var(--field-rgb),0.3);border:1px solid rgba(var(--txt-rgb),0.15);border-radius:4px;padding:2px 4px;color:var(--txt2)">
-            ${opt('rig','Rígida')}${opt('gap','Holgura Δ')}${opt('spr','Resorte k')}
-          </select>
-          <span style="flex:1"></span>${inp}
-        </div>`;
-    }
-    return card;
   }).join('');
-
+  eRenderUnions();
   eUpdateL();
   eDrawDiagram();
-  setTimeout(() => eSegs.forEach(s => eDrawSegPreview(s)), 0);
+}
+// Uniones entre segmentos: Rígida / Holgura Δ / Resorte k (en su propia sección)
+function eRenderUnions() {
+  const sec = document.getElementById('eUniSec'), box = document.getElementById('eCUni');
+  if (!sec || !box) return;
+  sec.hidden = eSegs.length < 2; sec.style.display = eSegs.length < 2 ? 'none' : '';   // .sec pone display: hidden solo no alcanza
+  box.innerHTML = eSegs.slice(0, -1).map((s, i) => {
+    const typ = eIfTypeAt(i);
+    const chip = (t, txt) => `<button type="button" class="chip${typ === t ? ' on' : ''}" aria-pressed="${typ === t}" onclick="${typ === t ? '' : `eSetIfType(${i},'${t}')`}">${txt}</button>`;
+    const name = typ === 'gap' ? 'Unión con holgura' : typ === 'spr' ? 'Unión con resorte' : 'Unión rígida';
+    let sub = '', field = '';
+    if (typ === 'gap') {
+      sub = `Δ = ${fmtSI(aLfromSI(eGaps[i] || 0))} ${aUnitLen}`;
+      field = fRiF('Δ', `<input type="number" inputmode="decimal" value="${+aLfromSI(eGaps[i] || 0).toFixed(6)}" step="any" min="0" aria-label="Holgura de la unión S${i + 1}–S${i + 2}" onchange="eSetGap(${i},this.value);eRenderUnions();eUpdateEstado()">`, aUnitLen);
+    } else if (typ === 'spr') {
+      const k = eSprings[i] > 0 ? +(aFfromSI(eSprings[i]) * aLtoSI(1)).toPrecision(6) : '';
+      sub = `k = ${k === '' ? '—' : fmtSI(k)} ${aUnitForce}/${aUnitLen}`;
+      field = fRiF('k', fRiTxt(k, `eSetSpring(${i},this.value);eRenderUnions();eUpdateEstado()`, `class="spring" aria-label="Rigidez del resorte de la unión S${i + 1}–S${i + 2}"`), `${aUnitForce}/${aUnitLen}`);
+    } else sub = 'u continuo';
+    return `<div class="ri ri-uni">
+      <div class="ri-h"><span class="ri-tag">S${i + 1}–S${i + 2}</span><span class="ri-name">${name}<span class="ri-sub">${escHtml(sub)}<span class="ri-at">x = ${fmtX(aLfromSI(s.xb))} ${aUnitLen}</span></span></span><span></span></div>
+      <div class="ri-chips">${chip('rig', 'Rígida')}${chip('gap', 'Holgura Δ')}${chip('spr', 'Resorte k')}</div>
+      ${field}
+    </div>`;
+  }).join('');
 }
 
 // ── BCs ───────────────────────────────────────────────────────
@@ -1321,113 +1218,6 @@ lectInit('a', {
     try { eDrawSectionAt(Math.min(e, eLastSolveData.N.length - 1)); } catch (err) { console.warn(err); }
   },
 });
-
-// ── Section preview (flexion-quality) ────────────────────────
-function eDrawSegPreview(s) {
-  const cvs = document.getElementById('eSegPrev_' + s.id);
-  if (!cvs) return;
-  const dpr = window.devicePixelRatio || 1;
-  const W = cvs.offsetWidth || 280;
-  const H = 100;
-  cvs.width  = W * dpr; cvs.height = H * dpr;
-  const ctx  = cvs.getContext('2d');
-  ctx.scale(dpr, dpr);
-  ctx.clearRect(0, 0, W, H);
-
-  // Background
-  ctx.fillStyle = TH.rgba('bg',0.7);
-  ctx.beginPath(); ctx.roundRect(0, 0, W, H, 6); ctx.fill();
-
-  const st = eGetSecType(s);
-  const col = TH.c('teal');  // teal for axial
-
-  // Compute bounding box of the section
-  let H_tot, B_tot;
-  if      (st==='circ'||st==='circH'||st==='compCirc') { H_tot=s.d||0.05; B_tot=s.d||0.05; }
-  else if (st==='rect'||st==='rectH'||st==='compRect') { H_tot=s.h||0.08; B_tot=s.b||0.05; }
-  else                                                   { H_tot=s.h||0.08; B_tot=s.b||0.05; }
-
-  const pad=10, labW=36;
-  const drawW = W - pad*2 - labW;
-  const drawH = H - pad*2;
-  const sc    = Math.min(drawW/B_tot, drawH/H_tot) * 0.78;
-  const cx    = pad + labW + drawW/2;
-  const yBot  = pad + drawH/2 + H_tot*sc/2;
-  const toY   = yf => yBot - yf*sc;
-
-  function fillStroke(fc, sc2) {
-    ctx.fillStyle=fc||col+'22'; ctx.strokeStyle=sc2||col+'bb'; ctx.lineWidth=1.2;
-  }
-
-  if (st==='circ' || st==='compCirc') {
-    const r = (s.d||0.05)/2*sc;
-    const pcy = toY((s.d||0.05)/2);
-    fillStroke(col+'22', col+'bb');
-    ctx.beginPath(); ctx.arc(cx, pcy, r, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle=col+'88'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText('⌀'+((s.d||0.05)*100).toFixed(1)+'cm', cx, pcy+r+11);
-    if (st==='compCirc' && (s.di||0)>0) {
-      const ri = (s.di||0)/2*sc;
-      ctx.fillStyle=TH.rgba('acc',0.20); ctx.strokeStyle=TH.rgba('acc',0.80); ctx.lineWidth=1.2;
-      ctx.beginPath(); ctx.arc(cx, pcy, Math.max(2,ri), 0, Math.PI*2); ctx.fill(); ctx.stroke();
-    }
-  } else if (st==='circH') {
-    const ro = (s.d||0.05)/2*sc;
-    const ri = Math.max(2, (s.di||0)/2*sc);
-    const pcy = toY((s.d||0.05)/2);
-    ctx.beginPath(); ctx.arc(cx,pcy,ro,0,Math.PI*2); ctx.arc(cx,pcy,ri,0,Math.PI*2,true);
-    ctx.fillStyle=col+'28'; ctx.fill('evenodd');
-    ctx.strokeStyle=col+'bb'; ctx.lineWidth=1.2;
-    ctx.beginPath(); ctx.arc(cx,pcy,ro,0,Math.PI*2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx,pcy,ri,0,Math.PI*2); ctx.stroke();
-    ctx.fillStyle=col+'88'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText('D='+((s.d||0.05)*100).toFixed(1)+' d='+((s.di||0)*100).toFixed(1)+'cm', cx, pcy+ro+11);
-  } else if (st==='rect') {
-    const pw=(s.b||0.05)*sc, ph=(s.h||0.08)*sc;
-    const ox=cx-pw/2, oy=toY(s.h||0.08);
-    fillStroke(col+'22', col+'bb');
-    ctx.fillRect(ox,oy,pw,ph); ctx.strokeRect(ox,oy,pw,ph);
-    // Label: variable section shows taper
-    if (s.variable && s.b2!==undefined) {
-      const pw2=(s.b2)*sc, ph2=(s.h2??s.h)*sc;
-      ctx.fillStyle=col+'10'; ctx.strokeStyle=col+'44'; ctx.lineWidth=1;
-      ctx.strokeRect(cx-pw2/2, toY(s.h2??s.h), pw2, ph2);
-    }
-    ctx.fillStyle=col+'88'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText(((s.b||0.05)*100).toFixed(1)+'×'+((s.h||0.08)*100).toFixed(1)+'cm', cx, oy+ph+11);
-  } else if (st==='rectH') {
-    const B=s.b||0.05, Hh=s.h||0.08;
-    const t=Math.min(s.t||0.005, B/2-1e-4, Hh/2-1e-4);
-    const t_px=t*sc;
-    const ox=cx-B*sc/2, oy=toY(Hh), ow=B*sc, oh=Hh*sc;
-    fillStroke(col+'28', col+'bb');
-    ctx.fillRect(ox,oy+oh-t_px,ow,t_px); ctx.fillRect(ox,oy,ow,t_px);
-    ctx.fillRect(ox,oy+t_px,t_px,oh-2*t_px); ctx.fillRect(ox+ow-t_px,oy+t_px,t_px,oh-2*t_px);
-    ctx.strokeRect(ox,oy,ow,oh);
-    ctx.strokeStyle=col+'55';
-    ctx.strokeRect(ox+t_px,oy+t_px,ow-2*t_px,oh-2*t_px);
-    ctx.fillStyle=col+'88'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText(((B*100).toFixed(1))+'×'+((Hh*100).toFixed(1))+' t='+((t*100).toFixed(1))+'cm', cx, oy+oh+11);
-  } else if (st==='compRect') {
-    const B=s.b||0.05, Hh=s.h||0.08, bI=s.bI||B*0.6, hI=s.hI||Hh*0.6;
-    const ox=cx-B*sc/2, oy=toY(Hh), ow=B*sc, oh=Hh*sc;
-    // Outer (material 1)
-    fillStroke(col+'22', col+'bb');
-    ctx.fillRect(ox,oy,ow,oh); ctx.strokeRect(ox,oy,ow,oh);
-    // Inner (material 2)
-    const oxi=cx-bI*sc/2, oyi=toY(Hh/2+hI/2), owi=bI*sc, ohi=hI*sc;
-    ctx.fillStyle=TH.rgba('acc',0.22); ctx.strokeStyle=TH.rgba('acc',0.80); ctx.lineWidth=1.2;
-    ctx.fillRect(oxi,oyi,owi,ohi); ctx.strokeRect(oxi,oyi,owi,ohi);
-    ctx.fillStyle=col+'88'; ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText(((B*100).toFixed(1))+'×'+((Hh*100).toFixed(1))+'cm', cx, oy+oh+11);
-  }
-
-  // Variable indicator (if active)
-  if (s.variable) {
-    ctx.fillStyle=TH.rgba('acc',0.70); ctx.font='bold 8px Geist Mono,monospace'; ctx.textAlign='left';
-    ctx.fillText('VAR', pad+labW-1, pad+9);
-  }
-}
 
 // ── Section viewer (results panel, flexion-quality) ───────────
 // Sección en la x de la lectura (o en el centro del elemento), en SVG: la sección a escala y, a su

@@ -159,14 +159,14 @@ function setSeg(id, field, val) {
     if (s.di && s.d && s.di >= s.d) {
       s.di = s.d * 0.9;
       const el = document.querySelector(`[data-seg="${id}"][data-field="di"]`);
-      if (el) el.value = +s.di.toFixed(6);
+      if (el) el.value = +(s.di * 1000).toFixed(4);
     }
   }
   if (field === 'd2' || field === 'di2') {
     if (s.di2 && s.d2 && s.di2 >= s.d2) {
       s.di2 = s.d2 * 0.9;
       const el = document.querySelector(`[data-seg="${id}"][data-field="di2"]`);
-      if (el) el.value = +s.di2.toFixed(6);
+      if (el) el.value = +(s.di2 * 1000).toFixed(4);
     }
   }
 
@@ -266,168 +266,78 @@ function toggleComposite(id, on) {
   renderSegs();
 }
 
+// ── SEGMENTOS EN FILAS (diseño: S1 · tipo · resumen · tramo; fichas; campos) ──
+// Fichas Maciza / Hueca / Compuesta (una sola) + Variable (aparte: maciza o hueca de
+// sección variable). Los diámetros se escriben en mm; se guardan en m como siempre.
+const T_SEC_LBL = { maciza: 'Maciza', variable: 'Variable (cono)', hueca: 'Hueca', huevaVar: 'Hueca variable', compuesta: 'Compuesta' };
+function tSegBase(id, base) {
+  const s = segs.find(q => q.id === id); if (!s) return;
+  const v = s.d2 !== undefined && base !== 'compuesta';
+  const t = base === 'compuesta' ? 'compuesta' : base === 'hueca' ? (v ? 'huevaVar' : 'hueca') : (v ? 'variable' : 'maciza');
+  if (t === tGetSecType(s)) return;
+  tPushUndo(); tSetSecType(id, t);
+}
+function tSegVar(id) {
+  const s = segs.find(q => q.id === id); if (!s) return;
+  const cur = tGetSecType(s); if (cur === 'compuesta') return;
+  tPushUndo();
+  tSetSecType(id, { maciza: 'variable', variable: 'maciza', hueca: 'huevaVar', huevaVar: 'hueca' }[cur]);
+}
+// J (m⁴) de la sección del segmento en su inicio (end = false) o en su fin (end = true)
+function tSegJ(s, end) {
+  const d = end && s.d2 !== undefined ? s.d2 : s.d;
+  const di = s.composite ? 0 : (end && s.di2 !== undefined ? s.di2 : (s.di || 0));
+  return Math.PI * (Math.pow(d, 4) - Math.pow(di, 4)) / 32;
+}
+function tSegSummary(s) {
+  const u = currentUnits, t = tGetSecType(s), mm = v => fmtX((+v || 0) * 1000);
+  const v = s.d2 !== undefined;
+  const D = v ? `${mm(s.d)} → ${mm(s.d2)}` : mm(s.d);
+  const di = s.di > 0 ? (v && s.di2 !== undefined ? ` / ${mm(s.di)} → ${mm(s.di2)}` : ` / ${mm(s.di)}`) : '';
+  const G = s.composite ? `G ${fmtX(+s.G)} / ${fmtX(+(s.G2 || 0))} ${u.unitG}` : `G ${fmtX(+s.G)} ${u.unitG}`;
+  return { name: T_SEC_LBL[t] || 'Maciza', det: `Ø ${D}${di} mm · ${G}`, at: `${fmtX(s.xa)} → ${fmtX(s.xb)} m` };
+}
 function renderSegs() {
   const u = currentUnits;
   const cont = document.getElementById('cSeg');
   cont.innerHTML = segs.map((s, i) => {
-    const variable   = s.d2 !== undefined;
-    const hollow     = !s.composite && (s.di > 0);
-    const composite  = s.composite === true;
-    const isFirst    = i === 0;
-    const isLast     = i === segs.length - 1;
-
-    // ── Section type buttons (same style as flexion) ────────────
-    const secTypes = [
-      {id:'maciza',    label:'Maciza'},
-      {id:'variable',  label:'Variable'},
-      {id:'hueca',     label:'Hueca'},
-      {id:'huevaVar',  label:'Hueca Var.'},
-      {id:'compuesta', label:'Comp.'},
-    ];
-    const curType = tGetSecType(s);
-    const secTypeRow = `<div class="sec-type-row">` +
-      secTypes.map(t => `<button class="sec-type-btn${curType === t.id ? ' on' : ''}" onclick="tSetSecType(${s.id},'${t.id}')">${t.label}</button>`).join('') +
-      `</div>`;
-
-    // ── Outer diameter row ──────────────────────────────────────
-    let dRow = '';
-    if (variable) {
-      dRow = `<div class="r2">
-        <div class="f">
-          <label>${composite ? 'D_e inicio (m)' : hollow ? 'D_e inicio (m)' : 'D inicio (m)'}</label>
-          <input type="number" value="${s.d}" step="0.001" min="0.001"
-            data-seg="${s.id}" data-field="d"
-            onchange="setSeg(${s.id},'d',this.value);renderSegs()">
-        </div>
-        <div class="f">
-          <label>${composite ? 'D_e fin (m)' : hollow ? 'D_e fin (m)' : 'D fin (m)'}</label>
-          <input type="number" value="${s.d2}" step="0.001" min="0.001"
-            data-seg="${s.id}" data-field="d2"
-            onchange="setSeg(${s.id},'d2',this.value);renderSegs()">
-        </div>
-      </div>`;
+    const t = tGetSecType(s), comp = t === 'compuesta', hollow = t === 'hueca' || t === 'huevaVar', varb = s.d2 !== undefined;
+    const base = comp ? 'compuesta' : hollow ? 'hueca' : 'maciza';
+    const chip = (b, txt) => `<button type="button" class="chip${base === b ? ' on' : ''}" aria-pressed="${base === b}" onclick="tSegBase(${s.id},'${b}')">${txt}</button>`;
+    const chips = chip('maciza', 'Maciza') + chip('hueca', 'Hueca') + chip('compuesta', 'Compuesta') +
+      `<button type="button" class="chip chip-tog${varb ? ' on' : ''}" aria-pressed="${varb}" onclick="tSegVar(${s.id})"${comp ? ' disabled title="La sección compuesta es constante"' : ' title="Diámetro que cambia linealmente a lo largo del segmento"'}>Variable</button>`;
+    const mmIn = (field, sym, val) => fRiF(sym, `<input type="number" inputmode="decimal" value="${+((+val || 0) * 1000).toFixed(4)}" step="any" min="0" data-seg="${s.id}" data-field="${field}" aria-label="${sym.replace(/<[^>]+>/g, '')} del segmento ${i + 1} en mm" onchange="setSeg(${s.id},'${field}',parseSci(this.value)/1000);renderSegs()">`, 'mm');
+    let dims;
+    if (comp) dims = mmIn('d', 'D', s.d) + mmIn('di', 'D<sub>int</sub>', s.di);
+    else if (hollow && varb) dims = mmIn('d', 'D<sub>i</sub>', s.d) + mmIn('d2', 'D<sub>f</sub>', s.d2) + mmIn('di', 'd<sub>i</sub>', s.di) + mmIn('di2', 'd<sub>f</sub>', s.di2 !== undefined ? s.di2 : s.di);
+    else if (hollow) dims = mmIn('d', 'D', s.d) + mmIn('di', 'd', s.di);
+    else if (varb) dims = mmIn('d', 'D<sub>i</sub>', s.d) + mmIn('d2', 'D<sub>f</sub>', s.d2);
+    else dims = mmIn('d', 'D', s.d);
+    const gIn = (field, sym, val) => fRiF(sym, fRiTxt(+(+val || 0).toPrecision(6), `setSeg(${s.id},'${field}',parseSci(this.value));renderSegs()`, `aria-label="${sym.replace(/<[^>]+>/g, '')} del segmento ${i + 1}"`), u.unitG);
+    const gs = comp ? gIn('G', 'G<sub>anillo</sub>', s.G) + gIn('G2', 'G<sub>núcleo</sub>', s.G2 || u.defaultG) : gIn('G', 'G', s.G);
+    // J (o GJ en la compuesta), solo de lectura
+    let jRow;
+    if (comp) {
+      const Jc = Math.PI * Math.pow(s.di || 0, 4) / 32, Ja = Math.PI * (Math.pow(s.d, 4) - Math.pow(s.di || 0, 4)) / 32;
+      const GJ = (+s.G || 0) * u.toSI_G * Ja + (+(s.G2 || 0)) * u.toSI_G * Jc;
+      jRow = fRiF('GJ', `<input type="text" value="${fmtSI(GJ * u.fromSI_GJ)}" disabled aria-label="GJ equivalente">`, u.unitGJ, 'GJ = G·J del anillo + G·J del núcleo');
     } else {
-      dRow = `<div class="r2">
-        <div class="f">
-          <label>${composite ? 'D exterior (m)' : hollow ? 'D exterior (m)' : 'Diámetro d (m)'}</label>
-          <input type="number" value="${s.d}" step="0.001" min="0.001"
-            data-seg="${s.id}" data-field="d"
-            onchange="setSeg(${s.id},'d',this.value);renderSegs()">
-        </div>
-        <div class="f seg-ghost">
-          <label>Sección</label>
-          <input type="text" value="Constante" disabled>
-        </div>
-      </div>`;
+      const j = v => fmtSI(v * 1e8);
+      jRow = fRiF('J', `<input type="text" value="${varb ? j(tSegJ(s, false)) + ' → ' + j(tSegJ(s, true)) : j(tSegJ(s, false))}" disabled aria-label="J del segmento">`, 'cm⁴', 'J = π(D⁴ − d⁴)/32');
     }
-
-    // ── Inner diameter / composite boundary row ─────────────────
-    let diRow = '';
-    if (hollow || composite) {
-      if (variable) {
-        diRow = `<div class="r2">
-          <div class="f">
-            <label>${composite ? 'D_int inicio (m)' : 'D_i inicio (m)'}</label>
-            <input type="number" value="${s.di || 0}" step="0.001" min="0"
-              data-seg="${s.id}" data-field="di"
-              onchange="setSeg(${s.id},'di',this.value);renderSegs()">
-          </div>
-          <div class="f">
-            <label>${composite ? 'D_int fin (m)' : 'D_i fin (m)'}</label>
-            <input type="number" value="${s.di2 !== undefined ? s.di2 : (s.di||0)}" step="0.001" min="0"
-              data-seg="${s.id}" data-field="di2"
-              onchange="setSeg(${s.id},'di2',this.value);renderSegs()">
-          </div>
-        </div>`;
-      } else {
-        const label = composite ? 'D interfaz (m)' : 'D interior (m)';
-        const hint  = composite
-          ? `núcleo ⌀${(s.di||0).toFixed(4)} — anillo ${(s.di||0).toFixed(4)}→${s.d.toFixed(4)}`
-          : `e = ${((s.d-(s.di||0))/2).toFixed(4)} m`;
-        diRow = `<div class="r2">
-          <div class="f">
-            <label>${label}</label>
-            <input type="number" value="${s.di || 0}" step="0.001" min="0"
-              data-seg="${s.id}" data-field="di"
-              onchange="setSeg(${s.id},'di',this.value);renderSegs()">
-          </div>
-          <div class="f seg-ghost">
-            <label>${composite ? 'Geometría' : 'Espesor'}</label>
-            <input type="text" value="${hint}" disabled>
-          </div>
-        </div>`;
-      }
-    }
-
-    // ── Composite material panel ────────────────────────────────
-    let compPanel = '';
-    if (composite) {
-      compPanel = `
-      <div class="comp-panel">
-        <p class="comp-title">
-          <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="5" stroke="var(--blue)" stroke-width="1.2"/><circle cx="6" cy="6" r="2.5" fill="var(--blue)" opacity=".5"/></svg>
-          Sección compuesta — 2 materiales
-        </p>
-        <div>
-          <span class="mat-badge mat1-badge">Material 1 — núcleo (d ≤ D_int)</span>
-          <div class="r1 mat-row">
-            ${sciField({label:`G núcleo (${u.unitG})`, value:+(s.G2||currentUnits.defaultG).toFixed(4), min:0, onChangeFn:`setSeg(${s.id},'G2',__v__)`})}
-          </div>
-        </div>
-        <div>
-          <span class="mat-badge mat2-badge">Material 2 — anillo exterior (D_int ≤ d ≤ D_e)</span>
-          <div class="r1 mat-row">
-            ${sciField({label:`G anillo (${u.unitG})`, value:+(s.G).toFixed(4), min:0, onChangeFn:`setSeg(${s.id},'G',__v__)`})}
-          </div>
-        </div>
-        <p class="subhint" style="margin-top:4px">GJ_eq = G₁·J₁(núcleo) + G₂·J₂(anillo)</p>
-      </div>`;
-    } else {
-      // Normal single-material G row
-      compPanel = `<div class="r2">
-        <div style="grid-column:1/-1">
-          ${sciField({label:`G (${u.unitG})`, value:+(s.G).toFixed(4), min:0, onChangeFn:`setSeg(${s.id},'G',__v__)`})}
-        </div>
-      </div>`;
-    }
-
-    return `
-    <div class="card">
-      <div class="card-head">
-        <span class="badge b-seg">segmento ${i + 1}</span>
-        ${segs.length > 1 ? `<button class="del" onclick="delSeg(${s.id})">&#x2715;</button>` : ''}
-      </div>
-      ${secTypeRow}
-
-      <div class="r2">
-        <div class="f readonly">
-          <label>x inicio (m)</label>
-          <input type="number" value="${s.xa.toFixed(4)}" disabled>
-        </div>
-        <div class="f">
-          <label>x fin (m)</label>
-          <input type="number" value="${s.xb.toFixed(4)}" step="0.001" min="${(s.xa+0.0001).toFixed(4)}"
-            onchange="setSegBoundary(${s.id},'xb',this.value)">
-        </div>
-      </div>
-
-      <div class="r1">
-        <div class="f">
-          <label>Longitud del segmento (m)</label>
-          <input type="text" value="${(s.xb - s.xa).toFixed(4)}" disabled>
-        </div>
-      </div>
-
-      ${dRow}
-      ${diRow}
-      ${compPanel}
+    const xf = fRiF('x<sub>f</sub>', `<input type="number" inputmode="decimal" value="${+s.xb.toFixed(4)}" step="any" min="${+(s.xa + 0.0001).toFixed(4)}" aria-label="x final del segmento ${i + 1}" onchange="setSegBoundary(${s.id},'xb',this.value)">`, 'm');
+    const sm = tSegSummary(s);
+    return `<div class="ri ri-seg">
+      <div class="ri-h"><span class="ri-tag">S${i + 1}</span><span class="ri-name">${sm.name}<span class="ri-sub">${escHtml(sm.det)}<span class="ri-at">${escHtml(sm.at)}</span></span></span>
+        ${segs.length > 1 ? `<button class="del" type="button" onclick="delSeg(${s.id})" aria-label="Quitar el segmento ${i + 1}">&#x2715;</button>` : '<span></span>'}</div>
+      <div class="ri-chips">${chips}</div>
+      ${xf}${dims}${gs}${jRow}
     </div>`;
   }).join('');
 
   drawSegBar('cvSeg');
   drawShaftDiagram();
   updateLDisplay();
-  setTimeout(initSciBadges, 0);
 }
 
 function drawSegBar(cvId) {
@@ -475,10 +385,13 @@ function drawSegBar(cvId) {
       const di2 = (s.di2 !== undefined) ? s.di2 : di;
       const hollow = !s.composite && di > 0;
       const comp   = s.composite && di > 0;
+      // en mm y con coma, como el resto de la app
+      const mm = v => fmtX((+v || 0) * 1000);
+      const dd = s.d === d2 ? mm(s.d) : `${mm(s.d)}→${mm(d2)}`;
       let label;
-      if (comp)    label = s.d === d2 ? `⊕${s.d}(${di})` : `${s.d}→${d2}`;
-      else if (hollow) label = s.d === d2 ? `⌀${s.d}(${di})` : `${s.d}→${d2}`;
-      else         label = s.d === d2 ? `d=${s.d}` : `${s.d}→${d2}`;
+      if (comp)        label = `⊕ ${dd}/${mm(di)}`;
+      else if (hollow) label = `Ø ${dd}/${di === di2 ? mm(di) : mm(di) + '→' + mm(di2)}`;
+      else             label = `Ø ${dd}`;
       ctx.fillText(label, (x1 + x2) / 2, H / 2 + 3);
     }
 
