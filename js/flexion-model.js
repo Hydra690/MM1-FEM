@@ -564,21 +564,7 @@ function fSetSegBoundary(id, field, val) {
   fRenderSegs();
 }
 
-function fSetSecType(id, t) {
-  fTrackEdit();
-  const s = fSegs.find(s => s.id === id);
-  if (!s) return;
-  s.secType = t;
-  if (t === 'composite') {
-    if (!s.layers || !s.layers.length) {
-      const E0 = s.E || 200e9;  // E already in Pa
-      s.layers = [{ type:'rect', b:0.05, h:0.10, d:0.05,
-                    bf:0.10, tf:0.01, hw:0.10, tw:0.008,
-                    x_center:0, y_center:0.05, E:E0, id:Math.random() }];
-    }
-  }
-  fRenderSegs();
-}
+function fSetSecType(id, t) { fSegType(id, t); }   // compatibilidad: el cambio de tipo guarda un paso de Deshacer
 
 // Compute I (moment of inertia) in m⁴ for a segment
 // ── COMPOSITE SECTION HELPERS ─────────────────────────────────
@@ -588,6 +574,8 @@ function fSetSecType(id, t) {
 
 function fInitComposite(s) {
   if (!s.layers) s.layers = [];
+  // las capas leídas de un archivo .json no traen id: sin él no se pueden editar ni quitar desde la fila
+  s.layers.forEach(l => { if (l.id == null) l.id = Math.random(); });
 }
 
 // Auto-arrange: stack layers vertically touching, all centered at x=0
@@ -912,10 +900,7 @@ function fSetCompositeLayerField(segId, layerId, field, val) {
   layer[field] = isNaN(v) ? val : v;
 }
 
-function fCompositeAutoArrangeAndRender(segId) {
-  const s = fSegs.find(x => x.id === segId);
-  if (s) { fCompositeAutoArrange(s); fRenderSegs(); }
-}
+function fCompositeAutoArrangeAndRender(segId) { fLayArrange(segId); }
 
 function fCompositeSecProps(s) {
   fInitComposite(s);
@@ -1368,313 +1353,139 @@ function fGetH_at(x) {
   return s.h || 0.10;
 }
 
+// ── SEGMENTOS EN FILAS (diseño: S1 · tipo · resumen · tramo; fichas; campos) ──
+// Simple: fichas de sección, x_f, dimensiones, E; I y E·I solo de lectura.
+// Compuesta: «Compuesta · n capas», miniatura a escala con los colores del visor y una
+// tabla de capas (dimensiones, E, de qué altura a qué altura); tocando una capa se abre su
+// editor (tipo, dimensiones, centro, E, quitar). Pie: I* con E de referencia e ȳ.
+const F_SEC_TYPES = [['rect', 'Rect.', 'Rectangular'], ['rectH', 'Cajón', 'Cajón (rect. hueca)'], ['circ', 'Circ.', 'Circular'], ['circH', 'Tubo', 'Tubo (circ. hueca)'],
+                     ['Isym', 'I', 'Perfil I'], ['Tsec', 'T', 'T'], ['Tinv', 'T inv.', 'T invertida'], ['composite', 'Compuesta', 'Compuesta']];
+const F_LAY_TYPES = [['rect', 'Rect.'], ['circ', 'Circ.'], ['Isym', 'I'], ['Tsec', 'T'], ['Tinv', 'T inv.']];
+let fLayOpen = {};   // capa abierta por segmento: { segId: layerId }
+const fLn = v => fmtX(fLenFromSI(+v || 0));                           // longitud de sección, en su unidad
+const fLnIn = v => +fLenFromSI(+v || 0).toFixed(4);
+function fSegType(id, t) {
+  const s = fSegs.find(q => q.id === id); if (!s || s.secType === t) return;
+  fPushUndo();
+  s.secType = t;
+  if (t === 'composite' && (!s.layers || !s.layers.length))
+    s.layers = [{ type: 'rect', b: 0.05, h: 0.10, d: 0.05, bf: 0.10, tf: 0.01, hw: 0.10, tw: 0.008, x_center: 0, y_center: 0.05, E: s.E || 200e9, id: Math.random() }];
+  fRenderSegs();
+}
+// Capas (con paso de Deshacer; antes no guardaban ninguno)
+function fLayAdd(segId, type) { const s = fSegs.find(q => q.id === segId); if (!s) return; fPushUndo(); fAddCompositeLayer(s, type); fLayOpen[segId] = s.layers[s.layers.length - 1].id; fRenderSegs(); }
+function fLayDel(segId, layId) { const s = fSegs.find(q => q.id === segId); if (!s || (s.layers || []).length < 2) return; fPushUndo(); fDelCompositeLayer(s, layId); delete fLayOpen[segId]; fRenderSegs(); }
+function fLaySet(segId, layId, field, v) { fTrackEdit(); fSetCompositeLayerField(segId, layId, field, v); fRenderSegs(); }
+function fLayType(segId, layId, t) { const s = fSegs.find(q => q.id === segId), l = s && (s.layers || []).find(q => q.id === layId); if (!l || l.type === t) return; fPushUndo(); l.type = t; fRenderSegs(); }
+function fLayArrange(segId) { const s = fSegs.find(q => q.id === segId); if (!s) return; fPushUndo(); fCompositeAutoArrange(s); fRenderSegs(); }
+function fLayToggle(segId, layId) { fLayOpen[segId] = fLayOpen[segId] === layId ? null : layId; fRenderSegs(); }
+// Miniatura de la sección compuesta (SVG, colores del tema)
+function fLayThumb(s, props) {
+  const L = s.layers || [], bd = fCompositeBounds(L), W = 64, H = 64, pad = 3;
+  const sc = Math.min((W - 2 * pad) / Math.max(bd.xMax - bd.xMin, 1e-9), (H - 2 * pad) / Math.max(bd.yMax - bd.yMin, 1e-9));
+  const ox = W / 2 - (bd.xMin + bd.xMax) / 2 * sc, oy = H / 2 + (bd.yMin + bd.yMax) / 2 * sc;
+  const X = x => (ox + x * sc).toFixed(1), Y = y => (oy - y * sc).toFixed(1), o = [];
+  const R = (x0, y0, w, h, c) => o.push(`<rect x="${X(x0)}" y="${Y(y0 + h)}" width="${(w * sc).toFixed(1)}" height="${(h * sc).toFixed(1)}" style="fill:var(--${c});fill-opacity:.35;stroke:var(--txt2);stroke-width:1"/>`);
+  L.forEach((l, i) => {
+    const c = F_LAYER_PAL_M[i % F_LAYER_PAL_M.length], d = fLayerDims(l), xc = l.x_center || 0, y0 = (l.y_center || 0) - d.h / 2;
+    if (l.type === 'circ') o.push(`<circle cx="${X(xc)}" cy="${Y(y0 + d.h / 2)}" r="${(d.w / 2 * sc).toFixed(1)}" style="fill:var(--${c});fill-opacity:.35;stroke:var(--txt2);stroke-width:1"/>`);
+    else if (l.type === 'Isym') { const bf = l.bf || 0.10, tf = l.tf || 0.01, hw = l.hw || 0.10, tw = l.tw || 0.008; R(xc - bf / 2, y0, bf, tf, c); R(xc - tw / 2, y0 + tf, tw, hw, c); R(xc - bf / 2, y0 + tf + hw, bf, tf, c); }
+    else if (l.type === 'Tsec' || l.type === 'Tinv') { const bf = l.bf || 0.10, tf = l.tf || 0.01, hw = l.hw || 0.10, tw = l.tw || 0.008;
+      if (l.type === 'Tinv') { R(xc - bf / 2, y0, bf, tf, c); R(xc - tw / 2, y0 + tf, tw, hw, c); } else { R(xc - tw / 2, y0, tw, hw, c); R(xc - bf / 2, y0 + hw, bf, tf, c); } }
+    else R(xc - d.w / 2, y0, d.w, d.h, c);
+  });
+  if (props && isFinite(props.yc_global)) o.push(`<line x1="1" x2="${W - 1}" y1="${Y(props.yc_global)}" y2="${Y(props.yc_global)}" style="stroke:var(--acc);stroke-width:1;stroke-dasharray:3 2"/>`);
+  return `<svg class="lay-thumb" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${o.join('')}</svg>`;
+}
+const F_LAYER_PAL_M = ['blue', 'orange', 'teal', 'purple', 'acc', 'red'];   // = F_LAYER_PAL del visor (flexion-view.js)
+function fLayDimTxt(l) {
+  const H = fLayerDims(l).h;
+  if (l.type === 'circ') return `Ø ${fLn(l.d || 0.05)}`;
+  if (l.type === 'Isym') return `I ${fLn(l.bf || 0.10)} × ${fLn(H)}`;
+  if (l.type === 'Tsec' || l.type === 'Tinv') return `${l.type === 'Tinv' ? 'T inv.' : 'T'} ${fLn(l.bf || 0.10)} × ${fLn(H)}`;
+  return `${fLn(l.b || 0.05)} × ${fLn(l.h || 0.10)}`;
+}
+function fSegSummary(s, props) {
+  const t = s.secType, E = `E ${fmtX(fEFromSI(s.E || 0))} ${fELabel()}`, u = fUnitLen;
+  let name = (F_SEC_TYPES.find(q => q[0] === t) || [, , 'Rectangular'])[2], g;
+  if (t === 'circ') g = `Ø ${fLn(s.d || 0.05)} ${u}`;
+  else if (t === 'rectH') g = `${fLn(s.b || 0.10)} × ${fLn(s.h || 0.20)} · e ${fLn(s.t || 0.01)} ${u}`;
+  else if (t === 'circH') g = `Ø ${fLn(s.d || 0.10)} · e ${fLn(s.t || 0.005)} ${u}`;
+  else if (t === 'Isym' || t === 'Tsec' || t === 'Tinv') g = `${fLn(s.bf || 0.10)} × ${fLn(t === 'Isym' ? 2 * (s.tf || 0.01) + (s.hw || 0.10) : (s.tf || 0.01) + (s.hw || 0.10))} ${u}`;
+  else if (t === 'composite') { const n = (s.layers || []).length, bd = fCompositeBounds(s.layers || []);
+    name = `Compuesta · ${n} capa${n === 1 ? '' : 's'}`; g = `${fLn(bd.xMax - bd.xMin)} × ${fLn(bd.yMax - bd.yMin)} ${u}`; }
+  else g = `${fLn(s.b || 0.05)} × ${fLn(s.h || 0.10)} ${u}`;
+  return { name, det: t === 'composite' ? g : `${g} · ${E}`, at: `${fmtX(fSpanFromSI(s.xa))} → ${fmtX(fSpanFromSI(s.xb))} ${fUnitSpan}` };
+}
 function fRenderSegs() {
   const cont = document.getElementById('fCSeg');
   if (!cont) return;
-
-  const segsHTML = fSegs.map((s, i) => {
-    const isFirst = i === 0, isLast = i === fSegs.length - 1;
-
-    // ── Section type buttons ───────────────────────────────────
-    const secTypes = [
-      {id:'rect',      label:'Rect.'},
-      {id:'rectH',     label:'□ H'},
-      {id:'circ',      label:'Circ.'},
-      {id:'circH',     label:'○ H'},
-      {id:'Isym',      label:'I'},
-      {id:'Tsec',      label:'T↑'},
-      {id:'Tinv',      label:'T↓'},
-      {id:'composite', label:'Comp.'},
-    ];
-    const secTypeRow = `<div class="sec-type-row">` +
-      secTypes.map(t => `<button class="sec-type-btn ${s.secType===t.id?'on':''}" onclick="fSetSecType(${s.id},'${t.id}')">${t.label}</button>`).join('') +
-      `</div>`;
-
-    // ── Dimension fields by section type ──────────────────────
-    let dimRow = '';
-    if (s.secType === 'circ') {
-      dimRow = `<div class="r1"><div class="f"><label>Diámetro d (${fUnitLen})</label>
-        <input type="number" value="${fLenFmt(s.d||0.05)}" step="${fLenStep()}" min="${fLenMin()}"
-          onchange="fSetSegDim(${s.id},'d',this.value);fRenderSegs()">
-      </div></div>`;
-
-    } else if (s.secType === 'rectH') {
-      dimRow = `
-      <div class="r2">
-        <div class="f"><label>B — ancho ext. (${fUnitLen})</label>
-          <input type="number" value="${fLenFmt(s.b||0.10)}" step="${fLenStep()}" min="${fLenMin()}"
-            onchange="fSetSegDim(${s.id},'b',this.value);fRenderSegs()">
-        </div>
-        <div class="f"><label>H — alto ext. (${fUnitLen})</label>
-          <input type="number" value="${fLenFmt(s.h||0.20)}" step="${fLenStep()}" min="${fLenMin()}"
-            onchange="fSetSegDim(${s.id},'h',this.value);fRenderSegs()">
-        </div>
-      </div>
-      <div class="r1">
-        <div class="f"><label>t — espesor pared (${fUnitLen})</label>
-          <input type="number" value="${fLenFmt(s.t||0.01)}" step="${fLenStep()}" min="${fLenMin()}"
-            onchange="fSetSegDim(${s.id},'t',this.value);fRenderSegs()">
-        </div>
-      </div>`;
-
-    } else if (s.secType === 'circH') {
-      dimRow = `
-      <div class="r2">
-        <div class="f"><label>D — diámetro ext. (${fUnitLen})</label>
-          <input type="number" value="${fLenFmt(s.d||0.10)}" step="${fLenStep()}" min="${fLenMin()}"
-            onchange="fSetSegDim(${s.id},'d',this.value);fRenderSegs()">
-        </div>
-        <div class="f"><label>t — espesor pared (${fUnitLen})</label>
-          <input type="number" value="${fLenFmt(s.t||0.005)}" step="${fLenStep()}" min="${fLenMin()}"
-            onchange="fSetSegDim(${s.id},'t',this.value);fRenderSegs()">
-        </div>
-      </div>`;
-
-    } else if (s.secType === 'Isym') {
-      dimRow = `
-      <div class="r2">
-        <div class="f"><label>b_f — ancho ala (${fUnitLen})</label>
-          <input type="number" value="${fLenFmt(s.bf||0.10)}" step="${fLenStep()}" min="${fLenMin()}"
-            onchange="fSetSegDim(${s.id},'bf',this.value);fRenderSegs()">
-        </div>
-        <div class="f"><label>t_f — esp. ala (${fUnitLen})</label>
-          <input type="number" value="${fLenFmt(s.tf||0.01)}" step="${fLenStep()}" min="${fLenMin()}"
-            onchange="fSetSegDim(${s.id},'tf',this.value);fRenderSegs()">
-        </div>
-      </div>
-      <div class="r2">
-        <div class="f"><label>h_w — altura alma (${fUnitLen})</label>
-          <input type="number" value="${fLenFmt(s.hw||0.10)}" step="${fLenStep()}" min="${fLenMin()}"
-            onchange="fSetSegDim(${s.id},'hw',this.value);fRenderSegs()">
-        </div>
-        <div class="f"><label>t_w — esp. alma (${fUnitLen})</label>
-          <input type="number" value="${fLenFmt(s.tw||0.008)}" step="${fLenStep()}" min="${fLenMin()}"
-            onchange="fSetSegDim(${s.id},'tw',this.value);fRenderSegs()">
-        </div>
-      </div>`;
-
-    } else if (s.secType === 'Tsec' || s.secType === 'Tinv') {
-      const orient = s.secType === 'Tsec' ? 'ala arriba ↑' : 'ala abajo ↓';
-      dimRow = `
-      <p class="subhint" style="margin-bottom:4px">${orient}</p>
-      <div class="r2">
-        <div class="f"><label>b_f — ancho ala (${fUnitLen})</label>
-          <input type="number" value="${fLenFmt(s.bf||0.10)}" step="${fLenStep()}" min="${fLenMin()}"
-            onchange="fSetSegDim(${s.id},'bf',this.value);fRenderSegs()">
-        </div>
-        <div class="f"><label>t_f — esp. ala (${fUnitLen})</label>
-          <input type="number" value="${fLenFmt(s.tf||0.01)}" step="${fLenStep()}" min="${fLenMin()}"
-            onchange="fSetSegDim(${s.id},'tf',this.value);fRenderSegs()">
-        </div>
-      </div>
-      <div class="r2">
-        <div class="f"><label>h_w — altura alma (${fUnitLen})</label>
-          <input type="number" value="${fLenFmt(s.hw||0.10)}" step="${fLenStep()}" min="${fLenMin()}"
-            onchange="fSetSegDim(${s.id},'hw',this.value);fRenderSegs()">
-        </div>
-        <div class="f"><label>t_w — esp. alma (${fUnitLen})</label>
-          <input type="number" value="${fLenFmt(s.tw||0.008)}" step="${fLenStep()}" min="${fLenMin()}"
-            onchange="fSetSegDim(${s.id},'tw',this.value);fRenderSegs()">
-        </div>
-      </div>`;
-
-    } else if (s.secType === 'composite') {
-      fInitComposite(s);
-      const E_ref = (s.layers[0] || {}).E || 1;
-
-      // ── Overlap warning (bounding-box check) ─────────────────
-      let warnHTML = '';
-      if (s.layers.length > 1) {
-        const msgs = [];
-        for (let ai = 0; ai < s.layers.length; ai++) {
-          for (let bi2 = ai+1; bi2 < s.layers.length; bi2++) {
-            const la = s.layers[ai], lb = s.layers[bi2];
-            const da = fLayerDims(la), db = fLayerDims(lb);
-            const axMin=( la.x_center||0)-da.w/2, axMax=(la.x_center||0)+da.w/2;
-            const ayMin=(la.y_center||0)-da.h/2,  ayMax=(la.y_center||0)+da.h/2;
-            const bxMin=(lb.x_center||0)-db.w/2,  bxMax=(lb.x_center||0)+db.w/2;
-            const byMin=(lb.y_center||0)-db.h/2,  byMax=(lb.y_center||0)+db.h/2;
-            const overlapX = axMin < bxMax-1e-4 && bxMin < axMax-1e-4;
-            const overlapY = ayMin < byMax-1e-4 && byMin < ayMax-1e-4;
-            if (overlapX && overlapY) msgs.push(`Solapamiento capas ${ai+1}–${bi2+1}`);
-          }
-        }
-        if (msgs.length) warnHTML = `<div style="margin-bottom:8px;padding:6px 8px;background:rgba(var(--red-rgb),0.08);border:1px solid rgba(var(--red-rgb),0.3);border-radius:6px;font-family:var(--mono);font-size:9px;color:var(--red)">⚠ ${msgs.join(' · ')}</div>`;
-      }
-
-      // ── Layer cards ───────────────────────────────────────────
-      const layerColors = [TH.c('blue'),TH.c('acc'),TH.c('teal'),TH.c('orange'),TH.c('purple'),TH.c('red')];
-      const compLayersHTML = (s.layers || []).map((lay, li) => {
-        const n_ratio = ((lay.E || 1) / E_ref).toFixed(3);
-        const E_disp  = fEFmt(lay.E || 200e9);
-        const isRef   = li === 0;
-        const col     = layerColors[li % layerColors.length];
-        const typeLbl = {rect:'RECT',circ:'CIRC',Isym:'I sim.',Tsec:'T↑',Tinv:'T↓'}[lay.type]||lay.type;
-
-        const dimFields = lay.type==='rect'
-          ? `<div class="r2" style="margin-bottom:4px">
-               <div class="f"><label>b (${fUnitLen})</label><input type="number" value="${fLenFmt(lay.b||0.05)}" step="${fLenStep()}" min="${fLenMin()}"
-                 onchange="fSetCompositeLayerField(${s.id},${lay.id},'b',fLenToSI(this.value));fRenderSegs()"></div>
-               <div class="f"><label>h (${fUnitLen})</label><input type="number" value="${fLenFmt(lay.h||0.10)}" step="${fLenStep()}" min="${fLenMin()}"
-                 onchange="fSetCompositeLayerField(${s.id},${lay.id},'h',fLenToSI(this.value));fRenderSegs()"></div>
-             </div>`
-          : lay.type==='circ'
-          ? `<div class="r1" style="margin-bottom:4px">
-               <div class="f"><label>d (${fUnitLen})</label><input type="number" value="${fLenFmt(lay.d||0.05)}" step="${fLenStep()}" min="${fLenMin()}"
-                 onchange="fSetCompositeLayerField(${s.id},${lay.id},'d',fLenToSI(this.value));fRenderSegs()"></div>
-             </div>`
-          : `<div class="r2" style="margin-bottom:2px">
-               <div class="f"><label>bf (${fUnitLen})</label><input type="number" value="${fLenFmt(lay.bf||0.10)}" step="${fLenStep()}" min="${fLenMin()}"
-                 onchange="fSetCompositeLayerField(${s.id},${lay.id},'bf',fLenToSI(this.value));fRenderSegs()"></div>
-               <div class="f"><label>tf (${fUnitLen})</label><input type="number" value="${fLenFmt(lay.tf||0.01)}" step="${fLenStep()}" min="${fLenMin()}"
-                 onchange="fSetCompositeLayerField(${s.id},${lay.id},'tf',fLenToSI(this.value));fRenderSegs()"></div>
-             </div>
-             <div class="r2" style="margin-bottom:4px">
-               <div class="f"><label>hw (${fUnitLen})</label><input type="number" value="${fLenFmt(lay.hw||0.10)}" step="${fLenStep()}" min="${fLenMin()}"
-                 onchange="fSetCompositeLayerField(${s.id},${lay.id},'hw',fLenToSI(this.value));fRenderSegs()"></div>
-               <div class="f"><label>tw (${fUnitLen})</label><input type="number" value="${fLenFmt(lay.tw||0.008)}" step="${fLenStep()}" min="${fLenMin()}"
-                 onchange="fSetCompositeLayerField(${s.id},${lay.id},'tw',fLenToSI(this.value));fRenderSegs()"></div>
-             </div>`;
-
-        return `<div class="card" style="margin-bottom:6px;background:linear-gradient(180deg,rgba(var(--purple-rgb),0.03),rgba(var(--purple-rgb),0.01));border-left:3px solid ${col}60;border-color:rgba(var(--purple-rgb),0.2)">
-          <div class="card-head">
-            <span style="font-family:var(--mono);font-size:10px;color:var(--txt2)">
-              <strong style="color:${col}">${li+1}.</strong> ${typeLbl}
-              &nbsp;·&nbsp;E = ${E_disp} ${fELabel()}
-              &nbsp;·&nbsp;<span style="color:var(--purple)">n = ${n_ratio}</span>
-              ${isRef ? `<span style="color:var(--txt3);font-size:9px"> (ref)</span>` : ''}
-            </span>
-            <button class="del" onclick="fDelCompositeLayer(fSegs.find(x=>x.id===${s.id}),${lay.id});fRenderSegs()">✕</button>
-          </div>
-          ${dimFields}
-          <div class="r2" style="margin-bottom:4px">
-            <div class="f"><label>x centro (${fUnitLen})</label>
-              <input type="number" value="${fLenFmt(lay.x_center||0)}" step="${fLenStep()}"
-                onchange="fSetCompositeLayerField(${s.id},${lay.id},'x_center',fLenToSI(this.value));fRenderSegs()"></div>
-            <div class="f"><label>y centro (${fUnitLen})</label>
-              <input type="number" value="${fLenFmt(lay.y_center||0)}" step="${fLenStep()}"
-                onchange="fSetCompositeLayerField(${s.id},${lay.id},'y_center',fLenToSI(this.value));fRenderSegs()"></div>
-          </div>
-          <div class="r1">
-            <div class="f"><label>E (${fELabel()})</label>
-              <input type="number" value="${fEFmt(lay.E||200e9)}" step="${fEStep()}" min="0.001"
-                onchange="fSetCompositeLayerField(${s.id},${lay.id},'E',fEToSI(this.value));fRenderSegs()"></div>
-          </div>
-        </div>`;
-      }).join('');
-
-      dimRow = `
-      <div class="card" style="background:linear-gradient(180deg,rgba(var(--purple-rgb),0.04),rgba(var(--purple-rgb),0.01));border-color:rgba(var(--purple-rgb),0.25)">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-          <p class="sec-t" style="color:var(--purple);margin:0">Sección compuesta</p>
-          <button class="btn btn-g" onclick="fCompositeAutoArrangeAndRender(${s.id})" style="font-size:10px;padding:3px 8px" title="Apila las figuras tocándose, centradas en x=0">⟳ Auto-acomodar</button>
-        </div>
-        <p style="font-family:var(--mono);font-size:9px;color:var(--txt3);margin-bottom:10px;line-height:1.5">
-          Definí el centro geométrico de cada figura.<br>
-          x=0 es el eje de simetría, y=0 es tu referencia.
-        </p>
-        ${warnHTML}
-        <div style="margin-bottom:8px">${compLayersHTML}</div>
-        <div class="brow" style="gap:4px;flex-wrap:wrap">
-          <button class="btn btn-g" onclick="fAddCompositeLayer(fSegs.find(x=>x.id===${s.id}),'rect');fRenderSegs()" style="flex:1;font-size:11px;min-width:55px">+ Rect</button>
-          <button class="btn btn-g" onclick="fAddCompositeLayer(fSegs.find(x=>x.id===${s.id}),'circ');fRenderSegs()" style="flex:1;font-size:11px;min-width:55px">+ Circ</button>
-          <button class="btn btn-g" onclick="fAddCompositeLayer(fSegs.find(x=>x.id===${s.id}),'Isym');fRenderSegs()" style="flex:1;font-size:11px;min-width:55px">+ I</button>
-          <button class="btn btn-g" onclick="fAddCompositeLayer(fSegs.find(x=>x.id===${s.id}),'Tsec');fRenderSegs()" style="flex:1;font-size:11px;min-width:55px">+ T↑</button>
-          <button class="btn btn-g" onclick="fAddCompositeLayer(fSegs.find(x=>x.id===${s.id}),'Tinv');fRenderSegs()" style="flex:1;font-size:11px;min-width:55px">+ T↓</button>
-        </div>
-      </div>`;
-    } else {
-      // rect
-      dimRow = `<div class="r2">
-        <div class="f"><label>Base b (${fUnitLen})</label>
-          <input type="number" value="${fLenFmt(s.b||0.05)}" step="${fLenStep()}" min="${fLenMin()}"
-            onchange="fSetSegDim(${s.id},'b',this.value);fRenderSegs()">
-        </div>
-        <div class="f"><label>Altura h (${fUnitLen})</label>
-          <input type="number" value="${fLenFmt(s.h||0.10)}" step="${fLenStep()}" min="${fLenMin()}"
-            onchange="fSetSegDim(${s.id},'h',this.value);fRenderSegs()">
-        </div>
-      </div>`;
-    }
-
-    // ── Section properties panel ───────────────────────────────
+  const lu = fUnitLen, l4 = Math.pow(fLenToSI(1), 4), l2 = Math.pow(fLenToSI(1), 2);
+  cont.innerHTML = fSegs.map((s, i) => {
+    const t = s.secType, comp = t === 'composite';
+    if (comp) fInitComposite(s);
     const props = fSecProps(s);
-    const Ix_cm4  = (props.Ix * 1e8).toFixed(4);
-    const Iy_cm4  = (props.Iy * 1e8).toFixed(4);
-    const A_cm2   = (props.A  * 1e4).toFixed(4);
-    // c = max distance from centroid to extreme fiber
-    // Need total height for each type
-    let H_total;
-    if      (s.secType==='circ')            H_total = s.d || 0.05;
-    else if (s.secType==='rect')            H_total = s.h || 0.10;
-    else if (s.secType==='Isym')            H_total = 2*(s.tf||0.01) + (s.hw||0.10);
-    else if (s.secType==='Tsec'||s.secType==='Tinv') H_total = (s.tf||0.01) + (s.hw||0.10);
-    else if (s.secType==='composite')       H_total = props.H_tot || 0.10;
-    else                                    H_total = s.h || 0.10;
-
-    const c_top = H_total - props.yc;   // distance centroid → top fiber
-    const c_bot = props.yc;             // distance centroid → bottom fiber
-    const c_max = Math.max(c_top, c_bot);
-    const yc_cm = (props.yc * 100).toFixed(4);
-    const c_cm  = (c_max * 100).toFixed(4);
-
-    const isComp = s.secType === 'composite';
-    const compHeader = isComp && props.E_ref
-      ? `<div style="font-family:var(--mono);font-size:9px;color:var(--purple);margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid rgba(var(--purple-rgb),0.15)">
-           Método n · E_ref = ${(props.E_ref/1e9).toFixed(2)} GPa (capa 1) · Sección transformada
-         </div>` : '';
-    const IxLabel = isComp ? 'Ix_tr =' : 'Ix =';
-    const propsPanel = `<div style="background:rgba(var(--acc-rgb),0.05);border:1px solid rgba(var(--acc-rgb),0.15);border-radius:8px;padding:8px 10px;margin-top:6px">
-      <p style="font-family:var(--mono);font-size:9px;color:var(--txt3);letter-spacing:.09em;text-transform:uppercase;margin-bottom:6px">Propiedades de sección</p>
-      ${compHeader}
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-family:var(--mono);font-size:10px">
-        <span style="color:var(--txt3)">${IxLabel}</span><span style="color:var(--acc)">${Ix_cm4} cm⁴</span>
-        <span style="color:var(--txt3)">Iy =</span><span style="color:var(--txt2)">${Iy_cm4} cm⁴</span>
-        <span style="color:var(--txt3)">A =</span><span style="color:var(--txt2)">${A_cm2} cm²</span>
-        <span style="color:var(--txt3)">ȳ (desde filo inf.) =</span><span style="color:var(--txt2)">${yc_cm} cm</span>
-        <span style="color:var(--txt3)">c (fibra ext.) =</span><span style="color:var(--orange)">${c_cm} cm</span>
-      </div>
-    </div>`;
-
-    return `<div class="card">
-      <div class="card-head">
-        <span class="badge b-seg">segmento ${i+1}</span>
-        ${fSegs.length > 1 ? `<button class="del" onclick="fDelSeg(${s.id})">&#x2715;</button>` : ''}
-      </div>
-      <div class="r2">
-        <div class="f readonly">
-          <label>x inicio (${fUnitSpan})</label>
-          <input type="number" value="${fSpanFmt(s.xa)}" disabled>
-        </div>
-        <div class="f">
-          <label>x fin (${fUnitSpan})</label>
-          <input type="number" value="${fSpanFmt(s.xb)}" step="${fSpanStep()}"
-            min="${fSpanFromSI(s.xa + 0.001).toFixed(fUnitSpan==='m'?4:fUnitSpan==='cm'?2:1)}"
-            onchange="fSetSegBoundary(${s.id},'xb',this.value)">
-        </div>
-      </div>
-      ${secTypeRow}
-      ${dimRow}
-      <div class="r1">
-        <div class="f">
-          <label>E (${fELabel()})</label>
-          <input type="number" value="${fEFmt(s.E)}" step="${fEStep()}" min="0.001"
-            onchange="fSetSegE(${s.id},this.value);fRenderSegs()">
-        </div>
-      </div>
-      <!-- Mini section preview -->
-      <canvas class="seg-sec-preview" id="fSegPrev_${s.id}"></canvas>
-      ${propsPanel}
+    const chips = F_SEC_TYPES.map(([id, txt, full]) => `<button type="button" class="chip${t === id ? ' on' : ''}" aria-pressed="${t === id}" title="${full}" onclick="fSegType(${s.id},'${id}')">${txt}</button>`).join('');
+    const dIn = (field, sym, val) => fRiF(sym, `<input type="number" inputmode="decimal" value="${fLnIn(val)}" step="any" min="0" aria-label="${sym.replace(/<[^>]+>/g, '')} del segmento ${i + 1}" onchange="fSetSegDim(${s.id},'${field}',this.value);fRenderSegs()">`, lu);
+    let body = '';
+    const xf = fRiF('x<sub>f</sub>', `<input type="number" inputmode="decimal" value="${+fSpanFromSI(s.xb).toFixed(4)}" step="any" aria-label="x final del segmento ${i + 1}" onchange="fSetSegBoundary(${s.id},'xb',this.value)">`, fUnitSpan);
+    const ro = (sym, val, unit, title) => fRiF(sym, `<input type="text" value="${val}" disabled>`, unit, title);
+    if (!comp) {
+      let dims;
+      if (t === 'circ') dims = dIn('d', 'd', s.d || 0.05);
+      else if (t === 'rectH') dims = dIn('b', 'B', s.b || 0.10) + dIn('h', 'H', s.h || 0.20) + dIn('t', 'e', s.t || 0.01);
+      else if (t === 'circH') dims = dIn('d', 'D', s.d || 0.10) + dIn('t', 'e', s.t || 0.005);
+      else if (t === 'Isym' || t === 'Tsec' || t === 'Tinv') dims = dIn('bf', 'b<sub>f</sub>', s.bf || 0.10) + dIn('tf', 't<sub>f</sub>', s.tf || 0.01) + dIn('hw', 'h<sub>w</sub>', s.hw || 0.10) + dIn('tw', 't<sub>w</sub>', s.tw || 0.008);
+      else dims = dIn('b', 'b', s.b || 0.05) + dIn('h', 'h', s.h || 0.10);
+      const eIn = fRiF('E', fRiTxt(+fEFromSI(s.E || 0).toPrecision(6), `fSetSegE(${s.id},parseSci(this.value));fRenderSegs()`, `aria-label="E del segmento ${i + 1}"`), fELabel());
+      const H = t === 'circ' ? (s.d || 0.05) : t === 'circH' ? (s.d || 0.10) : t === 'Isym' ? 2 * (s.tf || 0.01) + (s.hw || 0.10) : (t === 'Tsec' || t === 'Tinv') ? (s.tf || 0.01) + (s.hw || 0.10) : (s.h || 0.10);
+      const c = Math.max(H - props.yc, props.yc);
+      body = xf + dims + eIn + ro('I', fmtSI(props.Ix / l4), lu + '⁴', 'Momento de inercia respecto del eje neutro') +
+        ro('E·I', fmtSI(fForceFromSI((s.E || 0) * props.Ix)), fForceLabel() + '·m²') +
+        `<p class="ri-note">A = ${fmtSI(props.A / l2)} ${lu}² · ȳ = ${fLn(props.yc)} ${lu} desde abajo · c = ${fLn(c)} ${lu}${t === 'Tsec' || t === 'Tinv' || t === 'Isym' ? ` · I<sub>y</sub> = ${fmtSI(props.Iy / l4)} ${lu}⁴` : ''}</p>`;
+    } else {
+      const L = s.layers, bd = fCompositeBounds(L), Eref = props.E_ref || (L[0] || {}).E || 1, open = fLayOpen[s.id];
+      const rows = L.map((l, li) => {
+        const d = fLayerDims(l), yb = (l.y_center || 0) - d.h / 2 - bd.yMin, on = open === l.id;
+        const row = `<button type="button" class="lay-row${on ? ' on' : ''}" aria-expanded="${on}" onclick="fLayToggle(${s.id},${l.id})">
+            <span class="lay-i"><span class="dot" style="background:var(--${F_LAYER_PAL_M[li % F_LAYER_PAL_M.length]})"></span>${li + 1}</span>
+            <span>${fLayDimTxt(l)} ${lu}</span><span>${fmtX(fEFromSI(l.E || 0))} ${fELabel()}</span><span class="lay-y">${fLn(yb)} → ${fLn(yb + d.h)} ${lu}</span></button>`;
+        if (!on) return row;
+        const lIn = (field, sym, val) => fRiF(sym, `<input type="number" inputmode="decimal" value="${fLnIn(val)}" step="any" aria-label="${sym.replace(/<[^>]+>/g, '')} de la capa ${li + 1}" onchange="fLaySet(${s.id},${l.id},'${field}',fLenToSI(this.value))">`, lu);
+        const tch = F_LAY_TYPES.map(([id, txt]) => `<button type="button" class="chip${l.type === id ? ' on' : ''}" aria-pressed="${l.type === id}" onclick="fLayType(${s.id},${l.id},'${id}')">${txt}</button>`).join('');
+        const ld = l.type === 'circ' ? lIn('d', 'd', l.d || 0.05) : l.type === 'rect' ? lIn('b', 'b', l.b || 0.05) + lIn('h', 'h', l.h || 0.10)
+          : lIn('bf', 'b<sub>f</sub>', l.bf || 0.10) + lIn('tf', 't<sub>f</sub>', l.tf || 0.01) + lIn('hw', 'h<sub>w</sub>', l.hw || 0.10) + lIn('tw', 't<sub>w</sub>', l.tw || 0.008);
+        return row + `<div class="lay-ed">
+            <div class="ri-chips">${tch}</div>
+            ${ld}${lIn('x_center', 'x<sub>c</sub>', l.x_center || 0)}${lIn('y_center', 'y<sub>c</sub>', l.y_center || 0)}
+            ${fRiF('E', fRiTxt(+fEFromSI(l.E || 0).toPrecision(6), `fLaySet(${s.id},${l.id},'E',fEToSI(parseSci(this.value)))`, `aria-label="E de la capa ${li + 1}"`), fELabel())}
+            <p class="ri-note">n = E / E<sub>ref</sub> = ${fmtX((l.E || 0) / Eref)}${li === 0 ? ' (capa de referencia)' : ''} · x<sub>c</sub>, y<sub>c</sub>: centro de la figura (x = 0 es el eje de simetría)
+              ${L.length > 1 ? ` · <button type="button" class="lnk" onclick="fLayDel(${s.id},${l.id})">Quitar capa ${li + 1}</button>` : ''}</p>
+          </div>`;
+      }).join('');
+      // solapamiento entre figuras (la inercia transformada no sería la real)
+      const ov = [];
+      for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) {
+        const A = L[a], B = L[b], da = fLayerDims(A), db = fLayerDims(B);
+        if (Math.abs((A.x_center || 0) - (B.x_center || 0)) < (da.w + db.w) / 2 - 1e-4 && Math.abs((A.y_center || 0) - (B.y_center || 0)) < (da.h + db.h) / 2 - 1e-4) ov.push(`${a + 1}–${b + 1}`);
+      }
+      body = xf + `<div class="lay-box">${fLayThumb(s, props)}<div class="lay-tab">${rows}</div></div>` +
+        (ov.length ? `<p class="ri-note ri-warn">⚠ Las capas ${ov.join(', ')} se superponen: corregí sus centros (o usá Auto-acomodar).</p>` : '') +
+        `<div class="ri-chips lay-add"><span class="add-chips-l">Capa:</span>${F_LAY_TYPES.map(([id, txt]) => `<button type="button" class="chip-add" onclick="fLayAdd(${s.id},'${id}')">+ ${txt}</button>`).join('')}
+           <button type="button" class="chip-add" onclick="fLayArrange(${s.id})" title="Apila las figuras tocándose, centradas en x = 0">Auto-acomodar</button></div>` +
+        `<p class="ri-note">I* = ${fmtSI(props.Ix / l4)} ${lu}⁴ (E ref. ${fmtX(fEFromSI(Eref))} ${fELabel()}) · ȳ = ${fLn(props.yc)} ${lu} desde abajo · E·I* = ${fmtSI(fForceFromSI(Eref * props.Ix))} ${fForceLabel()}·m²</p>`;
+    }
+    const sm = fSegSummary(s, props);
+    return `<div class="ri ri-seg">
+      <div class="ri-h"><span class="ri-tag">S${i + 1}</span><span class="ri-name">${sm.name}<span class="ri-sub">${escHtml(sm.det)}<span class="ri-at">${escHtml(sm.at)}</span></span></span>
+        ${fSegs.length > 1 ? `<button class="del" type="button" onclick="fDelSeg(${s.id})" aria-label="Quitar el segmento ${i + 1}">&#x2715;</button>` : '<span></span>'}</div>
+      <div class="ri-chips">${chips}</div>
+      ${body}
     </div>`;
   }).join('');
-  cont.innerHTML = segsHTML;
   fDrawSegBar();
   fUpdateLDisplay();
   fUpdateOverlapWarn();
-  setTimeout(() => {
-    fSegs.forEach(s => drawSegSecPreview(s));
-    initSciBadges();
-  }, 0);
 }
 
 // ── Global overlap warning (shown near Calcular button) ──────────
@@ -1706,182 +1517,6 @@ function fUpdateOverlapWarn() {
   } else {
     box.style.display = 'none';
   }
-}
-
-// ── MINI SECTION PREVIEW (inside geometry card) ──────────────
-function drawSegSecPreview(s) {
-  const cvs = document.getElementById('fSegPrev_'+s.id);
-  if (!cvs) return;
-  const dpr = window.devicePixelRatio || 1;
-  const W = cvs.offsetWidth || 280;
-  const H = 100;
-  cvs.width  = W * dpr;
-  cvs.height = H * dpr;
-  const ctx = cvs.getContext('2d');
-  ctx.scale(dpr, dpr);
-  ctx.clearRect(0,0,W,H);
-
-  // Background
-  ctx.fillStyle=TH.rgba('bg',0.7);
-  ctx.beginPath(); ctx.roundRect(0,0,W,H,6); ctx.fill();
-
-  const props = fSecProps(s);
-  let H_tot, B_tot;
-  if      (s.secType==='circ')                        { H_tot=s.d||0.05;  B_tot=s.d||0.05; }
-  else if (s.secType==='circH')                       { H_tot=s.d||0.10;  B_tot=s.d||0.10; }
-  else if (s.secType==='rect')                        { H_tot=s.h||0.10;  B_tot=s.b||0.05; }
-  else if (s.secType==='rectH')                       { H_tot=s.h||0.20;  B_tot=s.b||0.10; }
-  else if (s.secType==='Isym')                        { H_tot=2*(s.tf||0.01)+(s.hw||0.10); B_tot=s.bf||0.10; }
-  else if (s.secType==='Tsec'||s.secType==='Tinv')    { H_tot=(s.tf||0.01)+(s.hw||0.10); B_tot=s.bf||0.10; }
-  else if (s.secType==='composite') {
-    const bounds = fCompositeBounds(s.layers||[]);
-    H_tot = props.H_tot || (bounds.yMax - bounds.yMin) || 0.10;
-    B_tot = Math.max(bounds.xMax - bounds.xMin, 0.02);
-  }
-  else                                                { H_tot=s.h||0.10; B_tot=s.b||0.05; }
-
-  const pad = 12, labW = 40;
-  const drawW = W - pad*2 - labW;
-  const drawH = H - pad*2;
-  const sc  = Math.min(drawW/B_tot, drawH/H_tot) * 0.82;
-  const secW = B_tot*sc, secH = H_tot*sc;
-  const cx  = pad + labW + drawW/2;
-  const yBot = pad + drawH/2 + secH/2;
-  const toY = yf => yBot - yf*sc;
-
-  const col = TH.c('blue');
-
-  function rr(y_bot, h_m, w_m, lbl, side) {
-    const px=cx-w_m*sc/2, py=toY(y_bot+h_m), pw=w_m*sc, ph=h_m*sc;
-    ctx.fillStyle=col+'20'; ctx.strokeStyle=col+'bb'; ctx.lineWidth=1.2;
-    ctx.fillRect(px,py,pw,ph); ctx.strokeRect(px,py,pw,ph);
-    if (lbl) {
-      ctx.fillStyle=TH.rgba('blue',0.6); ctx.font='8px Geist Mono,monospace';
-      ctx.textAlign = side==='l'?'right':'left';
-      ctx.fillText(lbl, side==='l'?px-3:px+pw+3, py+ph/2+3);
-    }
-  }
-
-  if (s.secType==='circ') {
-    const r=(s.d||0.05)/2*sc, pcy=toY((s.d||0.05)/2);
-    ctx.beginPath(); ctx.arc(cx,pcy,r,0,Math.PI*2);
-    ctx.fillStyle=col+'20'; ctx.fill(); ctx.strokeStyle=col+'bb'; ctx.lineWidth=1.2; ctx.stroke();
-    ctx.fillStyle=TH.rgba('blue',0.5); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText('⌀'+((H_tot*100).toFixed(1))+'cm', cx, pcy+r+11);
-
-  } else if (s.secType==='circH') {
-    const ro=(s.d||0.10)/2*sc;
-    const t_px = Math.min(Math.max((s.t||0.005)*sc, 1.5), ro*0.45);
-    const ri = ro - t_px;
-    const pcy = toY((s.d||0.10)/2);
-    // Outer ring fill, then clip out inner
-    ctx.beginPath(); ctx.arc(cx,pcy,ro,0,Math.PI*2); ctx.arc(cx,pcy,ri,0,Math.PI*2,true);
-    ctx.fillStyle=col+'28'; ctx.fill('evenodd');
-    ctx.beginPath(); ctx.arc(cx,pcy,ro,0,Math.PI*2);
-    ctx.strokeStyle=col+'bb'; ctx.lineWidth=1.2; ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx,pcy,ri,0,Math.PI*2); ctx.stroke();
-    ctx.fillStyle=TH.rgba('blue',0.5); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText('⌀'+((H_tot*100).toFixed(1))+' t='+((s.t||0.005)*100).toFixed(1)+'cm', cx, pcy+ro+11);
-
-  } else if (s.secType==='rect') {
-    rr(0, s.h||0.10, s.b||0.05, null, null);
-    ctx.fillStyle=TH.rgba('blue',0.5); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText(((s.b||0.05)*100).toFixed(1)+' × '+((s.h||0.10)*100).toFixed(1)+' cm', cx, yBot+11);
-
-  } else if (s.secType==='rectH') {
-    const B=s.b||0.10, Hh=s.h||0.20, t=Math.min(s.t||0.01, Math.min(B,Hh)/2-1e-4);
-    // Draw as 4 wall rectangles (2 flanges + 2 webs)
-    const t_px = t*sc;
-    const ox=cx-B*sc/2, oy=toY(Hh), ow=B*sc, oh=Hh*sc;
-    // Bottom flange
-    ctx.fillStyle=col+'28'; ctx.strokeStyle=col+'bb'; ctx.lineWidth=1.0;
-    ctx.fillRect(ox, oy+oh-t_px, ow, t_px);        // bottom flange
-    ctx.fillRect(ox, oy, ow, t_px);                  // top flange
-    ctx.fillRect(ox, oy+t_px, t_px, oh-2*t_px);     // left web
-    ctx.fillRect(ox+ow-t_px, oy+t_px, t_px, oh-2*t_px); // right web
-    // Full outline
-    ctx.strokeRect(ox, oy, ow, oh);
-    // Inner void outline
-    ctx.strokeStyle=col+'55';
-    ctx.strokeRect(ox+t_px, oy+t_px, ow-2*t_px, oh-2*t_px);
-    ctx.fillStyle=TH.rgba('blue',0.5); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='center';
-    ctx.fillText(((B*100).toFixed(1))+'×'+((Hh*100).toFixed(1))+' t='+((t*100).toFixed(1))+'cm', cx, yBot+11);
-
-  } else if (s.secType==='Isym') {
-    const tf=s.tf||0.01, hw=s.hw||0.10, bf=s.bf||0.10, tw=s.tw||0.008;
-    rr(0,     tf, bf, 'ala',  'l');
-    rr(tf,    hw, tw, 'alma', 'l');
-    rr(tf+hw, tf, bf, 'ala',  'l');
-
-  } else if (s.secType==='Tsec') {
-    const tf=s.tf||0.01, hw=s.hw||0.10, bf=s.bf||0.10, tw=s.tw||0.008;
-    rr(0,  hw, tw, 'alma', 'l');
-    rr(hw, tf, bf, 'ala',  'l');
-
-  } else if (s.secType==='Tinv') {
-    const tf=s.tf||0.01, hw=s.hw||0.10, bf=s.bf||0.10, tw=s.tw||0.008;
-    rr(0,  tf, bf, 'ala',  'l');
-    rr(tf, hw, tw, 'alma', 'l');
-  } else if (s.secType==='composite') {
-    const layerColors = [TH.c('blue'),TH.c('acc'),TH.c('teal'),TH.c('orange'),TH.c('purple'),TH.c('red')];
-    const layers = s.layers || [];
-    // bounds for coordinate mapping
-    const bounds = fCompositeBounds(layers);
-    const yRef = bounds.yMin; // y=yRef maps to canvas bottom
-
-    // toYc: global y_center coord → canvas pixel
-    const toYc = yg => yBot - (yg - yRef) * sc;
-
-    function compRectP(pxL, pyT, pw, ph, cl) {
-      ctx.fillStyle=cl+'22'; ctx.strokeStyle=cl+'bb'; ctx.lineWidth=1.0;
-      ctx.fillRect(pxL,pyT,pw,ph); ctx.strokeRect(pxL,pyT,pw,ph);
-    }
-
-    layers.forEach((lay, li) => {
-      const cl = layerColors[li % layerColors.length];
-      const dims = fLayerDims(lay);
-      const xc = lay.x_center||0, yc_lay = lay.y_center||0;
-      // pixel center of the layer
-      const px_c = cx + xc * sc;
-      const py_c = toYc(yc_lay);
-
-      if (lay.type === 'rect') {
-        compRectP(px_c-dims.w*sc/2, py_c-dims.h*sc/2, dims.w*sc, dims.h*sc, cl);
-      } else if (lay.type === 'circ') {
-        ctx.beginPath(); ctx.arc(px_c, py_c, dims.w/2*sc, 0, Math.PI*2);
-        ctx.fillStyle=cl+'22'; ctx.fill(); ctx.strokeStyle=cl+'bb'; ctx.lineWidth=1.0; ctx.stroke();
-      } else if (lay.type === 'Isym') {
-        const {bf,tf,hw,tw}={bf:lay.bf||0.10,tf:lay.tf||0.01,hw:lay.hw||0.10,tw:lay.tw||0.008};
-        const y0 = yc_lay - dims.h/2;
-        compRectP(px_c-bf*sc/2, toYc(y0+tf),      bf*sc, tf*sc, cl);
-        compRectP(px_c-tw*sc/2, toYc(y0+tf+hw),   tw*sc, hw*sc, cl);
-        compRectP(px_c-bf*sc/2, toYc(y0+2*tf+hw), bf*sc, tf*sc, cl);
-      } else if (lay.type === 'Tsec') {
-        const {bf,tf,hw,tw}={bf:lay.bf||0.10,tf:lay.tf||0.01,hw:lay.hw||0.10,tw:lay.tw||0.008};
-        const y0 = yc_lay - dims.h/2;
-        compRectP(px_c-tw*sc/2, toYc(y0+hw),    tw*sc, hw*sc, cl);
-        compRectP(px_c-bf*sc/2, toYc(y0+hw+tf), bf*sc, tf*sc, cl);
-      } else if (lay.type === 'Tinv') {
-        const {bf,tf,hw,tw}={bf:lay.bf||0.10,tf:lay.tf||0.01,hw:lay.hw||0.10,tw:lay.tw||0.008};
-        const y0 = yc_lay - dims.h/2;
-        compRectP(px_c-bf*sc/2, toYc(y0+tf),    bf*sc, tf*sc, cl);
-        compRectP(px_c-tw*sc/2, toYc(y0+tf+hw), tw*sc, hw*sc, cl);
-      }
-    });
-  }
-
-  // Centroid line
-  const yc_px = toY(props.yc);
-  ctx.strokeStyle=TH.rgba('acc',0.5); ctx.lineWidth=0.8; ctx.setLineDash([3,3]);
-  ctx.beginPath(); ctx.moveTo(cx-secW/2-5,yc_px); ctx.lineTo(cx+secW/2+5,yc_px); ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.fillStyle=TH.rgba('acc',0.6); ctx.font='8px Geist Mono,monospace'; ctx.textAlign='left';
-  ctx.fillText('ȳ', cx+secW/2+7, yc_px+3);
-
-  // Type label bottom-right
-  const typeLbl = {rect:'Rect.',circ:'Circ.',Isym:'I',Tsec:'T↑',Tinv:'T↓',composite:'Comp.'}[s.secType]||'';
-  ctx.fillStyle=TH.rgba('txt',0.20); ctx.font='9px Geist Mono,monospace'; ctx.textAlign='right';
-  ctx.fillText(typeLbl, W-6, H-6);
 }
 
 function fDrawSegBar() {

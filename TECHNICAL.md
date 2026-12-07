@@ -161,6 +161,14 @@ signo menos tipográfico y `m·10ⁿ` fuera de [1e-4, 1e7). `fmtX(v)` para posic
 `b_for_tau_max`, `H_tot`. Las compuestas (`fCompositeSecProps`) usan la sección transformada con la
 capa 0 como material de referencia: nᵢ = Eᵢ/E₀, A_tr = Σ nᵢ·Aᵢ, I_tr = Σ nᵢ·(Iᵢ + Aᵢ·dᵢ²).
 
+**Filas de segmentos de Flexión** (`fRenderSegs`, flexion-model.js): una fila `.ri.ri-seg` por tramo con
+fichas de sección (`fSegType`, con paso de Deshacer), x_f, dimensiones (unidad de sección), E e I, E·I solo
+de lectura. La compuesta muestra una miniatura SVG a escala (`fLayThumb`, colores del visor) y una tabla
+de capas (dimensiones, E, altura desde el filo inferior); la capa abierta (`fLayOpen`) tiene su editor.
+Agregar, quitar, cambiar el tipo o auto-acomodar capas guarda un paso de Deshacer (`fLayAdd`, `fLayDel`,
+`fLayType`, `fLayArrange`; los campos usan `fTrackEdit`). `fInitComposite` asigna un `id` a las capas
+leídas de un archivo, que no lo traen (sin él no se podían editar ni quitar desde la interfaz).
+
 **Visor de sección** (`drawFlexSection(x)`, SVG): la sección a escala y, a la misma altura,
 σ(y) = N/A − M·(y − ȳ)/I (+ tracción; M > 0 tracciona abajo; en una compuesta σ = n·(…) con I* y A*
 transformados, y salta en cada unión) y τ(y) = V·Q(y)/(I·b(y)). Torsión (`drawSectionPanel`) muestra el

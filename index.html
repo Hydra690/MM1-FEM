@@ -335,7 +335,7 @@
     <section class="sec">
       <div class="sec-h"><h3 class="sec-t">Segmentos y sección</h3><button class="sec-add" type="button" onclick="fAddSeg()">+ Segmento</button></div>
       <canvas class="seg-bar" id="fCvSeg"></canvas>
-      <div id="fCSeg"></div>
+      <div id="fCSeg" class="ri-list"></div>
       <p class="subhint">Sección rectangular, circular, I, T o compuesta. E e I definen la rigidez EI.</p>
     </section>
 
@@ -877,15 +877,16 @@
       <h2 id="ms-f1"><span class="sn">M</span>Flexión · datos</h2>
       <div class="screen"><img src="assets/manual/flexion.jpg" width="1200" height="750" loading="lazy" alt="Módulo Flexión con una viga empotrada y apoyada"><div class="screen-cap">Viga empotrada en A y apoyada en B con carga uniforme</div></div>
       <h3>Viga y secciones</h3>
-      <p>Longitud L, elementos por segmento y uno o más <strong>segmentos</strong>, cada uno con su sección y su módulo E. La tarjeta calcula I<sub>x</sub>, I<sub>y</sub>, A, la posición del baricentro ȳ (medida desde el filo inferior) y la distancia c a la fibra más alejada.</p>
+      <p>Longitud L, elementos por segmento y uno o más <strong>segmentos</strong>. Cada segmento es una fila: arriba, el tipo, el resumen (dimensiones, E) y de dónde a dónde va; abajo, las fichas de sección y los datos: x<sub>f</sub> (dónde termina), las dimensiones y E. Debajo, solo de lectura, I y E·I, y una línea con A, la posición del baricentro ȳ (medida desde el filo inferior) y la distancia c a la fibra más alejada.</p>
       <table>
         <tr><th>Sección</th><th>Datos</th></tr>
-        <tr><td>Rect. · □ H</td><td>Rectangular maciza b × h, o hueca con espesor de pared.</td></tr>
-        <tr><td>Circ. · ○ H</td><td>Circular maciza o tubo.</td></tr>
-        <tr><td>I</td><td>Perfil doble T: alas y alma.</td></tr>
-        <tr><td>T↑ · T↓</td><td>Perfil T con el ala arriba o abajo (sección no simétrica: ȳ ≠ h/2).</td></tr>
-        <tr><td>Comp.</td><td>Sección armada con varios rectángulos, cada uno con su posición (centro) y su E; se trabaja con la sección transformada.</td></tr>
+        <tr><td>Rect. · Cajón</td><td>Rectangular maciza b × h, o hueca (B × H con espesor de pared e).</td></tr>
+        <tr><td>Circ. · Tubo</td><td>Circular maciza o tubo (D y espesor e).</td></tr>
+        <tr><td>I</td><td>Perfil doble T: alas b<sub>f</sub> × t<sub>f</sub> y alma h<sub>w</sub> × t<sub>w</sub>.</td></tr>
+        <tr><td>T · T inv.</td><td>Perfil T con el ala arriba o abajo (sección no simétrica: ȳ ≠ h/2).</td></tr>
+        <tr><td>Compuesta</td><td>Sección armada con varias capas (rectángulo, círculo, I, T), cada una con su centro y su E. La fila muestra una miniatura a escala, con la línea del baricentro, y una tabla de capas: dimensiones, E y de qué altura a qué altura va cada una. Tocando una capa se abre su editor (tipo, dimensiones, centro x<sub>c</sub>, y<sub>c</sub>, E y <strong>Quitar capa</strong>). <strong>+ Rect.</strong>, <strong>+ Circ.</strong>, … agregan una capa encima; <strong>Auto-acomodar</strong> las apila tocándose y centradas. Se trabaja con la sección transformada: n = E / E<sub>ref</sub>, con E<sub>ref</sub> el de la capa 1, y el pie da I*, ȳ y E·I*.</td></tr>
       </table>
+      <div class="screen" style="max-width:300px"><img src="assets/manual/flexion-compuesta.jpg" width="560" height="620" loading="lazy" alt="Fila de un segmento con sección compuesta de dos capas"><div class="screen-cap">Sección compuesta de dos hormigones: miniatura, tabla de capas y el pie con I*, ȳ y E·I*</div></div>
       <h3>Apoyos</h3>
       <p>Con <strong>+ Apoyo</strong> agregás un apoyo en cualquier x y elegís qué restringe: <code>v = 0</code> (vertical), <code>u = 0</code> (horizontal) y <code>θ = 0</code> (giro). El nombre se pone solo: <strong>Apoyo móvil</strong> (v), <strong>Articulado fijo</strong> (v y u), <strong>Empotramiento</strong> (los tres), <strong>Deslizadera</strong> (solo θ).</p>
       <ul class="steps">
