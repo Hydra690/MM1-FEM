@@ -172,6 +172,17 @@ en las fibras extremas de cada material; τ = V·Q*(y)/(I*·b(y)) con b el ancho
 y Q* acumulado de arriba hacia abajo (cambio de variable coseno en cada franja: el ancho de un arco crece como
 √ en los extremos). Verificado contra las 10 tarjetas del tablero de geometrías (`etapa13/t_geom.js`).
 α por material se guarda, pero el cálculo térmico sigue usando el α de la carga.
+Plantillas (`js/seccion-plantillas.js`, `SPL`): una por familia (I de alas paralelas, IPN, UPN, C conformado
+en frío, angular, tubos) con las medidas de un perfil típico; los radios de acuerdo son arcos exactos, así A e I
+coinciden con las tablas (IPE 300, HEB 200, W 310, IPN 100/200/300, UPN 100/200/300/350, L 50×5, tubo 100×5:
+diferencias ≤ 0,4 %). En los IPN la cara interior del ala tiene 14 % de pendiente y tf se mide a b/4 del borde;
+en los UPN, 8 % con tf a b/2 del dorso hasta h = 300 mm, y 5 % con tf en el medio del ala libre por encima.
+El comando V del editor mueve, agrega (en el medio de un lado) o borra vértices de un contorno cerrado.
+Piezas separadas: todo lo dibujado se calcula como una sola sección (eje neutro común, Steiner), que es el
+modelo simplificado de una viga reticulada o armada cuyas piezas une algo (diagonales, alma, presillas). El
+motor cuenta las piezas (contornos de material que se tocan o están uno dentro del otro; lo que flota dentro de
+un hueco es otra pieza) y, si hay más de una, el editor y la fila del segmento avisan con una explicación que
+compara I* con Σ I propios (piezas sueltas) y recuerda que en el hueco τ = 0. El cálculo no cambia.
 
 **Filas de segmentos de Flexión** (`fRenderSegs`, flexion-model.js): una fila `.ri.ri-seg` por tramo con
 fichas de sección (`fSegType`, con paso de Deshacer), x_f, dimensiones (unidad de sección), E e I, E·I solo

@@ -159,6 +159,44 @@ const SG = (() => {
     return false;
   }
 
+  // Distancia mínima entre dos segmentos que no se cruzan (los cruces ya son error en analyze)
+  function ptSeg(p, a, b) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+    let t = L2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  }
+  const segSeg = (p, q, r, s) => Math.min(ptSeg(p, r, s), ptSeg(q, r, s), ptSeg(r, p, q), ptSeg(s, p, q));
+  function touch(A, B, tol) {
+    const bb = P => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; P.forEach(([x, y]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }); return { x0, y0, x1, y1 }; };
+    const a = bb(A), b = bb(B);
+    if (a.x0 > b.x1 + tol || b.x0 > a.x1 + tol || a.y0 > b.y1 + tol || b.y0 > a.y1 + tol) return false;
+    for (let i = 0; i < A.length; i++) {
+      const p = A[i], q = A[(i + 1) % A.length];
+      if (Math.min(p[0], q[0]) > b.x1 + tol || Math.max(p[0], q[0]) < b.x0 - tol || Math.min(p[1], q[1]) > b.y1 + tol || Math.max(p[1], q[1]) < b.y0 - tol) continue;
+      for (let j = 0; j < B.length; j++) if (segSeg(p, q, B[j], B[(j + 1) % B.length]) <= tol) return true;
+    }
+    return false;
+  }
+  // Piezas de material: se unen un contorno y el contorno de material que lo contiene (barras en el
+  // hormigón) y dos contornos que se tocan (platina pegada a un perfil). Lo que está dentro de un
+  // hueco sin tocar su borde es otra pieza. El borde de un hueco cuenta como borde de su dueño.
+  // Tolerancia de toque: 1e-4 de la sección (los arcos van en una polilínea de 1°, cuerda ≈ 4e-5·r).
+  function pieces(C, parent, scale) {
+    const up = C.map((c, i) => i), find = i => up[i] === i ? i : (up[i] = find(up[i]));
+    const join = (i, j) => { i = find(i); j = find(j); if (i !== j) up[Math.max(i, j)] = Math.min(i, j); };
+    const own = k => C[k].mat === 'hueco' ? parent[k] : k;
+    C.forEach((c, i) => { if (c.mat !== 'hueco' && parent[i] >= 0 && C[parent[i]].mat !== 'hueco') join(i, parent[i]); });
+    const tol = 1e-4 * scale, PL = C.map(c => polyline(c, Math.PI / 180));
+    for (let i = 0; i < C.length; i++) for (let j = i + 1; j < C.length; j++) {
+      const a = own(i), b = own(j);
+      if (a < 0 || b < 0 || find(a) === find(b)) continue;
+      if (touch(PL[i], PL[j], tol)) join(a, b);
+    }
+    const roots = [], of = C.map((c, k) => { const o = own(k); if (o < 0) return -1; const r = find(o); let n = roots.indexOf(r); if (n < 0) { roots.push(r); n = roots.length - 1; } return n; });
+    return { n: roots.length, of, ids: roots.map((r, n) => C.filter((c, k) => of[k] === n).map(c => c.id)) };
+  }
+
   // ═══ Análisis completo de la sección ═══
   // Devuelve { ok, err, ... }. Si ok: propiedades transformadas (E de referencia), regiones,
   // ancho por material y funciones para σ(y) y τ(y).
@@ -313,7 +351,11 @@ const SG = (() => {
     });
     let QoBmax = 0, yQoB = ybar;
     scan.QoB.forEach((v, k) => { if (v > QoBmax) { QoBmax = v; yQoB = scan.y[k]; } });
+    // piezas: grupos de material que se tocan o están uno dentro del otro. El cálculo es el mismo
+    // (una sola sección, eje neutro común); el dato sirve para avisar que eso supone piezas unidas.
+    const piece = pieces(C, parent, scale);
     Object.assign(R, {
+      pieces: piece.n, pieceOf: piece.of, pieceIds: piece.ids,
       ok: true, Eref, refId: refM.id, A, Areal, ybar, xbar, I: Ic, Iy: Iyc, Ixy: Ixyc,
       yc: ybar - gy0, H: gy1 - gy0, W: gx1 - gx0, x0: gx0, x1: gx1, y0: gy0, y1: gy1,
       parent, regions: reg.map(r => ({ i: r.i, mat: r.mat, n: r.n, A: r.P.A, yc: r.P.A ? r.P.Sx / r.P.A : 0 })),

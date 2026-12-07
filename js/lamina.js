@@ -935,7 +935,8 @@ const LAM = (() => {
         pv.innerHTML = r.pages[0].replace('<svg ', '<svg role="img" aria-label="Vista previa de la hoja 1 de la lámina" ');
         info.textContent = `Hoja 1 de ${r.pages.length} · ID de cálculo ${r.id}` + (r.qr && r.qr.ok ? ` · QR de ${fmtSI(r.qr.side / MM, 3)} mm (módulo ${fmtSI(r.qr.mod, 2)} mm)` : '') +
           (r.hc < 80 ? ' · Los diagramas quedan bajos: con menos diagramas (o sin el esquema) se leen mejor.' : '') +
-          (isLocal() && r.qr && r.qr.ok ? ' · Copia local: el QR abre el cálculo en mm1fem.netlify.app.' : '');
+          (isLocal() && r.qr && r.qr.ok ? ' · Copia local: el QR abre el cálculo en mm1fem.netlify.app.' : '') +
+          (r.qr && !r.qr.ok && _url ? ' · Sin QR: el enlace de este cálculo no entra en el QR (pasa con secciones dibujadas con muchos vértices o radios). Se puede compartir igual con Compartir o guardando el archivo.' : '');
         err.textContent = '';
       } catch (e) { console.error(e); err.textContent = 'No se pudo armar la lámina: ' + (e.message || e); }
     }, now ? 0 : 160);

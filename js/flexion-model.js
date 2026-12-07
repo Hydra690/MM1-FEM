@@ -1381,12 +1381,25 @@ const F_LAY_TYPES = [['rect', 'Rect.'], ['circ', 'Circ.'], ['Isym', 'I'], ['Tsec
 let fLayOpen = {};   // capa abierta por segmento: { segId: layerId }
 const fLn = v => fmtX(fLenFromSI(+v || 0));                           // longitud de sección, en su unidad
 const fLnIn = v => +fLenFromSI(+v || 0).toFixed(4);
+// Medidas que la fila muestra por defecto (y que usa fSecProps) cuando el segmento no las tiene: se guardan
+// en el segmento, así lo que se ve, lo que se calcula y lo que controla fValidate es lo mismo
+// (antes, al pasar de Rect. a I o T, la fila mostraba bf = 0,1 pero fValidate decía «falta el ancho de ala»).
+const F_SEC_SHOWN = {
+  rect: { b: 0.05, h: 0.10 }, rectH: { b: 0.10, h: 0.20, t: 0.01 }, circ: { d: 0.05 }, circH: { d: 0.10, t: 0.005 },
+  Isym: { bf: 0.10, tf: 0.01, hw: 0.10, tw: 0.008 },
+};
+F_SEC_SHOWN.Tsec = F_SEC_SHOWN.Tinv = F_SEC_SHOWN.Isym;
+function fSecFill(s) {
+  const d = F_SEC_SHOWN[s.secType || 'rect']; if (!d) return;
+  for (const k in d) if (s[k] == null || s[k] === '' || (typeof s[k] === 'number' && isNaN(s[k]))) s[k] = d[k];
+}
 function fSegType(id, t) {
   const s = fSegs.find(q => q.id === id); if (!s || s.secType === t) return;
   // «Dibujada»: sin contornos todavía, abre el editor (el tipo cambia al aplicar)
   if (t === 'drawn' && !(Array.isArray(s.contours) && s.contours.length)) { SE.open(id); return; }
   fPushUndo();
   s.secType = t;
+  fSecFill(s);
   if (t === 'composite' && (!s.layers || !s.layers.length))
     s.layers = [{ type: 'rect', b: 0.05, h: 0.10, d: 0.05, bf: 0.10, tf: 0.01, hw: 0.10, tw: 0.008, x_center: 0, y_center: 0.05, E: s.E || 200e9, id: Math.random() }];
   fRenderSegs();
@@ -1464,6 +1477,7 @@ function fRenderSegs() {
   const cont = document.getElementById('fCSeg');
   if (!cont) return;
   const lu = fUnitLen, l4 = Math.pow(fLenToSI(1), 4), l2 = Math.pow(fLenToSI(1), 2);
+  fSegs.forEach(fSecFill);   // archivos y enlaces viejos que no traen alguna medida (misma regla que la fila)
   cont.innerHTML = fSegs.map((s, i) => {
     const t = s.secType, comp = t === 'composite';
     if (comp) fInitComposite(s);
@@ -1481,6 +1495,7 @@ function fRenderSegs() {
           <button type="button" class="chip-add drw-ed" onclick="SE.open(${s.id})">Editar sección ✎</button></div></div>` +
         (a && a.ok
           ? ro(used.length > 1 ? 'I*' : 'I', fmtSI(a.I / l4), lu + '⁴', used.length > 1 ? 'Momento de inercia de la sección transformada respecto del eje neutro' : 'Momento de inercia respecto del eje neutro') + ro('E·I', fmtSI(fForceFromSI(a.Eref * a.I)), fForceLabel() + '·m²') +
+            (a.pieces > 1 && typeof SE !== 'undefined' ? `<p class="ri-note pz-row">${SE.pzShort(a.pieces, `SE.piezas(${s.id})`)}</p>` : '') +
             `<p class="ri-note">A${used.length > 1 ? '*' : ''} = ${fmtSI(a.A / l2)} ${lu}² · ȳ = ${fLn(a.yc)} ${lu} desde abajo · c = ${fLn(a.y1 - a.ybar)} / ${fLn(a.ybar - a.y0)} ${lu}${used.length > 1 ? ` · E ref. ${fmtX(fEFromSI(a.Eref))} ${fELabel()}` : ''}</p>`
           : `<p class="ri-note ri-warn">⚠ ${escHtml(a ? a.err : 'Sección sin contornos.')} Abrí el editor para corregirla.</p>`);
     } else if (!comp) {
