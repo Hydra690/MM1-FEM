@@ -38,8 +38,6 @@ function aStressFromSI(v) { return v * _aStress[aUnitStress]; }
 function aStressLbl()     { return aUnitStress.replace('cm2', 'cm²'); }   // solo para mostrar
 function aELbl()          { return aUnitE.replace('cm2', 'cm²'); }
 function aLfmt(v)         { return fmtX(aLfromSI(v)); }
-function aDimFmt(v)       { return aDimFromSI(v).toFixed(4); }
-function aFfmt(v)         { return aFfromSI(v).toFixed(4); }
 function aAreaFromSI(v)   { const f = _aDim[aUnitDim]; return v / (f*f); }   // A en (unidad de dimensión)², igual en Ejes y Barras
 function aAreaToSI(v)     { const f = _aDim[aUnitDim]; return v * f*f; }
 
@@ -69,9 +67,9 @@ function aRenderUnitPanel() {
       <span style="font-size:11px;transform:rotate(${_aUnitOpen?180:0}deg);display:inline-block">▾</span>
     </button>${body}</div>`;
 }
-// Las cargas de "Ejes" y los resortes de extremo (kA, kB) se guardan en la unidad elegida:
-// al cambiarla se convierten para que el problema físico no cambie (antes quedaba el mismo
-// número con otra etiqueta). Lo demás (geometría, E, barras) ya se guarda en SI.
+// Las cargas de "Ejes" se guardan en la unidad elegida: al cambiarla se convierten para que
+// el problema físico no cambie (antes quedaba el mismo número con otra etiqueta). Lo demás
+// (geometría, E, barras y los resortes de extremo eKAsi / eKBsi) ya se guarda en SI.
 function _aScaleEjes(fF, fL) {          // fF: factor de fuerza; fL: factor de (fuerza/longitud)/fuerza
   eLoads.forEach(l => {
     const t = l.tipo || 'pun';

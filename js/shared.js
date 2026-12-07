@@ -181,7 +181,6 @@ function si2u_moment(v) { return v * currentUnits.fromSI_moment; }
 function si2u_momentPerLen(v) { return v * currentUnits.fromSI_momentPerLen; }
 function si2u_stress(v) { return v * currentUnits.fromSI_stress; }
 function si2u_GJ(v) { return v * currentUnits.fromSI_GJ; }
-function si2u_springK(v) { return v * currentUnits.fromSI_springK; }
 
 // ── SCIENTIFIC INPUT HELPERS ──────────────────────────────────
 // Accepts: 1.5e3  |  5*10^4  |  5×10^4  |  5x10^4  |  plain number
@@ -470,9 +469,6 @@ function lsSave(key, obj) {
 function lsLoad(key) {
   try { const s = localStorage.getItem(LS_PREFIX + key); return s ? JSON.parse(s) : null; }
   catch (e) { return null; }
-}
-function lsClear(key) {
-  try { localStorage.removeItem(LS_PREFIX + key); } catch (e) {}
 }
 
 // ── SHARE LINK (compressed project in the URL hash) ───────────
@@ -848,7 +844,6 @@ function fRiNum(value, onchange, extra) {
 function fRiTxt(value, onchange, extra) {
   return `<input type="text" inputmode="decimal" value="${escHtml(String(value))}" onchange="${onchange}"${extra ? ' ' + extra : ''}>`;
 }
-
 
 // ── LECTURA EN x (pieza común de los módulos) ─────────────────
 // Panel con un deslizador (la "manija") que recorre la viga o el eje, botones de punto

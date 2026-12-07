@@ -24,8 +24,8 @@ function showGlobalError(msg) {
 window.addEventListener('error', e => {
   const msg = (e && e.message) || '';
   // Ignore opaque cross-origin "Script error." events: the browser strips all
-  // detail from exceptions raised inside CDN scripts (e.g. Chart.js), so they
-  // carry nothing actionable and shouldn't alarm the user.
+  // detail from exceptions raised in scripts from another origin (extensions,
+  // a cached copy), so they carry nothing actionable.
   if (!msg || /^script error\.?$/i.test(msg)) return;
   showGlobalError(msg);
 });
@@ -121,8 +121,6 @@ addSeg();
 addLoad('pol');
 renderBCFields();
 updateChartUnitLabels();
-const _unitHint = document.getElementById('unitHint');
-if (_unitHint) _unitHint.textContent = currentUnits.hintText;
 setTimeout(initSciBadges, 0);
 setTimeout(drawSectionPanelEmpty, 0);
 

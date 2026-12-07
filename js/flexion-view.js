@@ -300,8 +300,11 @@ function fSchemeSVG(W, selX, span) {
         o.push(Rv > 0 ? S.arrow(X, yReac2, X, yReac1, C.ink2, 1.5, 7) : S.arrow(X, yReac1, X, yReac2, C.ink2, 1.5, 7));
         lab.add([X - 5, yReac1 - 2, X + 5, yReac2 + 2]);
         const rt = compact ? ['R_' + n + ' =', v4(fForceFromSI(Math.abs(Rv))) + ' ' + FU] : 'R_' + n + ' = ' + v4(fForceFromSI(Math.abs(Rv))) + ' ' + FU;
+        // si el de al lado ya ocupa el lugar (celular, apoyos cercanos), más abajo del mismo lado o del otro
+        const dy = compact ? 30 : 16;
         lab.place(rt, C.ink2,
-          [[X + (right ? -10 : 10), yReac2 - 4, right ? 'end' : 'start'], [X + (right ? 10 : -10), yReac2 - 4, right ? 'start' : 'end'], [X, yReac2 + 16, 'middle']], 400);
+          [[X + (right ? -10 : 10), yReac2 - 4, right ? 'end' : 'start'], [X + (right ? 10 : -10), yReac2 - 4, right ? 'start' : 'end'],
+           [X + (right ? -10 : 10), yReac2 - 4 + dy, right ? 'end' : 'start'], [X + (right ? 10 : -10), yReac2 - 4 + dy, right ? 'start' : 'end'], [X, yReac2 + 16, 'middle']], 400);
       }
       if ((k.rigidT || k.springT) && Math.abs(Rm) > scale * 1e-9) {
         const izq = side < 0, Rr = k.base === 'emp' ? 40 : 28;
@@ -381,14 +384,6 @@ function drawBeamDiagram() {
 }
 
 // ── CROSS-SECTION VIEWER (below cortante, torsion-style) ──────
-function fSecGoToX(val) {
-  if (!fLastSolveData) return;
-  const x = parseFloat(val);
-  const L = fLastSolveData.L;
-  if (isNaN(x)) return;
-  const xClamped = Math.max(0, Math.min(L, x));
-  drawFlexSection(xClamped);
-}
 
 // Sección en la x elegida (lectura o diagrama), en SVG: a la izquierda la sección dibujada a escala,
 // al medio σ(y) y a la derecha τ(y), los tres con la misma escala vertical (cada fibra a la misma altura).
@@ -1203,7 +1198,6 @@ function fApplyShow() {
 function fIsMobile() { return isMobileW(); }
 function fMobTab(t) { mobTab('f', t); }
 function fUpdateMobBar() { updateMobBar('f'); }
-
 
 // ── LECTURA EN x (Flexión) ───────────────────────────────────
 lectInit('f', {

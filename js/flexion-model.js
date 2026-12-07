@@ -23,7 +23,6 @@ const fSelectedPoints = {};
 let fLastClickedChart = null;
 let fLastSolveData = null;
 let fSolvedSnap = null;   // datos con que se hizo el último cálculo (main.js: redibujar con otro tema)
-let fLastSecData   = null;  // stores geometry for hover interaction on σ(y)
 let _fSecCache     = null;  // per-solve cache for fSecProps (keyed by segment id)
 let fRasYcut     = null;   // y from bottom of section (m); null = not set
 let fRasSpacing  = 0;      // connector spacing (m)
@@ -151,10 +150,6 @@ function fLenFromSI(v) { return v / (_fLenFactor[fUnitLen] || 1); }
 function fEToSI(v)     { return (parseFloat(v) || 0) * (_fEFactor[fUnitE]   || 1e6); }
 function fEFromSI(v)   { return v / (_fEFactor[fUnitE]   || 1e6); }
 function fLenFmt(v)    { return fLenFromSI(v).toFixed(fUnitLen==='m'?4:fUnitLen==='cm'?2:1); }
-function fEFmt(v)      { return fEFromSI(v).toFixed(fUnitE==='GPa'?3:fUnitE==='tcm2'?2:0); }
-function fLenStep()    { return fUnitLen==='m'?'0.001':fUnitLen==='cm'?'0.1':'1'; }
-function fLenMin()     { return fUnitLen==='m'?'0.001':fUnitLen==='cm'?'0.1':'1'; }
-function fEStep()      { return fUnitE==='GPa'?'1':fUnitE==='MPa'?'1000':fUnitE==='kgcm2'?'10000':'10'; }
 function fELabel()     { return fUnitE==='kgcm2'?'kgf/cm\u00b2':fUnitE==='tcm2'?'tf/cm\u00b2':fUnitE; }
 function fSetUnitLen(u){ if (!isUnitKey(_fLenFactor, u)) return; fUnitLen = u; fRenderSegs(); fRenderUnitPanel(); document.querySelectorAll('.fRasUnitLbl').forEach(el => el.textContent = u); }
 function fSetUnitE(u)  { if (!isUnitKey(_fEFactor, u)) return; fUnitE   = u; fRenderSegs(); fRenderUnitPanel(); }
@@ -180,7 +175,6 @@ function fForceFromSI(v)  { return v / (_fForceFactor[fUnitForce]||1e3); }
 function fForceFmt(v)     { const d=fUnitForce==='N'?1:3; return fForceFromSI(v).toFixed(d); }
 function fForceLabel()    { return fUnitForce; }
 function fMomentFromSI(v) { return fForceFromSI(v); }
-function fMomentFmt(v)    { return fForceFmt(v); }
 function fMomentLabel()   { return fUnitForce + '\u00b7m'; }
 function fFpLLabel()      { return fUnitForce + '/m'; }
 // Resortes: kV en N/m (= misma base que fuerza), kTheta en N·m/rad (= misma base)
@@ -199,12 +193,10 @@ function fSpanStep()     { return fUnitSpan==='m'?'0.001':fUnitSpan==='cm'?'0.1'
 
 // Flecha (resultados)
 function fDeflFromSI(v)  { return v / (_fDeflFactor[fUnitDefl]||1e-3); }
-function fDeflFmt(v)     { return fDeflFromSI(v).toFixed(fUnitDefl==='m'?6:fUnitDefl==='mm'?3:1); }
 function fDeflLabel()    { return fUnitDefl; }
 
 // Tensión (resultados)
 function fStressFromSI(v){ return v / (_fStressFactor[fUnitStress]||1e6); }
-function fStressFmt(v)   { return fStressFromSI(v).toFixed(3); }
 function fStressLabel()  { const L={MPa:'MPa',kPa:'kPa',kgcm2:'kgf/cm\u00b2',tcm2:'tf/cm\u00b2'}; return L[fUnitStress]||fUnitStress; }
 
 // Asentamiento vertical
@@ -534,16 +526,6 @@ function fNormalizeSegs() {
   fUpdateLDisplay();
 }
 
-function fHandleLengthChange() {
-  // No-op: L is read-only, computed from segments
-}
-
-function fSetSegField(id, field, val) {
-  const s = fSegs.find(s => s.id === id);
-  if (!s) return;
-  s[field] = typeof val === 'string' ? parseSci(val) || +val : val;
-}
-
 // Setters con conversión de unidades (display → SI)
 function fSetSegDim(id, field, val) {
   fTrackEdit();
@@ -585,8 +567,6 @@ function fSetSegBoundary(id, field, val) {
   fUpdateLDisplay();
   fRenderSegs();
 }
-
-function fSetSecType(id, t) { fSegType(id, t); }   // compatibilidad: el cambio de tipo guarda un paso de Deshacer
 
 // Compute I (moment of inertia) in m⁴ for a segment
 // ── COMPOSITE SECTION HELPERS ─────────────────────────────────
@@ -922,8 +902,6 @@ function fSetCompositeLayerField(segId, layerId, field, val) {
   layer[field] = isNaN(v) ? val : v;
 }
 
-function fCompositeAutoArrangeAndRender(segId) { fLayArrange(segId); }
-
 function fCompositeSecProps(s) {
   fInitComposite(s);
   const layers = s.layers || [];
@@ -973,36 +951,6 @@ function fCompositeSecProps(s) {
     layers_contribution: layer_data,
     E_ref, H_tot, y_min
   };
-}
-
-function fCompositeMaxStress(s, M_val) {
-  // Calculate max stress in a composite section under bending moment M_val
-  // Uses transformed section method: σ_i = n * M * y_i / I_transformed
-  // where n_i = E_i / E_ref
-  
-  const props = fCompositeSecProps(s);
-  if (!props.E_ref || !props.layers_contribution || !props.layers_contribution.length) return 0;
-  
-  const M = Math.abs(M_val);
-  const I_tr = props.Ix;
-  if (I_tr <= 0) return 0;
-  
-  const layers = s.layers || [];
-  let sigmaMax = 0;
-  
-  layers.forEach((lay, i) => {
-    const { A_l, n } = props.layers_contribution[i];
-    if (A_l <= 0) return;
-    const dims = fLayerDims(lay);
-    const yc = lay.y_center || 0;
-    // extreme fibers in global coords; stress uses distance from global centroid
-    [yc - dims.h/2, yc + dims.h/2].forEach(y => {
-      const sigma = n * M * Math.abs(y - props.yc_global) / I_tr;
-      sigmaMax = Math.max(sigmaMax, sigma);
-    });
-  });
-  
-  return sigmaMax;
 }
 
 // Returns n = E_layer/E_ref for the composite layer that contains y_global.
@@ -1205,8 +1153,6 @@ function _fSecPropsCompute(s) {
   const b = s.b || 0.05, h = s.h || 0.10;
   return { Ix: b*h**3/12, Iy: h*b**3/12, A: b*h, yc: h/2, Qmax: b*h**2/8, b_for_tau_max: b };
 }
-
-function fGetI(s) { return fSecProps(s).Ix; }
 
 // For composite sections EI = E_ref × I_tr (E_ref = layers[0].E, I_tr = fSecProps().Ix).
 // s.E is the segment-level E used for simple sections; for composite it may differ from E_ref.
@@ -1805,22 +1751,6 @@ function fRenderLoads() {
 }
 
 // ── FLEXION DISTRIBUTED LOAD AT x ────────────────────────────
-function fQat(x, L) {
-  let q = 0;
-  fLoads.forEach(l => {
-    if (l.tipo==='dis' && x>=l.xa-1e-9 && x<=l.xb+1e-9) q += (+l.val||0);
-    if (l.tipo==='tri' && x>=l.xa-1e-9 && x<=l.xb+1e-9) {
-      const span = l.xb - l.xa;
-      const t = span > 1e-12 ? (x - l.xa) / span : 0;
-      q += (+l.va||0) * (1 - t) + (+l.vb||0) * t;
-    }
-    if (l.tipo==='pol' && x>=l.xa-1e-9 && x<=l.xb+1e-9) {
-      const v = evalExpr(l.expr,x,L);
-      if (!isNaN(v)) q += fForceToSI(v);  // expr entered in user units
-    }
-  });
-  return q;  // SI: N/m (force per length)
-}
 
 // ── Malla de la última solución: nodo más cercano y elemento que contiene x ──
 function fNodeNear(x) {

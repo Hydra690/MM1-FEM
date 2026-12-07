@@ -118,10 +118,6 @@ function updateLDisplay() {
   el.value = fmtX(iL()) + ' m';
 }
 
-function handleLengthChange() {
-  // No-op: L is read-only, derived from segments
-}
-
 function normalizeSegments() {
   if (!segs.length) return;
   segs[0].xa = 0;
@@ -226,51 +222,6 @@ function tSetSecType(id, type) {
       if (!(s.di > 0)) s.di = +(s.d * 0.5).toFixed(4);
       s.d2 = undefined; s.di2 = undefined;
       break;
-  }
-  renderSegs();
-}
-
-function toggleVar(id, on) {
-  const s = segs.find(s => s.id === id);
-  if (!s) return;
-  if (on) {
-    s.d2 = s.d;
-    if (s.di > 0) s.di2 = s.di;
-  } else {
-    s.d2 = undefined;
-    s.di2 = undefined;
-  }
-  renderSegs();
-}
-
-function toggleHollow(id, on) {
-  const s = segs.find(s => s.id === id);
-  if (!s) return;
-  if (on) {
-    s.di = s.d * 0.5;
-    if (s.d2 !== undefined) s.di2 = s.d2 * 0.5;
-    s.composite = false;
-  } else {
-    s.di = 0;
-    s.di2 = undefined;
-    s.composite = false;
-  }
-  renderSegs();
-}
-
-function toggleComposite(id, on) {
-  const s = segs.find(s => s.id === id);
-  if (!s) return;
-  if (on) {
-    s.composite = true;
-    // di is now the core/annulus boundary radius diameter
-    if (!s.di || s.di <= 0) s.di = s.d * 0.6;
-    if (s.d2 !== undefined && (!s.di2 || s.di2 <= 0)) s.di2 = s.d2 * 0.6;
-    if (s.G2 === undefined) s.G2 = +(currentUnits.defaultG * 0.38).toFixed(4);
-    // composite and hollow are mutually exclusive visually
-  } else {
-    s.composite = false;
-    // keep di as-is (user can remove hollow separately)
   }
   renderSegs();
 }
@@ -660,7 +611,6 @@ function switchTab(name) {
   if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
 }
 
-
 function getGJ(x, L) {
   const s = segs.find(s => x >= s.xa - 1e-9 && x <= s.xb + 1e-9) || segs[segs.length - 1];
   const len = s.xb - s.xa;
@@ -709,7 +659,6 @@ function qAt(x, L) {
   });
   return q;
 }
-
 
 function clearSelections() {
   Object.keys(selectedPoints).forEach(k => delete selectedPoints[k]);
@@ -1221,7 +1170,6 @@ function solve() {
   // Update chart title units in DOM
   updateChartUnitLabels();
 
-
   // Resumen, tabla de máximos y verificación (equilibrio ΣT, compatibilidad φ_B)
   tRenderSummary({ xN, nEl, L, TL, TR, tauL, tauR, phi, reacA, reacB, totalF, bc });
   tApplyShow();
@@ -1241,7 +1189,6 @@ function solve() {
     if (LECT.t) { LECT.t.x = xTauSel(); lectRender('t'); }
   }, 80);
 }
-
 
 // ── SECCIÓN TRANSVERSAL Y τ(r) (SVG) ─────────────────────────
 // La sección en la x de la lectura (si cae en el elemento) o en el centro del elemento. A la izquierda
@@ -1766,7 +1713,6 @@ function drawShaftDiagram() {
   const badge = document.getElementById('tShaftBadge');
   if (badge) badge.textContent = selX !== null ? 'x = ' + fmtX(selX) + ' m' : '—';
 }
-
 
 // ══════════════════════════════════════════════════════════════
 // ── DISCRETIZACIÓN: vista de la malla de elementos finitos ─────
@@ -2485,7 +2431,6 @@ window.addEventListener('resize', () => {
   }
 });
 
-
 // ── RESUMEN Y TABLA "MÁXIMOS Y VERIFICACIÓN" ──────────────────
 // Reacciones como vectores: la del extremo es −reacA / −reacB (reacA = T(0⁺), reacB = −T(L⁻)
 // con el signo de las cargas). τ con el signo de T. El equilibrio ΣT se arma aparte con las
@@ -2602,7 +2547,6 @@ function tSolveUI() {
   if (ok && isMobileW()) mobTab('t', 'res');
   updateMobBar('t');
 }
-
 
 // ── LECTURA EN x (Torsión) ───────────────────────────────────
 function xTauSel() {
