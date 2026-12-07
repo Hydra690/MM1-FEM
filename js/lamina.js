@@ -281,6 +281,7 @@ const LAM = (() => {
         fLoads.forEach(l => { const { det, at } = fLoadSummary(l); rows.push({ s: (F_LOAD_INFO[l.tipo] || {}).tag || 'P', v: det, n: at }); });
         return rows;
       },
+      secs: () => fSegs.map((s, i) => ({ s, i })).filter(q => q.s.secType === 'drawn').map(q => ({ label: 'S' + (q.i + 1), cons: q.s.contours || [], a: fDrawnAnalysis(q.s) })).filter(q => q.a && q.a.ok),
       res: () => maxvRows('fTMaxV'),
       nota: 'Convención: <i>V</i> (+) sube en la cara izquierda; <i>M</i> (+) tracciona abajo y se dibuja hacia abajo; <i>θ</i> (+) antihorario; <i>v</i> (+) hacia arriba.',
       charts: () => chartsFrom('#fCharts', [['V', 'fcV2'], ['M', 'fcM'], ['th', 'fcTheta'], ['v', 'fcV'], ['q', 'fcQ'], ['N', 'fcN'], ['tau', 'fcTau'], ['sig', 'fcSig']], fShow),
@@ -466,6 +467,47 @@ const LAM = (() => {
       });
       return { svg: o.join(''), h: cy - y };
     }
+    // Secciones dibujadas (Flexión): cada una a escala en un recuadro, con su material, el E.N. y las medidas
+    function blockSecs(x, y, w, secs, opt2) {
+      if (!secs || !secs.length) return { svg: '', h: 0 };
+      const o = [], PAL = ['blue', 'orange', 'teal', 'purple', 'acc', 'red'], gap = 12, big = !!opt2;
+      const nRow = Math.min(secs.length, big ? 4 : 3), cw = Math.max(110, Math.min(big ? 220 : 170, (w - gap * (nRow - 1)) / nRow));
+      const per = Math.max(1, Math.floor((w + gap) / (cw + gap))), bh = big ? 120 : 58;
+      o.push(T(x, y + 16, 'SECCIONES DIBUJADAS', { fam: 'osi', size: big ? 13 : 11.5, fill: big ? C.ink : C.ink3, ls: 0.4 }));
+      const y0 = y + 22, rowH = bh + 36;
+      const usedMats = [];
+      secs.forEach((q, j) => {
+        const a = q.a, cx0 = x + (j % per) * (cw + gap), cy0 = y0 + Math.floor(j / per) * rowH;
+        const k = Math.min((cw - 34) / (a.W || 1), bh / (a.H || 1));
+        const ox = cx0 + 24 + (cw - 34 - a.W * k) / 2, oy = cy0 + 4 + bh;   // y hacia arriba
+        const P = (px, py) => `${r1(ox + (px - a.x0) * k)},${r1(oy - (py - a.y0) * k)}`;
+        const order = q.cons.map((c, i) => ({ c, A: Math.abs(SG.integrals(c).A) })).sort((m, n) => n.A - m.A);
+        order.forEach(({ c }) => {
+          const pts = SG.polyline(c); if (pts.length < 2) return;
+          const hole = c.mat === 'hueco', mi = Math.max(0, fMats.findIndex(m => m.id === c.mat));
+          if (!hole && !usedMats.includes(c.mat)) usedMats.push(c.mat);
+          const col = palTo[PAL[mi % PAL.length]] || C.ink2;
+          o.push(`<path d="M${pts.map(p => P(p[0], p[1])).join('L')}Z" fill="${hole ? C.bg : col}"${hole ? '' : ' fill-opacity="0.35"'} stroke="${C.ink}" stroke-width="0.8"${hole ? ' stroke-dasharray="2 2"' : ''}/>`);
+        });
+        const yEN = oy - (a.ybar - a.y0) * k;
+        o.push(`<line x1="${r1(ox - 8)}" y1="${r1(yEN)}" x2="${r1(ox + a.W * k + 8)}" y2="${r1(yEN)}" stroke="${palTo.red || C.ink}" stroke-width="0.9" stroke-dasharray="5 3"/>`);
+        o.push(T(ox - 10, yEN + 3.5, 'E.N.', { fam: 'mono', size: 9.5, fill: palTo.red || C.ink, anchor: 'end' }));
+        o.push(T(cx0, cy0 + bh + 18, `<b>${esc(q.label)}</b> ${esc(fLn(a.W))} × ${esc(fLn(a.H))} ${esc(fUnitLen)}`, { fam: 'mono', size: 10.5 }));
+        o.push(T(cx0, cy0 + bh + 30, `ȳ ${esc(fLn(a.yc))} ${esc(fUnitLen)}${a.pieces > 1 ? ` · ${a.pieces} piezas` : ''}`, { fam: 'mono', size: 10, fill: C.ink2 }));
+      });
+      let cy = y0 + Math.ceil(secs.length / per) * rowH + 6;
+      // materiales (color del recuadro)
+      let lx = x;
+      usedMats.forEach(id => {
+        const m = fMats.find(q => q.id === id) || {}, mi = Math.max(0, fMats.indexOf(m)), col = palTo[PAL[mi % PAL.length]] || C.ink2;
+        const t = `M${id} ${m.name || ''} · E ${fmtX(fEFromSI(m.E || 0))} ${fELabel()}`, tW = tw(t, 'mono', 10);
+        if (lx + 12 + tW > x + w && lx > x) { lx = x; cy += 13; }
+        o.push(`<rect x="${r1(lx)}" y="${r1(cy - 7)}" width="8" height="8" fill="${col}" fill-opacity="0.35" stroke="${C.ink}" stroke-width="0.6"/>`);
+        o.push(T(lx + 12, cy, esc(t), { fam: 'mono', size: 10, fill: C.ink2 }));
+        lx += 12 + tW + 14;
+      });
+      return { svg: o.join(''), h: cy + 6 - y };
+    }
     function blockRes(x, y, w, R, nota) {
       const o = [];
       o.push(T(x, y + 11, 'RESULTADOS', { fam: 'osi', size: 13, ls: 0.4 }));
@@ -641,9 +683,18 @@ const LAM = (() => {
     const nat = Math.max(...dRows.filter(r => !r.h).map(r => 54 + richW(r.v, { fam: 'mono', size: 11.5 }) + (r.n ? 14 + tw(plain(r.n), 'mono', 10.5) : 0)), 120);
     // ancho de DATOS: el natural, salvo que otro reparto (38–50 %) deje más bajo el bloque más alto
     // (con muchos resultados, DATOS cede ancho y las notas de RESULTADOS no se cortan en dos renglones)
-    const top2 = cw => { const d = blockDatos(X0, topY, cw, dRows), r = blockRes(X0 + cw + 18, topY, XW - 18 - cw, R, A.nota); return { cw, d, r, h: Math.max(d.h, r.h) }; };
-    let best = top2(Math.max(0.38 * (XW - 18), Math.min(0.5 * (XW - 18), nat)));
-    for (let f = 0.38; f <= 0.5001; f += 0.02) { const c = top2(f * (XW - 18)); if (c.h < best.h - 0.5) best = c; }
+    const secs = A.secs ? A.secs() : [];
+    let secsP1 = secs.length > 0;
+    const top2 = cw => { const d = blockDatos(X0, topY, cw, dRows), r = blockRes(X0 + cw + 18, topY, XW - 18 - cw, R, A.nota);
+      if (secsP1) { const b = blockSecs(X0, topY + d.h, cw, secs); d.svg += b.svg; d.h += b.h; }
+      return { cw, d, r, h: Math.max(d.h, r.h) }; };
+    const layTop = () => { let b = top2(Math.max(0.38 * (XW - 18), Math.min(0.5 * (XW - 18), nat)));
+      for (let f = 0.38; f <= 0.5001; f += 0.02) { const c = top2(f * (XW - 18)); if (c.h < b.h - 0.5) b = c; } return b; };
+    let best = layTop();
+    if (secsP1 && k !== 'b') {                                      // las secciones dibujadas van a la hoja 2 si los diagramas quedarían chatos
+      const fy = topY + Math.max(best.d.h, best.r.h) + 14, test = figure(X0, fy, XW, rot.top - 8 - fy, true);
+      if (test.hc < 66) { secsP1 = false; best = layTop(); }
+    }
     const colW = best.cw, dat = best.d, res = best.r;
     let y = topY + Math.max(dat.h, res.h) + 8;
     const pinList = pins.map((x, i) => ({ x, n: i + 1 }));
@@ -683,16 +734,18 @@ const LAM = (() => {
       p1.push(fig.svg); hcOut = fig.hc;
     }
     if (pinList.length && !pinsOnP1 && k !== 'b') overflow = { kind: 'pins' };
+    if (secs.length && !secsP1) { overflow = overflow || { kind: 'secs' }; overflow.secs = true; }
     p1.push(rot.svg);
     const npg = overflow ? 2 : 1;
     p1[1] = header(1, npg, '');
     pages.push(p1.join(''));
     // ══════ página 2 ══════
     if (overflow) {
-      const p2 = [frame(), header(2, 2, overflow.kind === 'pins' ? 'PUNTOS DE LECTURA' : 'TABLAS')];
+      const p2 = [frame(), header(2, 2, overflow.kind === 'pins' ? (overflow.secs ? 'PUNTOS DE LECTURA Y SECCIONES' : 'PUNTOS DE LECTURA') : overflow.kind === 'secs' ? 'SECCIONES DIBUJADAS' : 'TABLAS')];
       let y2 = FR.t + PAD + 36;
-      if (overflow.kind === 'pins') { const pt = pinTable(X0, y2, XW, pinList, false); p2.push(pt.svg); }
-      else overflow.tabs.forEach(t => { const dt = dataTable(X0, y2, XW, t, rot.top - 8 - y2); p2.push(dt.svg); y2 += dt.h + 10; });
+      if (overflow.kind === 'pins') { const pt = pinTable(X0, y2, XW, pinList, false); p2.push(pt.svg); y2 += pt.h + 14; }
+      if (overflow.secs) { const b = blockSecs(X0, y2, XW, secs, true); p2.push(b.svg); y2 += b.h + 10; }
+      if (overflow.kind === 'tables') overflow.tabs.forEach(t => { const dt = dataTable(X0, y2, XW, t, rot.top - 8 - y2); p2.push(dt.svg); y2 += dt.h + 10; });
       p2.push(rot.svg);
       pages.push(p2.join(''));
     }

@@ -10,7 +10,7 @@ no se manda ningún dato a un servidor.
 | Módulo | Qué resuelve | Resultados |
 |---|---|---|
 | **Torsión** | Ejes circulares macizos, huecos, cónicos o de dos materiales; extremos empotrados, libres o con resorte | T(x), φ(x), τ(x), τ(r) en la sección, reacciones, malla y convergencia |
-| **Flexión** | Vigas de Euler-Bernoulli con cualquier cantidad de apoyos, resortes, asentamientos, cargas térmicas y axiales; secciones rectangular, circular, I, T y compuestas | V(x), M(x), θ(x), v(x), σ(y) y τ(y) en la sección, reacciones |
+| **Flexión** | Vigas de Euler-Bernoulli con cualquier cantidad de apoyos, resortes, asentamientos, cargas térmicas y axiales; secciones rectangular, circular, I, T, compuestas y dibujadas en un editor tipo AutoCAD (perfiles de tabla, hormigón armado, varias piezas) | V(x), M(x), θ(x), v(x), σ(y) y τ(y) en la sección, reacciones |
 | **Axial · Ejes** | Barras en línea con cambios de sección, holguras, uniones con resorte y temperatura | N(x), u(x), σ(x), ε(x), reacciones |
 | **Axial · Barras** | Armaduras planas articuladas, isostáticas o hiperestáticas, con errores de montaje | N, σ y alargamiento por barra, desplazamientos, reacciones, deformada |
 

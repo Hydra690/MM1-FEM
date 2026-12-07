@@ -473,7 +473,15 @@ function drawFlexSection(xPos) {
       const n = props.layers_contribution[li].n, d = fLayerDims(lay), yb = (lay.y_center || 0) - d.h / 2, yt = (lay.y_center || 0) + d.h / 2;
       return { idx: li, type: lay.type, E: lay.E, n, yb: yb - yRef, yt: yt - yRef, sb: sigSide(yb, n, 'R'), st: sigSide(yt, n, 'R'), sbL: sigSide(yb, n, 'L'), stL: sigSide(yt, n, 'L') };
     }) });
-  } else fRenderCompPanel(fSegs.some(q => q.secType === 'composite') ? { x: xPos, simple: true } : null);
+  } else if (isDrawn && fDrawnGroups(seg, DA).length > 1) {
+    // σ por material (y por pieza si hay varias): fibras extremas de cada grupo, misma fórmula que el visor
+    const G = fDrawnGroups(seg, DA);
+    fRenderCompPanel({ x: xPos, drawn: true, kind: G.kind, jump, jM: jump && jumpM, jN: jump && jumpN, M: SD.R.M, N: SD.R.N, ML: SD.L.M, NL: SD.L.N, yc: ycG - yRef, Eref: props.E_ref,
+      layers: G.map(g => { const n = DA.nOf(g.mat);
+        const yg = g.A > 0 ? g.Ay / g.A : (g.y0 + g.y1) / 2;   // σ es lineal en el grupo: resultante = σ(centroide)·A
+        return { idx: g.k, label: g.label, sub: g.sub, mat: g.mat, n, yb: g.y0 - yRef, yt: g.y1 - yRef, sb: sigSide(g.y0, n, 'R'), st: sigSide(g.y1, n, 'R'), sbL: sigSide(g.y0, n, 'L'), stL: sigSide(g.y1, n, 'L'),
+          F: sigSide(yg, n, 'R') * g.A, FL: sigSide(yg, n, 'L') * g.A }; }) });
+  } else fRenderCompPanel(fSegs.some(q => q.secType === 'composite' || (q.secType === 'drawn' && fDrawnGroups(q).length > 1)) ? { x: xPos, simple: true } : null);
 
   // τ(y)
   let scan, scanI;
@@ -906,15 +914,43 @@ function fCompJumps(x) {
   return J.map(j => { const on = Math.abs(j.x - x) <= tol;
     return `<button type="button" class="comp-go${on ? ' on' : ''}"${on ? ' aria-current="true"' : ''} onclick="lectSet('f', ${j.x}, null, true)">${j.l} <span class="comp-gx">x = ${fmtX(j.x)} m</span></button>`; }).join('');
 }
+// Grupos de una sección dibujada para la tarjeta σ: un grupo por material y, si hay piezas separadas,
+// por pieza y material. Extremos y0 / y1 = alturas extremas de los contornos de ese material en esa pieza.
+function fDrawnGroups(seg, DA) {
+  DA = DA || (fSecProps(seg).drawn); if (!DA || !DA.ok) return [];
+  const cs = seg.contours || [], byPiece = DA.pieces > 1, G = [];
+  cs.forEach((c, i) => {
+    if (c.mat === 'hueco') return;
+    const pc = byPiece ? DA.pieceOf[i] : 0, b = SG.bounds(c);
+    let g = G.find(q => q.mat === c.mat && q.piece === pc);
+    if (!g) { g = { mat: c.mat, piece: pc, y0: b.y0, y1: b.y1, cs: [] }; G.push(g); }
+    g.y0 = Math.min(g.y0, b.y0); g.y1 = Math.max(g.y1, b.y1); g.cs.push('C' + (i + 1));
+  });
+  // área y centroide de cada grupo (regiones del motor: contorno menos lo que tiene adentro) → resultante
+  G.forEach(g => { g.A = 0; g.Ay = 0; });
+  (DA.regions || []).forEach(r => {
+    const c = cs[r.i]; if (!c || c.mat === 'hueco') return;
+    const g = G.find(q => q.mat === c.mat && q.piece === (byPiece ? DA.pieceOf[r.i] : 0)); if (!g) return;
+    g.A += r.A; g.Ay += r.A * r.yc;
+  });
+  const nm = id => { const m = fMats.find(q => q.id === id); return m ? `M${id} · ${m.name || ''}` : `M${id}`; };
+  const one = DA.mats.length === 1;
+  G.forEach((g, k) => { g.k = Math.max(0, fMats.findIndex(m => m.id === g.mat));
+    g.label = byPiece ? `Pieza ${g.piece + 1}${one ? '' : ' · ' + nm(g.mat)}` : nm(g.mat);
+    g.sub = g.cs.join(' + '); });
+  G.kind = byPiece ? (one ? 'pieza' : 'pieza y material') : 'material';
+  return G;
+}
 function fRenderCompPanel(c) {
   const host = document.getElementById('fCompPanel');
   if (!host) return;
   if (!c) { host.style.display = 'none'; host.innerHTML = ''; return; }
   host.style.display = '';
-  const head = `<div class="comp-head"><h3 class="maxv-t"><span class="nocap">σ</span> por capa</h3></div>` +
+  const what = c.drawn ? c.kind : 'capa';
+  const head = `<div class="comp-head"><h3 class="maxv-t"><span class="nocap">σ</span> por ${what}</h3></div>` +
                `<div class="comp-jumps"><span class="comp-jl">Ir a</span>${fCompJumps(c.x)}</div>`;
   if (c.simple || !c.layers || !c.layers.length) {
-    host.innerHTML = head + `<p class="comp-note">En x = ${fmtX(c.x)} m la sección no es compuesta: σ está en el visor de arriba.</p>`;
+    host.innerHTML = head.replace(/por capa</, 'por capa o material<') + `<p class="comp-note">En x = ${fmtX(c.x)} m la sección es de un solo material y una sola pieza: σ está en el visor de arriba.</p>`;
     return;
   }
   const SU = fStressLabel();
@@ -925,8 +961,11 @@ function fRenderCompPanel(c) {
   const tipo = { rect: 'rectangular', circ: 'circular', Isym: 'perfil I', Tsec: 'T', Tinv: 'T invertida' };
   const rows = c.layers.slice().sort((a, b) => b.yt - a.yt).map(l => {
     const dot = `<span class="dot" style="background:var(--${F_LAYER_PAL[l.idx % F_LAYER_PAL.length]})"></span>`;
-    const desc = `${tipo[l.type] || l.type} · E = ${nz(fmtSI(fEFromSI(l.E || 0)))} ${fELabel()} · n = ${nz(fmtSI(l.n, 4, 3))}`;
-    return `<tr class="cl-top"><th scope="rowgroup" rowspan="2">${dot}Capa ${l.idx + 1}<span class="cl-d">${desc}</span></th>` +
+    const mE = c.drawn ? ((fMats.find(m => m.id === l.mat) || {}).E || 0) : l.E;
+    const fr = v => (v > 0 ? '+' : '') + fmtSI(fForceFromSI(v));
+    const desc = `${c.drawn ? escHtml(l.sub) + ' · ' : (tipo[l.type] || l.type) + ' · '}E = ${nz(fmtSI(fEFromSI(mE || 0)))} ${fELabel()} · n = ${nz(fmtSI(l.n, 4, 3))}` +
+      (c.drawn ? `<br>resultante ${c.jump ? fr(l.FL) + ' / ' + fr(l.F) : fr(l.F)} ${fForceLabel()}${Math.abs(l.F) > 1e-9 ? (l.F > 0 ? ' (tracción)' : ' (compresión)') : ''}` : '');
+    return `<tr class="cl-top"><th scope="rowgroup" rowspan="2">${dot}${c.drawn ? escHtml(l.label) : 'Capa ' + (l.idx + 1)}<span class="cl-d">${desc}</span></th>` +
              `<td class="num">${sg(l.st, l.stL)} ${SU}</td><td>arriba · y = ${cm(l.yt)} cm</td></tr>` +
            `<tr class="cl-bot"><td class="num">${sg(l.sb, l.sbL)} ${SU}</td><td>abajo · y = ${cm(l.yb)} cm</td></tr>`;
   }).join('');
@@ -941,7 +980,8 @@ function fRenderCompPanel(c) {
   host.innerHTML = head +
     `<p class="comp-note">${notes.map(t => `<span>${t}</span>`).join(' ')}</p>` +
     `<table class="maxv comp-t"><tbody>${rows}</tbody></table>` +
-    `<p class="comp-note">σ = n·(N/A* − M·(y − ȳ)/I*) · + tracción · y desde el filo inferior. Sigue la lectura en x, como el visor; la σ salta en cada unión porque cambia n.</p>`;
+    (c.drawn ? `<p class="comp-note">σ = n·(N/A* − M·(y − ȳ)/I*) en la fibra más alta y la más baja de cada ${c.kind === 'material' ? 'material' : 'grupo'} · + tracción · y desde el filo inferior de la sección. Sigue la lectura en x, como el visor.${c.kind !== 'material' ? ' Las piezas separadas se calculan como una sola sección (ver el ? de la fila del segmento).' : ''}</p>`
+      : `<p class="comp-note">σ = n·(N/A* − M·(y − ȳ)/I*) · + tracción · y desde el filo inferior. Sigue la lectura en x, como el visor; la σ salta en cada unión porque cambia n.</p>`);
 }
 
 function fRenderSummary(r) {

@@ -183,6 +183,9 @@ modelo simplificado de una viga reticulada o armada cuyas piezas une algo (diago
 motor cuenta las piezas (contornos de material que se tocan o están uno dentro del otro; lo que flota dentro de
 un hueco es otra pieza) y, si hay más de una, el editor y la fila del segmento avisan con una explicación que
 compara I* con Σ I propios (piezas sueltas) y recuerda que en el hueco τ = 0. El cálculo no cambia.
+Con más de un material o más de una pieza, la tarjeta σ por material (o por pieza) da σ en la fibra más alta y
+la más baja de cada grupo y su resultante (σ en el centroide del grupo × A; en una reticulada, la fuerza del
+cordón). La lámina dibuja las secciones dibujadas a escala debajo de DATOS, o en la hoja 2 si no entran.
 
 **Filas de segmentos de Flexión** (`fRenderSegs`, flexion-model.js): una fila `.ri.ri-seg` por tramo con
 fichas de sección (`fSegType`, con paso de Deshacer), x_f, dimensiones (unidad de sección), E e I, E·I solo
