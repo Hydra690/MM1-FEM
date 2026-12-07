@@ -410,6 +410,7 @@ function drawFlexSection(xPos) {
       `<text x="${Math.min(110, W * 0.22) + 56}" y="${H / 2}" font-family="Geist, system-ui, sans-serif" font-size="13" fill="${TH.c('txt3')}">Calculá y tocá un diagrama para ver la sección en esa x.</text></svg>`;
     if (badge) badge.textContent = ''; if (xt) xt.textContent = '';
     info.innerHTML = '';
+    fRenderCompPanel(null);
     return;
   }
   try {
@@ -417,8 +418,21 @@ function drawFlexSection(xPos) {
   const props = fSecProps(seg);
   const isComposite = seg.secType === 'composite';
   const segIdx = fSegs.indexOf(seg);
-  const M = fLastSolveData.M_R ? fMAtX(xPos) : 0, V = fLastSolveData.M_R ? fVAtX(xPos) : 0;
-  const N_SI = fGetN_at(xPos);
+  // En un salto (par, apoyo o carga puntual en x) M, V o N tienen dos valores: se dibuja el
+  // lado de mayor |M| (la misma regla que M_nodes, las tablas y σ máx) y se informan los dos.
+  const hasMR = !!fLastSolveData.M_R, epsX = 1e-9 * Math.max(1, fLastSolveData.L || 1);
+  const SD = { L: { M: hasMR ? fMAtX(xPos - epsX) : 0, V: hasMR ? fVAtX(xPos - epsX) : 0, N: fGetN_at(xPos - epsX) },
+               R: { M: hasMR ? fMAtX(xPos) : 0,        V: hasMR ? fVAtX(xPos) : 0,        N: fGetN_at(xPos) } };
+  // escala de toda la viga: un salto es real si supera 10⁻⁶ del máximo (no el ruido junto a M = 0)
+  const dS = fLastSolveData, maxAbs = a => a ? Math.max(0, ...Array.from(a).map(Math.abs)) : 0;
+  const scM = Math.max(maxAbs(dS.M_L), maxAbs(dS.M_R), 1e-12), scV = Math.max(maxAbs(dS.V_right), maxAbs(dS.V_left), 1e-12), scN = Math.max(maxAbs(dS.N_elem_arr), 1e-12);
+  const differs = (a, b, sc) => Math.abs(a - b) > 1e-6 * sc;
+  // ruido numérico junto a un cero (≤ 10⁻⁶ del máximo de la viga) → 0, como en la lectura en x
+  ['L', 'R'].forEach(k => { if (Math.abs(SD[k].M) <= 1e-6 * scM) SD[k].M = 0; if (Math.abs(SD[k].V) <= 1e-6 * scV) SD[k].V = 0; if (Math.abs(SD[k].N) <= 1e-6 * scN) SD[k].N = 0; });
+  const jumpM = differs(SD.L.M, SD.R.M, scM), jumpV = differs(SD.L.V, SD.R.V, scV), jumpN = differs(SD.L.N, SD.R.N, scN);
+  const jump = xPos > epsX && (jumpM || jumpN);
+  const side = jump && (jumpM ? Math.abs(SD.L.M) > Math.abs(SD.R.M) : Math.abs(SD.L.N) > Math.abs(SD.R.N)) ? 'L' : 'R';
+  const M = SD[side].M, V = SD[side].V, N_SI = SD[side].N;
   const sigma_N = props.A > 0 ? N_SI / props.A : 0;
   const I = props.Ix;
   // geometría: alto y ancho total; y medida desde la fibra inferior (yRef = y global de esa fibra)
@@ -436,6 +450,7 @@ function drawFlexSection(xPos) {
   const ycG = isComposite ? props.yc_global : props.yc;          // centroide (eje neutro de flexión), y global
   const nAt = yg => isComposite ? fNatY(seg, yg) : 1;
   const sigAt = (yg, nOverride) => (nOverride !== undefined ? nOverride : nAt(yg)) * (sigma_N - (I > 0 ? M * (yg - ycG) / I : 0));
+  const sigSide = (yg, n, sd) => n * ((props.A > 0 ? SD[sd].N / props.A : 0) - (I > 0 ? SD[sd].M * (yg - ycG) / I : 0));
 
   // puntos de σ: fibras extremas y, en una compuesta, los dos lados de cada unión
   const sigPts = [];   // [yg, σ]
@@ -446,6 +461,13 @@ function drawFlexSection(xPos) {
     sigPts.push([yRef, sigAt(yRef)], [yRef + H_tot, sigAt(yRef + H_tot)]);
   }
   const sigMax = Math.max(1e-12, ...sigPts.map(q => Math.abs(q[1])));
+  // σ por capa (tarjeta debajo del visor): mismas M, N y propiedades que el dibujo
+  if (isComposite && props.layers_contribution && props.layers_contribution.length) {
+    fRenderCompPanel({ x: xPos, jump, jM: jump && jumpM, jN: jump && jumpN, M: SD.R.M, N: SD.R.N, ML: SD.L.M, NL: SD.L.N, yc: ycG - yRef, Eref: props.E_ref, layers: seg.layers.map((lay, li) => {
+      const n = props.layers_contribution[li].n, d = fLayerDims(lay), yb = (lay.y_center || 0) - d.h / 2, yt = (lay.y_center || 0) + d.h / 2;
+      return { idx: li, type: lay.type, E: lay.E, n, yb: yb - yRef, yt: yt - yRef, sb: sigSide(yb, n, 'R'), st: sigSide(yt, n, 'R'), sbL: sigSide(yb, n, 'L'), stL: sigSide(yt, n, 'L') };
+    }) });
+  } else fRenderCompPanel(fSegs.some(q => q.secType === 'composite') ? { x: xPos, simple: true } : null);
 
   // τ(y)
   const scan = isComposite ? fCompositeShearScan(seg) : fSimpleShearScan(seg);
@@ -457,7 +479,7 @@ function drawFlexSection(xPos) {
   (scan.y_arr || []).forEach((yg, i) => { const t = tauOf(i); if (t > tauMax) { tauMax = t; yTauMax = yg; } });
 
   // ── diseño: tres zonas con la misma escala vertical ──
-  const top = 34, bot = isComposite ? 56 : 42, drawH = H - top - bot;
+  const top = 38, bot = isComposite ? 60 : 46, drawH = H - top - bot;
   // la zona de la sección mide lo que ocupa la sección (más la cota y el rótulo EN); el resto, σ y τ
   const zSmax = Math.min(W * (mob ? 0.34 : 0.3), 230);
   let sc = Math.min((zSmax - 58) / B_tot, drawH / H_tot);
@@ -530,8 +552,8 @@ function drawFlexSection(xPos) {
   o.push(`<line x1="${f1(xL - 6)}" y1="${f1(yEN)}" x2="${f1(sx0 + sR + 10)}" y2="${f1(yEN)}" stroke="${C.acc}" stroke-width="1" stroke-dasharray="6 4" opacity=".8"/>`);
   o.push(Tx(xR + 6, yEN - 4, N_SI !== 0 ? 'ȳ' : 'EN', { size: 11, fill: C.acc }));   // con N el eje neutro se corre: la línea es el centroide
   o.push(`<line x1="${f1(sx0)}" y1="${f1(yBot + 8)}" x2="${f1(sx0)}" y2="${f1(yBot - secH - 8)}" stroke="${C.ax}" stroke-width="1.2"/>`);
-  o.push(Tx(sx0, top - 14, 'σ [' + fStressLabel() + ']', { anchor: 'middle', fill: C.sig }));
-  o.push(Tx(sx0 - 6, yBot + 30, mob ? '−' : '− compr.', { size: 10.5, anchor: 'end' }) + Tx(sx0 + 6, yBot + 30, mob ? '+ tracción' : '+ tracc.', { size: 10.5 }));
+  o.push(Tx(sx0, top - 18, 'σ [' + fStressLabel() + ']', { anchor: 'middle', fill: C.sig }));
+  o.push(Tx(sx0 - 6, yBot + 34, mob ? '−' : '− compr.', { size: 10.5, anchor: 'end' }) + Tx(sx0 + 6, yBot + 34, mob ? '+ tracción' : '+ tracc.', { size: 10.5 }));
   for (let i = 0; i < sigPts.length; i += 2) {
     const [ya, sa] = sigPts[i], [yb, sb] = sigPts[i + 1];
     const A = [sX(sa), toY(ya)], B = [sX(sb), toY(yb)];
@@ -543,15 +565,20 @@ function drawFlexSection(xPos) {
   const fs = v => (v > 0 ? '+' : '') + fmtSI(fStressFromSI(v));
   // a la derecha si es tracción y entra antes del gráfico de τ; si no, a la izquierda
   // del lado del valor (tracción a la derecha); si no entra, del otro lado del eje; si tampoco, arriba o abajo
+  // rótulos ya ubicados (cajas): los de las uniones no pueden pisarlos
+  const boxes = [];
+  const boxOf = (X, Y, w, anchor) => { const x0 = anchor === 'end' ? X - w : anchor === 'middle' ? X - w / 2 : X; return [x0 - 2, Y - 12, x0 + w + 2, Y + 4]; };
+  const hit = b => boxes.some(q => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]);
+  const put = (X, Y, txt, anchor) => { boxes.push(boxOf(X, Y, 7.3 * txt.length, anchor)); o.push(Tx(X, Y, txt, { size: 12, fill: C.ink, anchor })); };
   const sigLab = (yg, txt, v, vert) => {
     const x = sX(v), y = toY(yg), w = 7.3 * txt.length, lo = xR + 22, hi = zS + zSig + 6;
     o.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="2.8" fill="${C.sig}"/>`);
     const fitR = x + 7 + w < hi, fitL = x - 7 - w > lo;
-    if (v >= 0 && fitR) o.push(Tx(x + 7, y + 4, txt, { size: 12, fill: C.ink }));
-    else if (v < 0 && fitL) o.push(Tx(x - 7, y + 4, txt, { size: 12, fill: C.ink, anchor: 'end' }));
-    else if (v >= 0 && !fitR && sx0 - 8 - w > lo) o.push(Tx(sx0 - 8, y + 4, txt, { size: 12, fill: C.ink, anchor: 'end' }));
-    else if (v < 0 && !fitL && sx0 + 8 + w < hi) o.push(Tx(sx0 + 8, y + 4, txt, { size: 12, fill: C.ink }));
-    else o.push(Tx(Math.max(lo + w / 2, Math.min(hi - w / 2, x)), y + (vert < 0 ? -9 : 17), txt, { size: 12, fill: C.ink, anchor: 'middle' }));
+    if (v >= 0 && fitR) put(x + 7, y + 4, txt);
+    else if (v < 0 && fitL) put(x - 7, y + 4, txt, 'end');
+    else if (v >= 0 && !fitR && sx0 - 8 - w > lo) put(sx0 - 8, y + 4, txt, 'end');
+    else if (v < 0 && !fitL && sx0 + 8 + w < hi) put(sx0 + 8, y + 4, txt);
+    else put(Math.max(lo + w / 2, Math.min(hi - w / 2, x)), y + (vert < 0 ? -9 : 17), txt, 'middle');
   };
   const sTop = sigPts[sigPts.length - 1], sBot = sigPts[0];
   sigLab(sTop[0], fs(sTop[1]), sTop[1], -1);
@@ -565,36 +592,51 @@ function drawFlexSection(xPos) {
       // debajo de la unión, del lado contrario a donde baja la línea
       const txt = fs(lo[1]) + ' / ' + fs(hi[1]), x = sX(v), y = toY(lo[0]), goesRight = sBot[1] >= v, w = 7.3 * txt.length;
       o.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="2.8" fill="${C.sig}"/>`);
-      if (goesRight ? x - 6 - w > xR + 4 : x + 6 + w < zS + zSig + 6) o.push(Tx(goesRight ? x - 6 : x + 6, y + 17, txt, { size: 12, fill: C.ink, anchor: goesRight ? 'end' : null }));
+      // debajo y, si no, arriba de la unión; sin pisar otros rótulos ni la línea de ȳ / EN
+      const X = goesRight ? x - 6 : x + 6, an = goesRight ? 'end' : null;
+      const fitsX = goesRight ? x - 6 - w > xR + 4 : x + 6 + w < zS + zSig + 6;
+      const okY = Y => { const b = boxOf(X, Y, w, an); return !hit(b) && !(yEN > b[1] - 2 && yEN < b[3] + 2) && b[1] > top - 4 && b[3] < yBot + 20; };
+      const Y = !fitsX ? null : okY(y + 17) ? y + 17 : okY(y - 9) ? y - 9 : null;
+      if (Y !== null) put(X, Y, txt, an);
       else joints.push(txt);                                   // no entra: va en la línea de datos de abajo
     }
-    o.push(Tx(sx0, yBot + 44, 'salta en cada unión de materiales', { size: 10.5, anchor: 'middle' }));
+    o.push(Tx(sx0, yBot + 48, 'salta en cada unión de materiales', { size: 10.5, anchor: 'middle' }));
   }
+  let tauInfo = null;   // τ máx que no entró en el dibujo
   // ── τ(y) ──
   const tx0 = zS + zSig + 14, tW = Math.max(30, zTau - 84);
   o.push(`<line x1="${f1(tx0)}" y1="${f1(yBot + 8)}" x2="${f1(tx0)}" y2="${f1(yBot - secH - 8)}" stroke="${C.ax}" stroke-width="1.2"/>`);
-  o.push(Tx(tx0, top - 14, 'τ [' + fStressLabel() + ']', { anchor: 'middle', fill: C.tau }));
+  o.push(Tx(tx0, top - 18, 'τ [' + fStressLabel() + ']', { anchor: 'middle', fill: C.tau }));
   if (scan.y_arr && scan.y_arr.length > 1 && tauMax > 0) {
     const pts = scan.y_arr.map((yg, i) => [tx0 + tauOf(i) / tauMax * tW, toY(yg)]);
     o.push(`<polygon points="${f1(tx0)},${f1(pts[0][1])} ${pts.map(q => f1(q[0]) + ',' + f1(q[1])).join(' ')} ${f1(tx0)},${f1(pts[pts.length - 1][1])}" fill="${C.tau}" opacity=".18"/>`);
     o.push(`<polyline points="${pts.map(q => f1(q[0]) + ',' + f1(q[1])).join(' ')}" fill="none" stroke="${C.tau}" stroke-width="2"/>`);
     o.push(`<circle cx="${f1(tx0 + tW)}" cy="${f1(toY(yTauMax))}" r="2.8" fill="${C.tau}"/>`);
     const tl = fmtSI(fStressFromSI(tauMax));
-    if (tx0 + tW + 9 + 7.3 * tl.length < W - 2) o.push(Tx(tx0 + tW + 7, toY(yTauMax) + 4, tl, { size: 12, fill: C.ink }));
-    else o.push(Tx(tx0 + tW - 4, toY(yTauMax) - 9, tl, { size: 12, fill: C.ink, anchor: 'end' }));
+    // a la derecha del pico; si no entra, arriba o abajo (sin pisar los rótulos de σ); si tampoco, a la línea de datos
+    const wt = 7.3 * tl.length, yT = toY(yTauMax), xT = tx0 + tW;
+    const cands = [[xT + 7, yT + 4, null], [xT - 4, yT - 9, 'end'], [xT - 4, yT + 17, 'end'], [xT - 4, yT - 24, 'end']];
+    const okT = ([X, Y, an]) => { const b = boxOf(X, Y, wt, an); return b[2] < W - 1 && b[0] > zS + zSig - 2 && b[1] > top - 22 && b[3] < yBot + 22 && !hit(b); };
+    const cT = cands.find(okT);
+    if (cT) put(cT[0], cT[1], tl, cT[2]); else tauInfo = tl;
   } else o.push(Tx(tx0 + 8, yBot - secH / 2, 'V = 0: τ = 0', { size: 11.5, fill: C.ink2 }));
   const vt = 'con V = ' + fmtSI(fForceFromSI(V)) + ' ' + fForceLabel();
-  if (tx0 + 6.6 * vt.length < W - 2) o.push(Tx(tx0, yBot + 30, vt, { size: 10.5 }));   // en el celular no entra: V ya está abajo
+  if (tx0 + 6.6 * vt.length < W - 2) o.push(Tx(tx0, yBot + 34, vt, { size: 10.5 }));   // en el celular no entra: V ya está abajo
   o.push('<g id="fSecHover" pointer-events="none"></g>');
   host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Sección ${desc} en x = ${fmtX(xPos)} m: σ ${fs(sTop[1])} arriba y ${fs(sBot[1])} abajo, τ máx ${fmtSI(fStressFromSI(tauMax))} ${fStressLabel()}" style="display:block;touch-action:none;cursor:crosshair">${o.join('')}</svg>`;
 
   if (badge) badge.textContent = 'S' + (segIdx + 1) + ' · ' + desc;
   if (xt) xt.textContent = 'x = ' + fmtX(xPos) + ' m';
   const lenU = 'cm';
-  const parts = [`M = <b style="color:var(--blue)">${fmtSI(fMomentFromSI(M))} ${fMomentLabel()}</b>`, `V = <b style="color:var(--red)">${fmtSI(fForceFromSI(V))} ${fForceLabel()}</b>`];
-  if (N_SI !== 0) parts.push(`N = <b>${fmtSI(fForceFromSI(N_SI))} ${fForceLabel()}</b>`);
+  // en un salto: «izquierda / derecha», como en la lectura en x
+  const pl = v => (v > 0 ? '+' : '') + fmtSI(v);
+  const two = (k, jmp, f) => jmp ? `${pl(f(SD.L[k]))} / ${pl(f(SD.R[k]))}` : fmtSI(f(SD[side][k]));
+  const parts = [`M = <b style="color:var(--blue)">${two('M', jump && jumpM, fMomentFromSI)} ${fMomentLabel()}</b>`, `V = <b style="color:var(--red)">${two('V', jump && jumpV, fForceFromSI)} ${fForceLabel()}</b>`];
+  if (N_SI !== 0 || (jump && jumpN)) parts.push(`N = <b>${two('N', jump && jumpN, fForceFromSI)} ${fForceLabel()}</b>`);
+  if (jump) parts.push(`<span class="stp-jump">salto en x (izquierda / derecha): se dibuja el lado ${side === 'L' ? 'izquierdo' : 'derecho'}, el de mayor |M|</span>`);
   parts.push(`I${isComposite ? '*' : ''} = ${fmtSI(I * 1e8)} ${lenU}⁴` + (isComposite ? ` (E ref. ${nz(fmtSI(fEFromSI(props.E_ref || 1)))} ${fELabel()})` : ''), `A${isComposite ? '*' : ''} = ${fmtSI(props.A * 1e4)} ${lenU}²`, `ȳ = ${fmtSI((ycG - yRef) * 100)} ${lenU} desde abajo`);
   if (joints.length) parts.push('σ en la unión: ' + joints.join(' · ') + ' ' + fStressLabel());
+  if (tauInfo) parts.push(`τ máx = ${tauInfo} ${fStressLabel()}`);
   info.innerHTML = parts.map(t => `<span>${t}</span>`).join('') + '<span id="fSecRead" class="stp-read"></span>';
   fSecDiagState = { xPos, seg, yRef, H_tot, sc, yBot, toY, sX, tx0, tW, tauMax, tauOf, scan, sigAt, nAt, isComposite, zS };
   fAttachSecHover(host);
@@ -784,42 +826,64 @@ window.addEventListener('resize', () => {
 // de equilibrio (ΣFy, ΣM respecto de x = 0 y ΣFx si hay axial), calculada
 // aparte de la solución con las cargas tal como se ingresaron.
 // ── σ POR CAPA (sección compuesta) ─────────────────────────────
-// Tabla en la sección de |M| máx: σ = n·(N/A* − M·(y − ȳ)/I*) en la cara de
-// arriba y de abajo de cada capa (+ tracción). Los números los arma
-// fSolve (flexion-solve.js); acá solo se muestran. Capas de arriba hacia
-// abajo, como se ven en la sección; el color es el de la capa en el visor.
+// Tarjeta debajo del visor de sección, en la misma x (la de la lectura):
+// σ = n·(N/A* − M·(y − ȳ)/I*) en la cara de arriba y de abajo de cada capa
+// (+ tracción). Los números los pasa drawFlexSection, así el visor y la tabla
+// coinciden siempre. Capas de arriba hacia abajo, con el color del visor.
+// Atajos: |M| máx y las x de σ máx de tracción y de compresión (sigExt).
 const F_LAYER_PAL = ['blue', 'orange', 'teal', 'purple', 'acc', 'red'];
+function fCompJumps(x) {
+  const d = fLastSolveData; if (!d) return '';
+  const L = (d.xN && d.xN.length) ? d.xN[d.xN.length - 1] : 1, tol = Math.max(L, 1) * 1e-6;
+  const J = [];
+  const add = (lbl, xx) => { if (xx == null || !isFinite(xx)) return; const j = J.find(q => Math.abs(q.x - xx) <= tol); if (j) j.l += ' · ' + lbl; else J.push({ l: lbl, x: xx }); };
+  add('|M| máx', d.xMMax);
+  const se = d.sigExt;
+  if (se && se.xs && se.xs.length) {
+    const sm = Math.max(...se.pos, ...se.neg.map(Math.abs)) || 1;
+    const rP = absMaxAt(se.pos, se.xs), rC = absMaxAt(se.neg, se.xs);
+    if (rP.m > sm * 1e-9) add('σ máx tracción', rP.x0);
+    if (rC.m > sm * 1e-9) add('σ máx compresión', rC.x0);
+  }
+  return J.map(j => { const on = Math.abs(j.x - x) <= tol;
+    return `<button type="button" class="comp-go${on ? ' on' : ''}"${on ? ' aria-current="true"' : ''} onclick="lectSet('f', ${j.x}, null, true)">${j.l} <span class="comp-gx">x = ${fmtX(j.x)} m</span></button>`; }).join('');
+}
 function fRenderCompPanel(c) {
   const host = document.getElementById('fCompPanel');
   if (!host) return;
-  if (!c || !c.layers || !c.layers.length) { host.style.display = 'none'; host.innerHTML = ''; return; }
+  if (!c) { host.style.display = 'none'; host.innerHTML = ''; return; }
+  host.style.display = '';
+  const head = `<div class="comp-head"><h3 class="maxv-t"><span class="nocap">σ</span> por capa</h3></div>` +
+               `<div class="comp-jumps"><span class="comp-jl">Ir a</span>${fCompJumps(c.x)}</div>`;
+  if (c.simple || !c.layers || !c.layers.length) {
+    host.innerHTML = head + `<p class="comp-note">En x = ${fmtX(c.x)} m la sección no es compuesta: σ está en el visor de arriba.</p>`;
+    return;
+  }
   const SU = fStressLabel();
   const nz = t => /·10/.test(t) ? t : t.replace(/(,\d*?)0+$/, '$1').replace(/,$/, '');
   const cm = v => nz(fmtSI(v * 100, 4, 2));
-  const sg = v => (v > 0 ? '+' : '') + fmtSI(fStressFromSI(v));
+  const sg1 = v => (v > 0 ? '+' : '') + fmtSI(fStressFromSI(v));
+  const sg = (r, l) => c.jump ? `${sg1(l)} / ${sg1(r)}` : sg1(r);   // en un salto: izquierda / derecha
   const tipo = { rect: 'rectangular', circ: 'circular', Isym: 'perfil I', Tsec: 'T', Tinv: 'T invertida' };
   const rows = c.layers.slice().sort((a, b) => b.yt - a.yt).map(l => {
     const dot = `<span class="dot" style="background:var(--${F_LAYER_PAL[l.idx % F_LAYER_PAL.length]})"></span>`;
     const desc = `${tipo[l.type] || l.type} · E = ${nz(fmtSI(fEFromSI(l.E || 0)))} ${fELabel()} · n = ${nz(fmtSI(l.n, 4, 3))}`;
     return `<tr class="cl-top"><th scope="rowgroup" rowspan="2">${dot}Capa ${l.idx + 1}<span class="cl-d">${desc}</span></th>` +
-             `<td class="num">${sg(l.st)} ${SU}</td><td>cara superior · y = ${cm(l.yt)} cm</td></tr>` +
-           `<tr class="cl-bot"><td class="num">${sg(l.sb)} ${SU}</td><td>cara inferior · y = ${cm(l.yb)} cm</td></tr>`;
+             `<td class="num">${sg(l.st, l.stL)} ${SU}</td><td>arriba · y = ${cm(l.yt)} cm</td></tr>` +
+           `<tr class="cl-bot"><td class="num">${sg(l.sb, l.sbL)} ${SU}</td><td>abajo · y = ${cm(l.yb)} cm</td></tr>`;
   }).join('');
   const notes = [
-    `x = ${fmtX(c.x)} m, donde |M| es máximo`,
-    `M = ${fmtSI(fMomentFromSI(c.M))} ${fMomentLabel()}`,
-    c.N ? `N = ${fmtSI(fForceFromSI(c.N))} ${fForceLabel()}` : '',
+    `x = ${fmtX(c.x)} m`,
+    c.jM ? `M = ${(c.ML > 0 ? '+' : '') + fmtSI(fMomentFromSI(c.ML))} / ${(c.M > 0 ? '+' : '') + fmtSI(fMomentFromSI(c.M))} ${fMomentLabel()}` : `M = ${fmtSI(fMomentFromSI(c.M))} ${fMomentLabel()}`,
+    (c.N || c.NL) ? (c.jN ? `N = ${fmtSI(fForceFromSI(c.NL))} / ${fmtSI(fForceFromSI(c.N))} ${fForceLabel()}` : `N = ${fmtSI(fForceFromSI(c.N))} ${fForceLabel()}`) : '',
+    c.jump ? 'salto en x: izquierda / derecha' : '',
     `ȳ = ${cm(c.yc)} cm desde abajo`,
     `n = E / E ref (E ref = ${nz(fmtSI(fEFromSI(c.Eref || 0)))} ${fELabel()})`,
   ].filter(Boolean);
-  host.className = 'maxv-card comp-card';
-  host.style.display = '';
-  host.innerHTML =
-    `<div class="comp-head"><h3 class="maxv-t"><span class="nocap">σ</span> por capa</h3>` +
-    `<button type="button" class="comp-go" onclick="lectSet('f', ${c.x}, null, true)">Ver en la sección ›</button></div>` +
+  host.innerHTML = head +
     `<p class="comp-note">${notes.map(t => `<span>${t}</span>`).join(' ')}</p>` +
     `<table class="maxv comp-t"><tbody>${rows}</tbody></table>` +
-    `<p class="comp-note">σ = n·(N/A* − M·(y − ȳ)/I*) · + tracción · y desde el filo inferior. La σ salta en cada unión porque cambia n.</p>`;
+    `<p class="comp-note">σ = n·(N/A* − M·(y − ȳ)/I*) · + tracción · y desde el filo inferior. Sigue la lectura en x, como el visor; la σ salta en cada unión porque cambia n.</p>`;
 }
 
 function fRenderSummary(r) {

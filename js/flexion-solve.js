@@ -585,43 +585,9 @@ function fSolve() {
     }
   }
 
-  // Flexión compuesta: σ = N/A ± M·c/I
-  // Composite per-layer table shown at the M_max node (pedagogical)
+  // σ por capa (secciones compuestas): la muestra fRenderCompPanel desde el visor de sección,
+  // en la x de la lectura (flexion-view.js), con las mismas M, N y propiedades que el visor.
   let sigmaMax = 0;
-  {
-    const xm = xMMax;
-    const s=fSegs.find(s=>xm>=s.xa-1e-9&&xm<=s.xb+1e-9)||fSegs[fSegs.length-1];
-    const M_max = MMaxVal;
-    if (s.secType === 'composite') {
-      const cp = fCompositeSecProps(s);
-      const I_tr = cp.Ix, yc_global = cp.yc_global;
-      let comp = null;
-      if (I_tr > 0 && s.layers && s.layers.length) {
-        const N_s = N_elem_arr[MMaxElem] || 0;  // N at M_max location from axial solver
-        // A_tr = Σ n_i · A_i (transformed area for axial)
-        const A_tr = s.layers.reduce((sum, lay, li) => {
-          const n = cp.layers_contribution[li].n;
-          return sum + n * fLayerDims(lay).A;
-        }, 0);
-        const sigma_N_tr = A_tr > 0 ? N_s / A_tr : 0;  // axial stress in transformed section
-        const yBot = yc_global - cp.yc;                 // filo inferior de la sección (y global)
-        comp = { x: xm, M: M_max, N: N_s, yc: cp.yc, Eref: cp.E_ref, layers: s.layers.map((lay, li) => {
-          const n    = cp.layers_contribution[li].n;
-          const dims = fLayerDims(lay);
-          const yc_lay = lay.y_center || 0;
-          const y_b  = yc_lay - dims.h / 2;
-          const y_t  = yc_lay + dims.h / 2;
-          // σ_i = n · (N/A_tr − M·(y−ȳ)/I_tr)
-          return { idx: li, type: lay.type, E: lay.E, n, yb: y_b - yBot, yt: y_t - yBot,
-                   sb: n * (sigma_N_tr - M_max * (y_b - yc_global) / I_tr),
-                   st: n * (sigma_N_tr - M_max * (y_t - yc_global) / I_tr) };
-        }) };
-      }
-      fRenderCompPanel(comp);
-    } else {
-      fRenderCompPanel(null);
-    }
-  }
 
   // σ_max: scan all nodes — σ = N/A ± M·c/I at extreme fibers
   const sigma_crit_nodes = new Float64Array(nEl + 1);
@@ -701,7 +667,7 @@ function fSolve() {
   const NMax        = Math.max(...Array.from(N_elem_arr).map(Math.abs));
 
   // Store results
-  fLastSolveData = { v_nodes, th_nodes, M_nodes, M_L, M_R, M_ext, V_nodes, M_elem, EIe, le, nEl, L, reactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, sigExt, tau_max_elem, xN: Float64Array.from(xN) };
+  fLastSolveData = { v_nodes, th_nodes, M_nodes, M_L, M_R, M_ext, V_nodes, M_elem, EIe, le, nEl, L, reactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, sigExt, tau_max_elem, xN: Float64Array.from(xN), xMMax };
 
   // Show results
   document.getElementById('fEmptyState').style.display = 'none';

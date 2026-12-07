@@ -16,7 +16,8 @@ no se manda ningún dato a un servidor.
 
 Además: lectura de valores en cualquier x, **lámina A4 para entregar** (PDF o PNG con rótulo, ID de
 cálculo y código QR que abre el mismo cálculo), enlace para compartir con los datos comprimidos
-adentro, PNG y CSV de los resultados, modo día y noche, y un manual de uso dentro de la app.
+adentro, PNG y CSV de los resultados, modo día (cuaderno) y noche, 18 ejemplos resueltos de casos
+típicos con su fórmula cerrada, y un manual de uso dentro de la app.
 
 ## Uso
 

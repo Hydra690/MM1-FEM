@@ -27,6 +27,7 @@
 
   <div class="header-right">
   <div class="hdr-actions" role="group" aria-label="Proyecto">
+    <button class="hbtn" type="button" id="hdrExBtn" onclick="exOpen()" title="Ejemplos resueltos: casos típicos del curso" aria-haspopup="dialog"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span class="lbl">Ejemplos</span></button>
     <button class="hbtn" type="button" onclick="hdrAction('open')" title="Abrir un proyecto guardado (.json)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="lbl">Abrir</span></button>
     <button class="hbtn" type="button" onclick="hdrAction('save')" title="Guardar el proyecto como archivo .json"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg><span class="lbl">Guardar</span></button>
     <button class="hbtn" type="button" id="hdrShareBtn" onclick="hdrAction('share')" title="Copiar un enlace con todos los datos del proyecto"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span class="lbl">Compartir enlace</span></button>
@@ -78,8 +79,9 @@
     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
     Axial
   </button>
-  <div class="mod-sep" style="margin-left:auto"></div>
-  <span style="font-family:var(--mono);font-size:9px;color:var(--txt3);white-space:nowrap">Celso Gómez · FIUNA</span>
+  <button class="mod-ex" type="button" id="modExBtn" onclick="exOpen()" title="Ejemplos resueltos: casos típicos del curso" aria-haspopup="dialog"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Ejemplos resueltos</button>
+  <div class="mod-sep"></div>
+  <span class="mod-credit" style="font-family:var(--mono);font-size:9px;color:var(--txt3);white-space:nowrap">Celso Gómez · FIUNA</span>
 </div>
 
 <!-- ═══════════ TORSION MODULE ═══════════════════════════════ -->
@@ -715,6 +717,7 @@
 <script src="js/flexion-view.js"></script>
 <script src="js/axial.js"></script>
 <script src="js/lamina.js"></script>
+<script src="js/ejemplos.js"></script>
 <script src="js/main.js"></script>
 <div class="manual-overlay" id="manualOverlay" onclick="closeManual()"></div>
 <div class="manual-drawer" id="manualDrawer" role="dialog" aria-modal="true" aria-labelledby="manualTitle">
@@ -777,7 +780,7 @@
       <table>
         <tr><th>Zona</th><th>Qué hay</th></tr>
         <tr><td>Encabezado</td><td><strong>Abrir</strong>, <strong>Guardar</strong>, <strong>Compartir enlace</strong>, <strong>Exportar</strong> (lámina A4, PNG, CSV, imprimir), modo <strong>Noche/Día</strong> y este manual.</td></tr>
-        <tr><td>Pestañas</td><td><strong>Torsión</strong>, <strong>Flexión Simple</strong> y <strong>Axial</strong>. Cada módulo guarda sus propios datos: cambiar de pestaña no borra nada.</td></tr>
+        <tr><td>Pestañas</td><td><strong>Torsión</strong>, <strong>Flexión Simple</strong> y <strong>Axial</strong>. Cada módulo guarda sus propios datos: cambiar de pestaña no borra nada. A la derecha, <strong>Ejemplos resueltos</strong>.</td></tr>
         <tr><td>Panel de datos</td><td>Arriba, el <strong>estado</strong> del modelo (isostático, hiperestático de grado n, o qué falta). Debajo, unidades, geometría, apoyos y cargas. Al pie, <strong>Deshacer / Rehacer</strong> y <span class="badge b-acc">Calcular →</span>.</td></tr>
         <tr><td>Resultados</td><td>Esquema acotado con reacciones, fichas con los máximos, casillas <strong>Mostrar</strong>, <strong>Lectura en x</strong>, diagramas, sección transversal y la tabla <strong>Máximos y verificación</strong>.</td></tr>
       </table>
@@ -804,6 +807,7 @@
         <tr><th>Acción</th><th>Qué hace</th></tr>
         <tr><td>Guardar</td><td>Descarga el módulo actual como archivo <code>.json</code> (datos, no resultados).</td></tr>
         <tr><td>Abrir</td><td>Carga un <code>.json</code> guardado antes.</td></tr>
+        <tr><td>Ejemplos resueltos</td><td>Galería de casos típicos del curso (simplemente apoyada, voladizo, empotrada y apoyada, biempotrada, viga continua, ejes en voladizo, escalonados y biempotrados, barras con temperatura u holgura, una armadura). Cada uno trae la fórmula cerrada que lo verifica. Al elegir uno se carga y se calcula; lo que tenías queda en <strong>Deshacer</strong>. Está en la barra de los módulos y, en el celular, en el ícono de cuadritos del encabezado.</td></tr>
         <tr><td>Compartir enlace</td><td>Copia un enlace con todos los datos adentro. Quien lo abre ve el mismo problema, ya calculado. No se sube nada a ningún servidor: los datos viajan comprimidos dentro del enlace.</td></tr>
         <tr><td>Exportar</td><td><strong>Lámina A4</strong> para entregar (ver <a href="#ms-lam" onclick="return mnav(document.querySelector('.manual-nav-item[href=&quot;#ms-lam&quot;]'))">Lámina A4</a>), <strong>imagen PNG</strong> de los resultados, <strong>datos CSV</strong> para Excel e <strong>Imprimir</strong>.</td></tr>
       </table>
@@ -811,7 +815,7 @@
 
       <h2 id="ms-cel"><span class="sn">▯</span>En el celular</h2>
       <div class="screen"><img src="assets/manual/celular.jpg" width="900" height="950" loading="lazy" alt="Vista de celular: pestañas Datos y Resultados"><div class="screen-cap">En el celular: pestaña Datos (izquierda) y Resultados (derecha)</div></div>
-      <p>En pantallas angostas cada módulo se divide en dos pestañas, <strong>Datos</strong> y <strong>Resultados</strong>. Al calcular pasás solo a Resultados; desde Datos, la barra de abajo muestra el máximo principal y el botón <strong>Ver resultados →</strong>. El encabezado queda con íconos (abrir, guardar, compartir, exportar y modo); el manual está en el menú de <strong>Exportar</strong>.</p>
+      <p>En pantallas angostas cada módulo se divide en dos pestañas, <strong>Datos</strong> y <strong>Resultados</strong>. Al calcular pasás solo a Resultados; desde Datos, la barra de abajo muestra el máximo principal y el botón <strong>Ver resultados →</strong>. El encabezado queda con íconos (ejemplos, abrir, guardar, compartir, exportar y modo); el manual está en el menú de <strong>Exportar</strong>.</p>
 
       <hr>
 
@@ -898,7 +902,8 @@
       <p>El esquema muestra la viga con apoyos, cargas, reacciones y cotas. Las fichas dan las reacciones, |M| máx (resaltada), |v| máx y |σ| máx con su x. La tabla de resultados agrega el <strong>giro en los apoyos</strong> (θ<sub>A</sub>, θ<sub>B</sub>…, salvo en un empotramiento, donde es cero) y separa <strong>σ máx de tracción</strong> y <strong>σ máx de compresión</strong>, cada una con su fibra (superior o inferior); si son iguales, queda una sola fila ±. En <strong>Mostrar</strong> vienen prendidos V, M, θ y v; podés sumar q, τ(x) y σ(x), y N(x) aparece cuando hay carga axial.</p>
       <div class="screen"><img src="assets/manual/flexion-seccion.jpg" width="774" height="385" loading="lazy" alt="Sección transversal con diagramas σ(y) y τ(y)"><div class="screen-cap">Sección en el empotramiento: σ(y) por flexión y τ(y) por cortante</div></div>
       <p>La tarjeta <strong>Sección en x</strong> dibuja, en la x de la lectura, la sección a escala con su eje neutro (EN) y, a la misma altura, σ(y) = N/A − M·(y − ȳ)/I (+ tracción a la derecha; con M &gt; 0 tracciona abajo) y τ(y) = V·Q/(I·b). En una sección compuesta σ salta en cada unión de materiales (I* y A* con el E de referencia). Pasando el cursor, o tocando, sobre la tarjeta leés σ y τ en cada fibra.</p>
-      <p>Si la sección es <strong>compuesta</strong>, debajo aparece <strong>σ por capa</strong>: en la sección donde |M| es máximo, σ = n·(N/A* − M·(y − ȳ)/I*) en la cara superior e inferior de cada capa, con su E y su n = E / E<sub>ref</sub>. Sirve para comparar cada material con su tensión admisible. <strong>Ver en la sección</strong> lleva la lectura a esa x.</p>
+      <p>Si la sección es <strong>compuesta</strong>, debajo aparece <strong>σ por capa</strong>, en la misma x que el visor: σ = n·(N/A* − M·(y − ȳ)/I*) arriba y abajo de cada capa, con su E y su n = E / E<sub>ref</sub>. Sirve para comparar cada material con su tensión admisible. Los botones de <strong>Ir a</strong> llevan la lectura a |M| máx y a las x de σ máx de tracción y de compresión (en una sección con varios materiales pueden estar en lugares distintos).</p>
+      <p>Si la x cae sobre un <strong>salto</strong> (un par, un apoyo o una carga puntual), M tiene dos valores: el visor dibuja el lado de mayor |M| y avisa; los valores y σ por capa se dan como izquierda / derecha, igual que en la lectura en x.</p>
 
       <hr>
 

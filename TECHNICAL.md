@@ -39,6 +39,7 @@ js/flexion-solve.js   (~760)  Flexión: solver FEM
 js/flexion-view.js    (~1420) Flexión: diagramas, esquema, visor de sección, archivos y exportación
 js/axial.js           (~2730) Módulo Axial (Ejes y Barras)
 js/lamina.js          (~1010) Lámina A4 (PDF/PNG), QR, ID de cálculo y puntos fijados
+js/ejemplos.js        (~220)  Ejemplos resueltos: 18 casos típicos con su fórmula cerrada y miniatura
 js/main.js            (~315)  Conmutación de módulos, autoguardado, enlaces, menú, manual, celular
 assets/               Íconos, capturas del manual (assets/manual/*.jpg, carga diferida), letras
 vendor/               jsPDF, svg2pdf.js, qrcode-generator y sus licencias
@@ -167,10 +168,14 @@ círculo y τ(r) = T·r/J (en la compuesta T·r·G/GJ) con el eje r alineado con
 (`eDrawSectionAt`) muestra σ = N/A, o E·ε por material en una compuesta. Las tres van en la x de la
 lectura y al lado de la tabla de máximos en pantallas anchas (`.sec-row`).
 
-**σ por capa** (solo secciones compuestas): `fSolve` arma, en la sección de |M| máx, σ = n·(N/A* −
-M·(y − ȳ)/I*) en la cara superior e inferior de cada capa, y `fRenderCompPanel` (flexion-view.js) la
-muestra en `#fCompPanel`, debajo del visor, con E, n, ȳ, M y N; el botón "Ver en la sección" lleva la
-lectura a esa x.
+**σ por capa** (solo secciones compuestas): `drawFlexSection` pasa a `fRenderCompPanel` (flexion-view.js),
+en la misma x del visor, σ = n·(N/A* − M·(y − ȳ)/I*) arriba y abajo de cada capa; la tarjeta
+`#fCompPanel`, debajo del visor, muestra E, n, ȳ, M y N, y atajos a |M| máx y a las x de σ máx de
+tracción y de compresión (`sigExt`). **Saltos:** si en x M o N tienen dos valores (par, apoyo, carga
+puntual; diferencia > 10⁻⁶ del máximo de la viga), el visor dibuja el lado de mayor |M| (la regla de
+`M_nodes`) y avisa, y los valores van como izquierda / derecha. El ruido ≤ 10⁻⁶ del máximo se muestra
+como 0. Los rótulos del visor no se pisan: los de las uniones y τ máx que no entran pasan a la línea
+de datos.
 
 ### 4.3 Axial · Ejes (`axial.js → eSolve()`)
 
@@ -266,6 +271,10 @@ Las reacciones se muestran en valor absoluto con su sentido (texto o flecha en e
   en el `#` de la dirección: `#tz=` Torsión, `#fz=` Flexión, `#az=` Axial. Al abrirlo se cambia de
   módulo y se calcula. Si había un modelo propio autoguardado, se pregunta antes (el anterior queda en
   Deshacer). El mismo enlace va en el QR de la lámina.
+- **Ejemplos resueltos** (`ejemplos.js`): 18 casos típicos (8 de Flexión, 5 de Torsión, 5 de Axial)
+  guardados en el mismo formato que «Guardar», cada uno con su fórmula cerrada. Se cargan por el mismo
+  camino que un enlace (paso de Deshacer, `*ApplyProjectData`, cambio de módulo, cálculo). Las
+  miniaturas son SVG con los colores del tema (`var(--…)`). Los 18 se comprobaron contra la app.
 - **Validación al importar** (archivos y enlaces): `sanitizeProject()` (ids enteros, texto sin
   caracteres que puedan inyectar código), `validateImport`, `coerceNums`; se rechazan archivos de
   otro módulo; los enlaces se descomprimen hasta 2 MB como máximo.
