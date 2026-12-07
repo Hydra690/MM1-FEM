@@ -79,6 +79,7 @@ const _F_SEC_FIELDS = {
   rectH: [['b', 'el ancho b', 'req'], ['h', 'la altura h', 'req'], ['t', 'el espesor t', 'pos']],
   Isym:  [['bf', 'el ancho de ala bf', 'req'], ['tf', 'el espesor de ala tf', 'req'], ['hw', 'la altura del alma hw', 'req'], ['tw', 'el espesor del alma tw', 'req']],
   composite: [],
+  drawn: [],
 };
 _F_SEC_FIELDS.Tsec = _F_SEC_FIELDS.Tinv = _F_SEC_FIELDS.Isym;
 function fValidate(L) {
@@ -86,6 +87,12 @@ function fValidate(L) {
   for (let i = 0; i < fSegs.length; i++) {
     const s = fSegs[i], p = `Segmento ${i + 1}`, st = s.secType || 'rect';
     if (!_F_SEC_FIELDS[st]) return `${p}: tipo de sección desconocido ("${st}").`;
+    if (st === 'drawn') {   // sección dibujada: la controla el motor de geometría (contornos y materiales)
+      const a = fDrawnAnalysis(s);
+      if (!a) return `${p}: la sección dibujada no tiene contornos. Abrí «Editar sección».`;
+      if (!a.ok) return `${p}: ${a.err}`;
+      continue;
+    }
     const e = vFields(s, [['E', 'el módulo E', 'req'], ...(st === 'composite' ? [['E2', 'el módulo E del segundo material', 'pos']] : []), ..._F_SEC_FIELDS[st]], p);
     if (e) return e;
     if (st === 'circH' && isNum(s.t) && +s.t >= +s.d / 2) return `${p}: el espesor t debe ser menor que el radio exterior.`;
@@ -608,12 +615,24 @@ function fSolve() {
     else if (s.secType==='rect')                       H_total_ni = s.h||0.10;
     else if (s.secType==='Isym')                       H_total_ni = 2*(s.tf||0.01)+(s.hw||0.10);
     else if (s.secType==='Tsec'||s.secType==='Tinv')   H_total_ni = (s.tf||0.01)+(s.hw||0.10);
-    else if (s.secType==='composite')                  H_total_ni = props_ni.H_tot||0.10;
+    else if (s.secType==='composite' || s.secType==='drawn') H_total_ni = props_ni.H_tot||0.10;
     else                                               H_total_ni = s.h||0.10;
     const c_top_ni = H_total_ni - props_ni.yc;
     const c_bot_ni = props_ni.yc;
     let sig_top_ni, sig_bot_ni;
-    if (s.secType === 'composite' && props_ni.layers_contribution && props_ni.layers_contribution.length) {
+    if (s.secType === 'drawn' && props_ni.drawn) {
+      // σ = n·(N/A* − M·(y − ȳ)/I*) en la fibra extrema de cada material (σ es lineal dentro de cada material)
+      const a = props_ni.drawn, sN = a.A > 0 ? N_ni / a.A : 0;
+      let bestAbs = 0, bestSig = 0;
+      const fibs = a.fibers.map(fb => {
+        const sig = fb.n * (sN - (a.I > 0 ? M_ni * (fb.y - a.ybar) / a.I : 0));
+        if (Math.abs(sig) > bestAbs) { bestAbs = Math.abs(sig); bestSig = sig; }
+        const m = fMats.find(q => q.id === fb.mat);
+        return { s: sig, f: `${m ? m.name || 'M' + m.id : 'M' + fb.mat}, fibra ${fb.side === 'sup' ? 'superior' : 'inferior'}` };
+      });
+      _sigFib.push({ x: xm, fibs });
+      sig_top_ni = bestSig; sig_bot_ni = 0;
+    } else if (s.secType === 'composite' && props_ni.layers_contribution && props_ni.layers_contribution.length) {
       // Real σ = n_i·(σ_N_tr − M·(y−ȳ)/I_tr); scan all layer faces for maximum
       const I_tr = props_ni.Ix, yc_g = props_ni.yc_global;
       const sigma_N_tr = props_ni.A > 0 ? N_ni / props_ni.A : 0;

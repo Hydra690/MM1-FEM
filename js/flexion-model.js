@@ -39,6 +39,7 @@ let _fEditTimer   = null;
 function fSnapState() {
   const nEl = document.getElementById('fN');
   return JSON.stringify({
+    mats: JSON.parse(JSON.stringify(fMats || [])),
     segs: JSON.parse(JSON.stringify(fSegs)),
     loads: JSON.parse(JSON.stringify(fLoads)),
     supports: JSON.parse(JSON.stringify(fSupports)),
@@ -75,6 +76,7 @@ function fTrackEdit() {
 
 function fApplySnap(snap) {
   const s = JSON.parse(snap);
+  fMats = Array.isArray(s.mats) ? s.mats : [];
   fSegs.length = 0;     s.segs.forEach(sg => fSegs.push(sg));
   fLoads.length = 0;    s.loads.forEach(l  => fLoads.push(l));
   fSupports.length = 0; s.supports.forEach(sp => fSupports.push(sp));
@@ -113,6 +115,7 @@ function fUpdateUndoUI() {
 
 document.addEventListener('keydown', e => {
   if (document.getElementById('moduleFlexion')?.style.display === 'none') return;
+  if (document.body.classList.contains('se-open')) return;     // el editor de sección tiene su propio Deshacer
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === 'z') { e.preventDefault(); fUndo(); }
   if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'z'))) { e.preventDefault(); fRedo(); }
 });
@@ -986,6 +989,12 @@ function fCompositeMaxStress(s, M_val) {
 // Returns n = E_layer/E_ref for the composite layer that contains y_global.
 // If not composite (or no layers), returns 1.
 function fNatY(seg, y_global) {
+  if (seg.secType === 'drawn') {
+    const a = fDrawnAnalysis(seg); if (!a || !a.ok) return 1;
+    const w = a.bAt(y_global).w; let best = 1, bw = 0;   // el material más ancho a esa altura
+    a.mats.forEach(m => { if (w[m] > bw) { bw = w[m]; best = a.nOf(m); } });
+    return best;
+  }
   if (seg.secType !== 'composite') return 1;
   const layers = seg.layers || [];
   if (!layers.length) return 1;
@@ -1159,6 +1168,13 @@ function _fSecPropsCompute(s) {
     return { Ix, Iy, A, yc, Qmax, b_for_tau_max };
   }
 
+  if (type === 'drawn') {
+    const a = fDrawnAnalysis(s);
+    if (!a || !a.ok) return { Ix: 0, Iy: 0, A: 0, yc: 0, Qmax: 0, b_for_tau_max: 1, drawnErr: a ? a.err : 'sin contornos' };
+    // τ_max = V · (Q*/b)_max / I*  →  Qmax = (Q*/b)_max, b_for_tau_max = 1 (como la compuesta)
+    return { Ix: a.I, Iy: a.Iy, A: a.A, yc: a.yc, yc_global: a.ybar, H_tot: a.H, y_min: a.y0, E_ref: a.Eref, Qmax: a.QoBmax, b_for_tau_max: 1, drawn: a };
+  }
+
   if (type === 'composite') {
     const props = fCompositeSecProps(s);
     const scan  = fCompositeShearScan(s);
@@ -1176,6 +1192,7 @@ function fGetI(s) { return fSecProps(s).Ix; }
 // For composite sections EI = E_ref × I_tr (E_ref = layers[0].E, I_tr = fSecProps().Ix).
 // s.E is the segment-level E used for simple sections; for composite it may differ from E_ref.
 function fERef(s) {
+  if (s.secType === 'drawn') { const a = fDrawnAnalysis(s); return a && a.ok ? a.Eref : (s.E || 1); }
   return (s.secType === 'composite' && s.layers && s.layers[0])
     ? (s.layers[0].E || s.E || 1)
     : (s.E || 1);
@@ -1359,13 +1376,15 @@ function fGetH_at(x) {
 // tabla de capas (dimensiones, E, de qué altura a qué altura); tocando una capa se abre su
 // editor (tipo, dimensiones, centro, E, quitar). Pie: I* con E de referencia e ȳ.
 const F_SEC_TYPES = [['rect', 'Rect.', 'Rectangular'], ['rectH', 'Cajón', 'Cajón (rect. hueca)'], ['circ', 'Circ.', 'Circular'], ['circH', 'Tubo', 'Tubo (circ. hueca)'],
-                     ['Isym', 'I', 'Perfil I'], ['Tsec', 'T', 'T'], ['Tinv', 'T inv.', 'T invertida'], ['composite', 'Compuesta', 'Compuesta']];
+                     ['Isym', 'I', 'Perfil I'], ['Tsec', 'T', 'T'], ['Tinv', 'T inv.', 'T invertida'], ['composite', 'Compuesta', 'Compuesta'], ['drawn', 'Dibujada ✎', 'Dibujada']];
 const F_LAY_TYPES = [['rect', 'Rect.'], ['circ', 'Circ.'], ['Isym', 'I'], ['Tsec', 'T'], ['Tinv', 'T inv.']];
 let fLayOpen = {};   // capa abierta por segmento: { segId: layerId }
 const fLn = v => fmtX(fLenFromSI(+v || 0));                           // longitud de sección, en su unidad
 const fLnIn = v => +fLenFromSI(+v || 0).toFixed(4);
 function fSegType(id, t) {
   const s = fSegs.find(q => q.id === id); if (!s || s.secType === t) return;
+  // «Dibujada»: sin contornos todavía, abre el editor (el tipo cambia al aplicar)
+  if (t === 'drawn' && !(Array.isArray(s.contours) && s.contours.length)) { SE.open(id); return; }
   fPushUndo();
   s.secType = t;
   if (t === 'composite' && (!s.layers || !s.layers.length))
@@ -1405,6 +1424,28 @@ function fLayDimTxt(l) {
   if (l.type === 'Tsec' || l.type === 'Tinv') return `${l.type === 'Tinv' ? 'T inv.' : 'T'} ${fLn(l.bf || 0.10)} × ${fLn(H)}`;
   return `${fLn(l.b || 0.05)} × ${fLn(l.h || 0.10)}`;
 }
+// Sección dibujada: análisis (con memoria) y miniatura
+function fDrawnAnalysis(s) {
+  if (!s || !Array.isArray(s.contours) || !s.contours.length) return null;
+  return SG.analyzeMemo(s.contours.map((c, i) => ({ ...c, label: 'C' + (i + 1) })), fMats);
+}
+function fDrawnThumb(s, a) {
+  const cs = s.contours || [], W = 64, H = 64, pad = 4;
+  if (!cs.length) return `<svg class="lay-thumb" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"></svg>`;
+  const B = cs.map(SG.bounds), x0 = Math.min(...B.map(b => b.x0)), x1 = Math.max(...B.map(b => b.x1)), y0 = Math.min(...B.map(b => b.y0)), y1 = Math.max(...B.map(b => b.y1));
+  const sc = Math.min((W - 2 * pad) / Math.max(x1 - x0, 1e-9), (H - 2 * pad) / Math.max(y1 - y0, 1e-9));
+  const ox = W / 2 - (x0 + x1) / 2 * sc, oy = H / 2 + (y0 + y1) / 2 * sc;
+  const dep = cs.map((c, i) => { let d = 0, p = a && a.ok ? a.parent[i] : -1; while (p >= 0 && d < 50) { d++; p = a.parent[p]; } return d; });
+  const o = cs.map((c, i) => i).sort((p, q) => dep[p] - dep[q]).map(i => {
+    const c = cs[i], hole = c.mat === 'hueco', k = Math.max(0, fMats.findIndex(m => m.id === c.mat));
+    const sty = hole ? 'fill:var(--bg);stroke:var(--txt3);stroke-width:1;stroke-dasharray:2 2' : `fill:var(--${F_LAYER_PAL_M[k % F_LAYER_PAL_M.length]});fill-opacity:.35;stroke:var(--txt2);stroke-width:1`;
+    if (c.kind === 'circ') return `<circle cx="${(ox + c.cx * sc).toFixed(1)}" cy="${(oy - c.cy * sc).toFixed(1)}" r="${(c.r * sc).toFixed(1)}" style="${sty}"/>`;
+    const pts = SG.polyline(c, Math.PI / 18).map(([x, y]) => (ox + x * sc).toFixed(1) + ',' + (oy - y * sc).toFixed(1)).join(' ');
+    return `<polygon points="${pts}" style="${sty}"/>`;
+  });
+  if (a && a.ok) { const yy = (oy - a.ybar * sc).toFixed(1); o.push(`<line x1="1" x2="${W - 1}" y1="${yy}" y2="${yy}" style="stroke:var(--acc);stroke-width:1;stroke-dasharray:3 2"/>`); }
+  return `<svg class="lay-thumb" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${o.join('')}</svg>`;
+}
 function fSegSummary(s, props) {
   const t = s.secType, E = `E ${fmtX(fEFromSI(s.E || 0))} ${fELabel()}`, u = fUnitLen;
   let name = (F_SEC_TYPES.find(q => q[0] === t) || [, , 'Rectangular'])[2], g;
@@ -1414,8 +1455,10 @@ function fSegSummary(s, props) {
   else if (t === 'Isym' || t === 'Tsec' || t === 'Tinv') g = `${fLn(s.bf || 0.10)} × ${fLn(t === 'Isym' ? 2 * (s.tf || 0.01) + (s.hw || 0.10) : (s.tf || 0.01) + (s.hw || 0.10))} ${u}`;
   else if (t === 'composite') { const n = (s.layers || []).length, bd = fCompositeBounds(s.layers || []);
     name = `Compuesta · ${n} capa${n === 1 ? '' : 's'}`; g = `${fLn(bd.xMax - bd.xMin)} × ${fLn(bd.yMax - bd.yMin)} ${u}`; }
+  else if (t === 'drawn') { const n = (s.contours || []).length, a = fDrawnAnalysis(s);
+    name = `Dibujada · ${n} contorno${n === 1 ? '' : 's'}`; g = a && a.ok ? `${fLn(a.W)} × ${fLn(a.H)} ${u}` : 'con errores'; }
   else g = `${fLn(s.b || 0.05)} × ${fLn(s.h || 0.10)} ${u}`;
-  return { name, det: t === 'composite' ? g : `${g} · ${E}`, at: `${fmtX(fSpanFromSI(s.xa))} → ${fmtX(fSpanFromSI(s.xb))} ${fUnitSpan}` };
+  return { name, det: t === 'composite' || t === 'drawn' ? g : `${g} · ${E}`, at: `${fmtX(fSpanFromSI(s.xa))} → ${fmtX(fSpanFromSI(s.xb))} ${fUnitSpan}` };
 }
 function fRenderSegs() {
   const cont = document.getElementById('fCSeg');
@@ -1430,7 +1473,17 @@ function fRenderSegs() {
     let body = '';
     const xf = fRiF('x<sub>f</sub>', `<input type="number" inputmode="decimal" value="${+fSpanFromSI(s.xb).toFixed(4)}" step="any" aria-label="x final del segmento ${i + 1}" onchange="fSetSegBoundary(${s.id},'xb',this.value)">`, fUnitSpan);
     const ro = (sym, val, unit, title) => fRiF(sym, `<input type="text" value="${val}" disabled>`, unit, title);
-    if (!comp) {
+    if (t === 'drawn') {
+      const a = fDrawnAnalysis(s);
+      const used = a && a.ok ? a.mats : [...new Set((s.contours || []).map(c => c.mat).filter(m => m !== 'hueco'))];
+      const matTxt = used.map(id => { const m = fMats.find(q => q.id === id); return m ? `<span class="lay-i"><span class="dot" style="background:var(--${F_LAYER_PAL_M[Math.max(0, fMats.indexOf(m)) % F_LAYER_PAL_M.length]})"></span>M${id} · ${escHtml(m.name || '')} · ${fmtX(fEFromSI(m.E))} ${fELabel()}${a && a.ok && a.refId === id && used.length > 1 ? ' · ref.' : ''}</span>` : ''; }).join('');
+      body = xf + `<div class="lay-box">${fDrawnThumb(s, a)}<div class="drw-side"><div class="drw-mats">${matTxt}</div>
+          <button type="button" class="chip-add drw-ed" onclick="SE.open(${s.id})">Editar sección ✎</button></div></div>` +
+        (a && a.ok
+          ? ro(used.length > 1 ? 'I*' : 'I', fmtSI(a.I / l4), lu + '⁴', used.length > 1 ? 'Momento de inercia de la sección transformada respecto del eje neutro' : 'Momento de inercia respecto del eje neutro') + ro('E·I', fmtSI(fForceFromSI(a.Eref * a.I)), fForceLabel() + '·m²') +
+            `<p class="ri-note">A${used.length > 1 ? '*' : ''} = ${fmtSI(a.A / l2)} ${lu}² · ȳ = ${fLn(a.yc)} ${lu} desde abajo · c = ${fLn(a.y1 - a.ybar)} / ${fLn(a.ybar - a.y0)} ${lu}${used.length > 1 ? ` · E ref. ${fmtX(fEFromSI(a.Eref))} ${fELabel()}` : ''}</p>`
+          : `<p class="ri-note ri-warn">⚠ ${escHtml(a ? a.err : 'Sección sin contornos.')} Abrí el editor para corregirla.</p>`);
+    } else if (!comp) {
       let dims;
       if (t === 'circ') dims = dIn('d', 'd', s.d || 0.05);
       else if (t === 'rectH') dims = dIn('b', 'B', s.b || 0.10) + dIn('h', 'H', s.h || 0.20) + dIn('t', 'e', s.t || 0.01);
@@ -1541,6 +1594,7 @@ function fDrawSegBar() {
     if (s.secType==='rect'  || s.secType==='rectH') return s.h||0.10;
     if (s.secType==='Isym')                         return 2*(s.tf||0.01)+(s.hw||0.10);
     if (s.secType==='Tsec'||s.secType==='Tinv')     return (s.tf||0.01)+(s.hw||0.10);
+    if (s.secType==='composite' || s.secType==='drawn') return fSecProps(s).H_tot || 0.10;
     return s.h||0.10;
   }
   const maxH = Math.max(...fSegs.map(secTotH));
@@ -1563,7 +1617,7 @@ function fDrawSegBar() {
 
     // Section type icon top-left of segment
     if (x2 - x1 > 18) {
-      const typeLbl = {rect:'▭',circ:'◯',Isym:'I',Tsec:'T↑',Tinv:'T↓'}[s.secType] || '▭';
+      const typeLbl = {rect:'▭',circ:'◯',Isym:'I',Tsec:'T↑',Tinv:'T↓',composite:'≡',drawn:'✎'}[s.secType] || '▭';
       ctx.fillStyle = col + 'cc';
       ctx.font = '8px Geist Mono,monospace';
       ctx.textAlign = 'left';
@@ -1576,6 +1630,8 @@ function fDrawSegBar() {
       if      (s.secType==='circ') lbl = '⌀'  + ((s.d||0.05)*100).toFixed(0) + 'cm';
       else if (s.secType==='Isym') lbl = 'I '  + ((s.bf||0.10)*100).toFixed(0) + '×' + (secTotH(s)*100).toFixed(0);
       else if (s.secType==='Tsec'||s.secType==='Tinv') lbl = 'T ' + ((s.bf||0.10)*100).toFixed(0) + '×' + (secTotH(s)*100).toFixed(0);
+      else if (s.secType==='drawn') { const a = fDrawnAnalysis(s); lbl = a && a.ok ? (a.W*100).toFixed(0) + '×' + (a.H*100).toFixed(0) : '✎'; }
+      else if (s.secType==='composite') { const P = fSecProps(s); lbl = 'comp. ' + ((P.H_tot||0)*100).toFixed(0); }
       else                         lbl = ((s.b||0.05)*100).toFixed(0) + '×' + ((s.h||0.10)*100).toFixed(0);
       ctx.fillStyle = col + 'cc';
       ctx.font = '8px Geist Mono,monospace';

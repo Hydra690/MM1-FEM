@@ -148,7 +148,7 @@ async function loadFromHash() {
   // Si ya trabajaste en ese módulo (hay un modelo guardado) y el enlace trae otro modelo,
   // se pregunta antes de reemplazarlo. Si se abre, el modelo anterior queda en Deshacer.
   const getData = { torsion: tGetProjectData, flexion: fGetProjectData, axial: aGetProjectData }[sh.module];
-  const core = d => { const o = sanitizeProject(d) || {}; const c = {}; ['segs', 'loads', 'supports', 'ejes', 'barras', 'bc', 'units'].forEach(k => { if (k in o) c[k] = o[k]; }); return JSON.stringify(c); };
+  const core = d => { const o = sanitizeProject(d) || {}; const c = {}; ['mats', 'segs', 'loads', 'supports', 'ejes', 'barras', 'bc', 'units'].forEach(k => { if (k in o) c[k] = o[k]; }); return JSON.stringify(c); };
   let ownModel = false;
   try { ownModel = !!lsLoad(sh.module) && core(getData()) !== core(sh.data); } catch (e) {}
   if (ownModel && !(await askOpenShared(sh.module))) {

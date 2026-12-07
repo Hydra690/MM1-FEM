@@ -263,11 +263,12 @@ const LAM = (() => {
         return 'FLEXIÓN · ' + (/^Isost/.test(t) ? 'VIGA ISOSTÁTICA' : /^Hiperest/.test(t) ? 'VIGA HIPERESTÁTICA' : 'VIGA'); },
       datos: () => {
         const sp = v => fmtX(fSpanFromSI(+v || 0)), U = fUnitSpan, rows = [{ h: 'VIGA' }];
-        const NAME = { rect: 'rectangular', circ: 'circular', rectH: 'rectangular hueca', circH: 'tubo', Isym: 'doble T', Tsec: 'T', Tinv: 'T invertida', composite: 'compuesta' };
+        const NAME = { rect: 'rectangular', circ: 'circular', rectH: 'rectangular hueca', circH: 'tubo', Isym: 'doble T', Tsec: 'T', Tinv: 'T invertida', composite: 'compuesta', drawn: 'dibujada' };
         rows.push({ s: 'L', v: `${sp(fGetL())} ${U}`, n: '' });
         fSegs.forEach((s, i) => {
           let I = NaN; try { I = fSecProps(s).Ix; } catch (e) {}
-          rows.push({ s: 'S' + (i + 1), v: `${NAME[s.secType] || s.secType} · ${sp(s.xa)} → ${sp(s.xb)} ${U}`, n: `E ${fmtX(fEFromSI(+s.E || 0))} ${fELabel()}` + (isFinite(I) ? ` · I ${fmtSI(I * 1e8)} cm⁴` : '') });
+          const tr = s.secType === 'composite' || s.secType === 'drawn', Er = tr ? fERef(s) : +s.E || 0;
+          rows.push({ s: 'S' + (i + 1), v: `${NAME[s.secType] || s.secType} · ${sp(s.xa)} → ${sp(s.xb)} ${U}`, n: `E${tr ? ' ref.' : ''} ${fmtX(fEFromSI(Er))} ${fELabel()}` + (isFinite(I) ? ` · I${tr ? '*' : ''} ${fmtSI(I * 1e8)} cm⁴` : '') });
         });
         rows.push({ h: 'APOYOS' });
         const names = fSupportNames(), KIND = { emp: 'empotramiento', guia: 'guía', art: 'articulado', mov: 'móvil', resV: 'apoyo elástico', libre: 'libre' };

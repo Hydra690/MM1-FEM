@@ -417,6 +417,8 @@ function drawFlexSection(xPos) {
   const seg = fSegs.find(q => xPos >= q.xa - 1e-9 && xPos <= q.xb + 1e-9) || fSegs[fSegs.length - 1];
   const props = fSecProps(seg);
   const isComposite = seg.secType === 'composite';
+  const DA = seg.secType === 'drawn' ? props.drawn : null, isDrawn = !!DA;   // sección dibujada (análisis del motor)
+  const nMat = isDrawn ? DA.mats.length : 1;
   const segIdx = fSegs.indexOf(seg);
   // En un salto (par, apoyo o carga puntual en x) M, V o N tienen dos valores: se dibuja el
   // lado de mayor |M| (la misma regla que M_nodes, las tablas y σ máx) y se informan los dos.
@@ -446,9 +448,10 @@ function drawFlexSection(xPos) {
   else if (isComposite) {
     const bd = fCompositeBounds(seg.layers || []);
     yRef = bd.yMin; H_tot = props.H_tot || Math.max(bd.yMax - bd.yMin, 0.05); B_tot = Math.max(bd.xMax - bd.xMin, 0.02);
-  } else { H_tot = seg.h || 0.10; B_tot = seg.b || 0.05; }
-  const ycG = isComposite ? props.yc_global : props.yc;          // centroide (eje neutro de flexión), y global
-  const nAt = yg => isComposite ? fNatY(seg, yg) : 1;
+  } else if (isDrawn) { yRef = DA.y0; H_tot = DA.H; B_tot = DA.W; }
+  else { H_tot = seg.h || 0.10; B_tot = seg.b || 0.05; }
+  const ycG = isComposite || isDrawn ? props.yc_global : props.yc;          // centroide (eje neutro de flexión), y global
+  const nAt = yg => isComposite || isDrawn ? fNatY(seg, yg) : 1;
   const sigAt = (yg, nOverride) => (nOverride !== undefined ? nOverride : nAt(yg)) * (sigma_N - (I > 0 ? M * (yg - ycG) / I : 0));
   const sigSide = (yg, n, sd) => n * ((props.A > 0 ? SD[sd].N / props.A : 0) - (I > 0 ? SD[sd].M * (yg - ycG) / I : 0));
 
@@ -457,6 +460,9 @@ function drawFlexSection(xPos) {
   if (isComposite && props.layers_contribution && props.layers_contribution.length) {
     const L = props.layers_contribution.map((lc, li) => { const lay = seg.layers[li], d = fLayerDims(lay); return { n: lc.n, y_b: (lay.y_center || 0) - d.h / 2, y_t: (lay.y_center || 0) + d.h / 2 }; }).sort((p, q) => p.y_b - q.y_b);
     L.forEach(l => { sigPts.push([l.y_b, sigAt(l.y_b, l.n)], [l.y_t, sigAt(l.y_t, l.n)]); });
+  } else if (isDrawn) {
+    // por franja y por material: con barras dentro del hormigón hay dos rectas a la misma altura
+    DA.strips.forEach(st => DA.mats.forEach(m => { if (st.w[m] > 1e-12 * DA.W) { const n = DA.nOf(m); sigPts.push([st.y0, sigAt(st.y0, n)], [st.y1, sigAt(st.y1, n)]); } }));
   } else {
     sigPts.push([yRef, sigAt(yRef)], [yRef + H_tot, sigAt(yRef + H_tot)]);
   }
@@ -470,8 +476,11 @@ function drawFlexSection(xPos) {
   } else fRenderCompPanel(fSegs.some(q => q.secType === 'composite') ? { x: xPos, simple: true } : null);
 
   // τ(y)
-  const scan = isComposite ? fCompositeShearScan(seg) : fSimpleShearScan(seg);
-  const scanI = isComposite ? scan.I_tr : scan.I;
+  let scan, scanI;
+  if (isDrawn) {
+    const ord = DA.scan.y.map((y, i) => i).sort((p, q) => DA.scan.y[p] - DA.scan.y[q]);
+    scan = { y_arr: ord.map(i => DA.scan.y[i]), QoB_arr: ord.map(i => DA.scan.QoB[i]) }; scanI = DA.I;
+  } else { scan = isComposite ? fCompositeShearScan(seg) : fSimpleShearScan(seg); scanI = isComposite ? scan.I_tr : scan.I; }
   // en la unión exacta de dos capas el barrido da b ambiguo (Q/b = 0): se toma el promedio de los vecinos
   const qob = (scan.QoB_arr || []).map((q, i, A) => (q === 0 && i > 0 && i < A.length - 1 && A[i - 1] > 0 && A[i + 1] > 0) ? (A[i - 1] + A[i + 1]) / 2 : q);
   const tauOf = i => scanI > 0 ? Math.abs(V) * qob[i] / scanI : 0;
@@ -538,6 +547,17 @@ function drawFlexSection(xPos) {
       if (d.h * sc > 16 && eTxt.length * 6.6 < d.w * sc + 30) o.push(Tx(cx + xc * sc, toY(yRef + y0 + d.h / 2) + 4, eTxt, { size: 11, fill: C.ink2, anchor: 'middle' }));
     });
     desc = 'compuesta · ' + layers.length + ' capa' + (layers.length === 1 ? '' : 's') + ' · ' + cmS(B_tot) + ' × ' + cmS(H_tot) + ' cm';
+  } else if (isDrawn) {
+    const pal = ['blue', 'orange', 'teal', 'purple', 'acc', 'red'], cs = seg.contours || [], xm = (DA.x0 + DA.x1) / 2;
+    const PX = x => cx + (x - xm) * sc;
+    const dep = cs.map((c, i) => { let d = 0, q = DA.parent[i]; while (q >= 0 && d < 50) { d++; q = DA.parent[q]; } return d; });
+    cs.map((c, i) => i).sort((p, q) => dep[p] - dep[q]).forEach(i => {
+      const c = cs[i], hole = c.mat === 'hueco', k = Math.max(0, fMats.findIndex(m => m.id === c.mat));
+      const fill = hole ? TH.c('bg2') : TH.rgba(pal[k % pal.length], 0.22), sw = hole ? 1.2 : 1.6, da = hole ? ' stroke-dasharray="4 3"' : '';
+      if (c.kind === 'circ') o.push(`<circle cx="${f1(PX(c.cx))}" cy="${f1(toY(c.cy))}" r="${f1(c.r * sc)}" fill="${fill}" stroke="${C.beam}" stroke-width="${sw}"${da}/>`);
+      else o.push(`<polygon points="${SG.polyline(c, Math.PI / 36).map(([x, y]) => f1(PX(x)) + ',' + f1(toY(y))).join(' ')}" fill="${fill}" stroke="${C.beam}" stroke-width="${sw}" stroke-linejoin="round"${da}/>`);
+    });
+    desc = 'dibujada · ' + cs.length + ' contorno' + (cs.length === 1 ? '' : 's') + ' · ' + cmS(B_tot) + ' × ' + cmS(H_tot) + ' cm';
   }
   // ancho abajo y alto a la izquierda
   const xL = cx - B_tot * sc / 2, xR = cx + B_tot * sc / 2;
@@ -580,9 +600,28 @@ function drawFlexSection(xPos) {
     else if (v < 0 && !fitL && sx0 + 8 + w < hi) put(sx0 + 8, y + 4, txt);
     else put(Math.max(lo + w / 2, Math.min(hi - w / 2, x)), y + (vert < 0 ? -9 : 17), txt, 'middle');
   };
-  const sTop = sigPts[sigPts.length - 1], sBot = sigPts[0];
+  let sTop = sigPts[sigPts.length - 1], sBot = sigPts[0];
+  if (isDrawn) {   // arriba y abajo: el material de mayor |σ| en la fibra extrema
+    const yT = DA.y1, yB = DA.y0, near = (y, v) => Math.abs(y - v) <= 1e-9 * Math.max(DA.H, 1e-9);
+    const tops = sigPts.filter((q, i) => i % 2 === 1 && near(q[0], yT)), bots = sigPts.filter((q, i) => i % 2 === 0 && near(q[0], yB));
+    if (tops.length) sTop = tops.reduce((p, q) => Math.abs(q[1]) > Math.abs(p[1]) ? q : p);
+    if (bots.length) sBot = bots.reduce((p, q) => Math.abs(q[1]) > Math.abs(p[1]) ? q : p);
+  }
   sigLab(sTop[0], fs(sTop[1]), sTop[1], -1);
   sigLab(sBot[0], fs(sBot[1]), sBot[1], 1);
+  let sigInner = null;   // dibujada: el mayor |σ| puede estar adentro (barras de acero)
+  if (isDrawn) {
+    const pk = sigPts.reduce((p, q) => Math.abs(q[1]) > Math.abs(p[1]) ? q : p);
+    if (Math.abs(pk[1]) > Math.max(Math.abs(sTop[1]), Math.abs(sBot[1])) * 1.0001) {
+      const yy = pk[0], mid = (DA.y0 + DA.y1) / 2, s1 = sigAt(yy, 1);
+      // el material de ese punto: el de n = σ / σ(n = 1)
+      const nPk = Math.abs(s1) > 0 ? pk[1] / s1 : 1;
+      const mm = DA.mats.reduce((p, q) => Math.abs(DA.nOf(q) - nPk) < Math.abs(DA.nOf(p) - nPk) ? q : p);
+      const mat = fMats.find(q => q.id === mm);
+      sigInner = { y: yy, v: pk[1], name: mat ? mat.name : '' };
+      sigLab(yy, fs(pk[1]), pk[1], yy > mid ? -1 : 1);
+    }
+  }
   const joints = [];
   if (isComposite) {
     for (let i = 1; i < sigPts.length - 1; i += 2) {
@@ -634,11 +673,13 @@ function drawFlexSection(xPos) {
   const parts = [`M = <b style="color:var(--blue)">${two('M', jump && jumpM, fMomentFromSI)} ${fMomentLabel()}</b>`, `V = <b style="color:var(--red)">${two('V', jump && jumpV, fForceFromSI)} ${fForceLabel()}</b>`];
   if (N_SI !== 0 || (jump && jumpN)) parts.push(`N = <b>${two('N', jump && jumpN, fForceFromSI)} ${fForceLabel()}</b>`);
   if (jump) parts.push(`<span class="stp-jump">salto en x (izquierda / derecha): se dibuja el lado ${side === 'L' ? 'izquierdo' : 'derecho'}, el de mayor |M|</span>`);
-  parts.push(`I${isComposite ? '*' : ''} = ${fmtSI(I * 1e8)} ${lenU}⁴` + (isComposite ? ` (E ref. ${nz(fmtSI(fEFromSI(props.E_ref || 1)))} ${fELabel()})` : ''), `A${isComposite ? '*' : ''} = ${fmtSI(props.A * 1e4)} ${lenU}²`, `ȳ = ${fmtSI((ycG - yRef) * 100)} ${lenU} desde abajo`);
+  const star = isComposite || (isDrawn && nMat > 1);
+  parts.push(`I${star ? '*' : ''} = ${fmtSI(I * 1e8)} ${lenU}⁴` + (star ? ` (E ref. ${nz(fmtSI(fEFromSI(props.E_ref || 1)))} ${fELabel()})` : ''), `A${star ? '*' : ''} = ${fmtSI(props.A * 1e4)} ${lenU}²`, `ȳ = ${fmtSI((ycG - yRef) * 100)} ${lenU} desde abajo`);
   if (joints.length) parts.push('σ en la unión: ' + joints.join(' · ') + ' ' + fStressLabel());
+  if (sigInner) parts.push(`σ máx ${fs(sigInner.v)} ${fStressLabel()}${sigInner.name ? ' en ' + sigInner.name.toLowerCase() : ''} a ${nz(fmtSI((sigInner.y - yRef) * 100))} ${lenU} de abajo`);
   if (tauInfo) parts.push(`τ máx = ${tauInfo} ${fStressLabel()}`);
   info.innerHTML = parts.map(t => `<span>${t}</span>`).join('') + '<span id="fSecRead" class="stp-read"></span>';
-  fSecDiagState = { xPos, seg, yRef, H_tot, sc, yBot, toY, sX, tx0, tW, tauMax, tauOf, scan, sigAt, nAt, isComposite, zS };
+  fSecDiagState = { xPos, seg, yRef, H_tot, sc, yBot, toY, sX, tx0, tW, tauMax, tauOf, scan, sigAt, nAt, isComposite: isComposite || isDrawn, zS };
   fAttachSecHover(host);
   } catch (e) { console.warn('drawFlexSection error:', e); }
 }
@@ -680,7 +721,7 @@ function fAttachSecHover(host) {
 // ── FLEXION INIT ──────────────────────────────────────────────
 function fInit() {
   fUndoStack.length = 0; fRedoStack.length = 0;
-  fSegs.length = 0; fLoads.length = 0; fSupports.length = 0; fSid=0; fLid=0; fSpId=0;
+  fSegs.length = 0; fLoads.length = 0; fSupports.length = 0; fSid=0; fLid=0; fSpId=0; fMats = [];
   const id = ++fSid;
   fSegs.push({ id, xa:0, xb:1.0, secType:'rect', b:0.05, h:0.10, d:0.05, E: 200e9 }); // E in Pa
   // Push initial load directly without undo hook (fInit clears stacks)
@@ -733,6 +774,7 @@ function fGetProjectData() {
   return {
     version: APP_VERSION,
     module: 'flexion',
+    ...(fMats && fMats.length && fSegs.some(q => q.secType === 'drawn') ? { mats: JSON.parse(JSON.stringify(fMats)) } : {}),
     segs: JSON.parse(JSON.stringify(fSegs)),
     loads: JSON.parse(JSON.stringify(fLoads)),
     supports: JSON.parse(JSON.stringify(fSupports)),
@@ -746,7 +788,9 @@ function fApplyProjectData(data) {
   const err = validateImport(data, ['segs', 'loads', 'supports']);
   if (err) { fShowErr(err); return false; }
   fPushUndo();
+  fMats = fSanitizeMats(data.mats);
   fSegs.length = 0;     safeObjArray(data, 'segs').forEach(sg => fSegs.push(sg));
+  fSegs.forEach(sg => { if (sg.secType === 'drawn') sg.contours = fSanitizeContours(sg.contours); });
   fLoads.length = 0;    safeObjArray(data, 'loads').forEach(l  => fLoads.push(l));
   fSupports.length = 0; safeObjArray(data, 'supports').forEach(sp => fSupports.push(sp));
   coerceNums(fSegs, ['xa', 'xb', 'b', 'h', 'd', 't', 'bf', 'tf', 'hw', 'tw', 'E', 'E2']);
@@ -773,6 +817,20 @@ function fApplyProjectData(data) {
   fUpdateUndoUI();
   setTimeout(() => { fDrawSegBar(); drawBeamDiagram(); fSolveUI(); }, 150);
   return true;
+}
+
+// Materiales y contornos leídos de un archivo o enlace: solo números y textos cortos
+function fSanitizeMats(ms) {
+  if (!Array.isArray(ms)) return [];
+  return ms.filter(m => m && typeof m === 'object' && parseInt(m.id, 10) > 0).slice(0, 50).map(m => ({
+    id: Math.max(1, parseInt(m.id, 10) || 0), name: String(m.name == null ? 'Material ' + m.id : m.name).slice(0, 40), E: +m.E || 0, alpha: isFinite(+m.alpha) ? +m.alpha : 12e-6, ref: !!m.ref }));
+}
+function fSanitizeContours(cs) {
+  if (!Array.isArray(cs)) return [];
+  const N = v => (isFinite(+v) ? +v : 0);
+  return cs.filter(c => c && typeof c === 'object').slice(0, 300).map((c, i) => c.kind === 'circ'
+    ? { id: i + 1, mat: c.mat === 'hueco' ? 'hueco' : +c.mat || 0, kind: 'circ', cx: N(c.cx), cy: N(c.cy), r: N(c.r) }
+    : { id: i + 1, mat: c.mat === 'hueco' ? 'hueco' : +c.mat || 0, kind: c.kind === 'rect' ? 'rect' : 'poly', pts: (Array.isArray(c.pts) ? c.pts : []).slice(0, 2000).map(q => q && +q.a ? { x: N(q.x), y: N(q.y), a: N(q.a) } : { x: N(q && q.x), y: N(q && q.y) }) });
 }
 
 function fShareLink() {
@@ -998,7 +1056,12 @@ function fRenderSummary(r) {
   } else {
     rows.push(['|σ|<sub>máx</sub>', `${sD} ${SU}`, XA(rs) + ' · fibra crítica, ' + (sigma_crit_nodes[is] >= 0 ? 'tracción' : 'compresión')]);
   }
-  rows.push(['|τ|<sub>máx</sub>', `${fmtSI(fStressFromSI(Math.abs(tau_max_elem[ru.i])))} ${SU}`, XA(ru) + ' · eje neutro (VQ/Ib)']);
+  // dónde está τ máx en la sección: en el eje neutro, salvo en una sección dibujada donde Q/b es mayor en otra altura
+  let tauWhere = 'eje neutro (VQ/Ib)';
+  { const xm = (xN[ru.i] + xN[ru.i + 1]) / 2, sg = fSegs.find(q => xm >= q.xa - 1e-9 && xm <= q.xb + 1e-9);
+    const da = sg && sg.secType === 'drawn' ? fSecProps(sg).drawn : null;
+    if (da && Math.abs(da.yQoB - da.ybar) > 1e-3 * da.H) tauWhere = `a ${fmtSI((da.yQoB - da.y0) * 100)} cm de abajo (VQ/Ib: ahí Q/b es mayor que en el eje neutro)`; }
+  rows.push(['|τ|<sub>máx</sub>', `${fmtSI(fStressFromSI(Math.abs(tau_max_elem[ru.i])))} ${SU}`, XA(ru) + ' · ' + tauWhere]);
   const NMax = N_elem_arr ? Math.max(0, ...Array.from(N_elem_arr).map(Math.abs)) : 0;
   if (NMax > 0) {
     const rN = elemMax(N_elem_arr), iN = rN.i;

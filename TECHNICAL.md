@@ -161,6 +161,18 @@ signo menos tipográfico y `m·10ⁿ` fuera de [1e-4, 1e7). `fmtX(v)` para posic
 `b_for_tau_max`, `H_tot`. Las compuestas (`fCompositeSecProps`) usan la sección transformada con la
 capa 0 como material de referencia: nᵢ = Eᵢ/E₀, A_tr = Σ nᵢ·Aᵢ, I_tr = Σ nᵢ·(Iᵢ + Aᵢ·dᵢ²).
 
+**Sección dibujada (Flexión)** — `js/seccion-geom.js` (motor, sin DOM, se prueba con node) y `js/seccion.js`
+(editor). Contornos en m: polígonos con tramos rectos o en arco (`a` = ángulo barrido del tramo) y círculos
+exactos; cada uno con un material (`fMats`, lista común con `{ id numérico, name, E, alpha, ref }`) o «hueco».
+Propiedades por el teorema de Green (A, ∫y dA, ∫y² dA…): Gauss-Legendre de 5 puntos, exacto en los tramos
+rectos; arcos en trozos de ≤ 15°. Un contorno dentro de otro reemplaza el material de esa zona (región =
+interior menos el de los hijos directos); se controla por franjas entre las alturas de quiebre que no haya
+cruces ni contornos que se pisen en parte. A* = Σ nᵢ·Aᵢ, ȳ, I* = Σ nᵢ·Iᵢ − A*·ȳ² con n = E/E_ref. σ se evalúa
+en las fibras extremas de cada material; τ = V·Q*(y)/(I*·b(y)) con b el ancho real con material a cada altura
+y Q* acumulado de arriba hacia abajo (cambio de variable coseno en cada franja: el ancho de un arco crece como
+√ en los extremos). Verificado contra las 10 tarjetas del tablero de geometrías (`etapa13/t_geom.js`).
+α por material se guarda, pero el cálculo térmico sigue usando el α de la carga.
+
 **Filas de segmentos de Flexión** (`fRenderSegs`, flexion-model.js): una fila `.ri.ri-seg` por tramo con
 fichas de sección (`fSegType`, con paso de Deshacer), x_f, dimensiones (unidad de sección), E e I, E·I solo
 de lectura. La compuesta muestra una miniatura SVG a escala (`fLayThumb`, colores del visor) y una tabla
