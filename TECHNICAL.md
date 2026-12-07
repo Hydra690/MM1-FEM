@@ -352,6 +352,11 @@ Las reacciones se muestran en valor absoluto con su sentido (texto o flecha en e
   `tests/bateria/README.md` compara referencia y resultado de la app (errores de 0,000 % en casi todos
   los casos; donde la resolución de la hoja tenía un error, la referencia es la solución exacta).
 - Los casos F-FC-* son verificaciones en forma cerrada con 2 a 4 elementos; A-HOL-* cubren holguras.
+- `tests/correr.html` + `tests/casos.js`: corredor en el navegador (iframe con la app). Cada comprobación es
+  `[magnitud, expresión evaluada en la app, referencia, tolerancia, valor de la app al armar la batería]`;
+  las ayudas viven en `__Q` (no pisan nombres de la app). Torsión: se calcula después de un `setTimeout`,
+  porque `tApplyProjectData` restituye los K en un `setTimeout(0)`; Flexión con `fSolve()` directo
+  (`fSolveUI` usa requestAnimationFrame). 136 comprobaciones (dic-2026: 136/136 en Chromium y WebKit).
 - La interfaz se prueba de forma automática en Chromium y en WebKit (WebKitGTK, el motor de Safari),
   en escritorio y a ancho de celular: carga de cada caso, cálculo sin errores, mismos resultados en
   ambos motores, enlace, Lectura en x, lámina PNG y PDF (con lectura del QR) y manual. Firefox y los

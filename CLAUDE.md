@@ -20,6 +20,7 @@ node --check js/flexion-model.js
 node --check js/flexion-solve.js
 node --check js/flexion-view.js
 # Battery of course exercises with references: tests/bateria/*.json (see tests/bateria/README.md)
+# All checks in the browser: tests/correr.html (cases and tolerances in tests/casos.js; must stay 136/136)
 node --check js/axial.js
 node --check js/main.js
 ```

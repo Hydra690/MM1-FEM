@@ -51,6 +51,13 @@ La versión se cambia en `APP_VERSION` (`js/shared.js`) y, a mano, en tres lugar
 tabla de `tests/bateria/README.md` compara la referencia con lo que da la app. Cada archivo se abre
 desde **Abrir** en la app.
 
+`tests/correr.html` corre todas las comprobaciones en el navegador: abrí
+`https://mm1fem.netlify.app/tests/correr.html` (o la copia local servida por HTTP, p. ej.
+`python -m http.server` y `http://localhost:8000/tests/correr.html`). Carga cada caso en la app, calcula y
+compara con la referencia: la batería (también contra el valor que daba la app al armarla, para detectar
+cualquier número que cambie), las fórmulas cerradas, A-RES-01 y los 18 ejemplos de la galería. Los casos y
+las tolerancias están en `tests/casos.js`. Lo que el navegador tenía guardado se restituye al terminar.
+
 ## Documentación
 
 - [TECHNICAL.md](TECHNICAL.md): documentación técnica (arquitectura, solvers, unidades, signos,

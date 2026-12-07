@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MM1 Libre · pruebas</title>
+<style>
+  body { font: 14px/1.45 system-ui, sans-serif; margin: 16px; background: #f6f5f1; color: #1a1c1e; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: #5c6166; margin: 0 0 12px; }
+  #estado { font-weight: 600; padding: 8px 12px; border-radius: 6px; background: #e8e6df; display: inline-block; margin-bottom: 12px; }
+  #estado.ok { background: #d7eedb; color: #1d5e2b; } #estado.mal { background: #f6d8d5; color: #8a1f14; }
+  button { font: inherit; padding: 6px 12px; margin-right: 6px; }
+  table { border-collapse: collapse; width: 100%; background: #fff; margin: 6px 0 18px; }
+  th, td { border-bottom: 1px solid #e3e1da; padding: 4px 8px; text-align: left; vertical-align: top; }
+  th { background: #efede6; font-weight: 600; font-size: 12px; }
+  td.n { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  tr.FALLA td, tr.ERROR td { background: #fbe9e7; } tr.CAMBIO td { background: #fff4d6; }
+  .tag { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; }
+  .tag.OK { background: #d7eedb; color: #1d5e2b; } .tag.FALLA, .tag.ERROR { background: #f6d8d5; color: #8a1f14; } .tag.CAMBIO { background: #ffe9a8; color: #6b4b00; }
+  h2 { font-size: 15px; margin: 18px 0 2px; }
+  #app { width: 1280px; height: 800px; border: 1px solid #ccc; position: absolute; left: -10000px; top: 0; }
+  #app.ver { position: static; width: 100%; height: 600px; }
+</style>
+</head>
+<body>
+<h1>MM1 Libre · pruebas</h1>
+<p class="sub">Carga cada caso en la app (en el cuadro de abajo, oculto), calcula y compara con la referencia: batería de la cátedra y fórmulas cerradas (<code>bateria/</code>), un caso con resorte en una unión y los 18 ejemplos de la galería.
+  Lo que tenías guardado en este navegador se restituye al terminar.</p>
+<div id="estado">Preparando…</div><br>
+<button type="button" onclick="correr()">Volver a correr</button>
+<button type="button" onclick="document.getElementById('app').classList.toggle('ver')">Mostrar u ocultar la app</button>
+<div id="salida"></div>
+<iframe id="app" title="App en prueba"></iframe>
+<script src="casos.js"></script>
+<script>
+// Las magnitudes se comparan así: |app − ref| ≤ tol·|ref| (o ≤ tol.abs). Si la comprobación trae el
+// valor que daba la app al armar la batería, un cambio mayor que 1·10⁻⁵ relativo se marca «CAMBIÓ».
+const REG_TOL = 1e-5;
+const fmt = v => (typeof v === 'number' && isFinite(v)) ? (Math.abs(v) >= 1e5 || (Math.abs(v) < 1e-3 && v !== 0) ? v.toExponential(5) : +v.toPrecision(7) + '').replace('.', ',') : String(v);
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+
+function cargarApp() {
+  return new Promise(res => {
+    const f = document.getElementById('app');
+    f.onload = () => setTimeout(res, 400);
+    f.src = '../index.html';
+  });
+}
+
+function comparar(v, ref, tol) {
+  if (typeof v !== 'number' || !isFinite(v)) return false;
+  const lim = (tol && typeof tol === 'object') ? tol.abs : tol * Math.abs(ref);
+  return Math.abs(v - ref) <= lim + 1e-15;
+}
+
+async function correr() {
+  const t0 = performance.now();
+  const est = document.getElementById('estado'); est.className = ''; est.textContent = 'Corriendo…';
+  const out = document.getElementById('salida'); out.innerHTML = '';
+  // Guardar lo que el navegador tiene de la app (autoguardado, preferencias) para restituirlo
+  const guardado = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); guardado[k] = localStorage.getItem(k); }
+  const resumen = { total: 0, ok: 0, fallas: 0, cambios: 0, errores: [], filas: [] };
+  try {
+    await cargarApp();
+    const w = document.getElementById('app').contentWindow;
+    const errs = []; w.addEventListener('error', e => errs.push(e.message));
+    w.eval(AYUDAS);
+    const aplicar = w.eval(`(function (txt) { const d = JSON.parse(txt);
+      lastSolveData = null; fLastSolveData = null; eLastSolveData = null; bLastSolveData = null;
+      const m = d.module;
+      ({ torsion: tApplyProjectData, flexion: fApplyProjectData, axial: aApplyProjectData })[m](d);
+      switchModule(m); return m; })`);
+    // Como al abrir un enlace: la app restituye los K de Torsión en un setTimeout(0), así que se calcula después
+    const calcular = w.eval(`(function (m) { if (m === 'flexion') { _fSecCache = null; fSolve(); _fSecCache = null; } else ({ torsion: solve, axial: aSolve })[m](); })`);
+    const ejemplos = w.eval('EJEMPLOS'), ver = w.eval('APP_VERSION');
+    const grupos = [
+      ['Batería de la cátedra y fórmulas cerradas', CASOS_BATERIA.map(c => Object.assign({ src: 'bateria/' + c.id + '.json' }, c))],
+      ['Caso con resorte en una unión', CASOS_EXTRA],
+      ['Ejemplos resueltos de la galería', CASOS_EJEMPLOS.map(c => Object.assign({ ej: c.id }, c))],
+    ];
+    for (const [titulo, casos] of grupos) {
+      let html = `<h2>${titulo}</h2><table><tr><th>Caso</th><th>Magnitud</th><th>Referencia</th><th>App</th><th>Error</th><th>Antes</th><th></th></tr>`;
+      for (const c of casos) {
+        let txt;
+        if (c.ej) { const e = ejemplos.find(q => q.id === c.ej); const d = JSON.parse(JSON.stringify(e.data)); d.version = ver; txt = JSON.stringify(d); }
+        else txt = await (await fetch(c.src, { cache: 'no-store' })).text();
+        errs.length = 0;
+        let fallo = null;
+        try { const m = aplicar(txt); await new Promise(r => setTimeout(r, 30)); calcular(m); } catch (e) { fallo = e.message; }
+        await new Promise(r => setTimeout(r, 0));
+        const caja = ['errBox', 'fErrBox', 'aErrBox'].map(id => w.document.getElementById(id)).find(e => e && e.style.display === 'block' && e.textContent.trim());
+        if (caja) fallo = (fallo ? fallo + ' · ' : '') + 'la app avisa: ' + caja.textContent.trim();
+        if (errs.length) fallo = (fallo ? fallo + ' · ' : '') + errs.join(' · ');
+        if (fallo) resumen.errores.push(c.id + ': ' + fallo);
+        for (const [q, expr, ref, tol, antes] of c.checks) {
+          let v, st;
+          try { v = w.eval(expr); } catch (e) { v = 'error: ' + e.message; }
+          if (fallo || typeof v !== 'number') st = 'ERROR';
+          else if (!comparar(v, ref, tol)) st = 'FALLA';
+          else if (antes !== undefined && Math.abs(v - antes) > REG_TOL * Math.max(Math.abs(antes), 1e-12)) st = 'CAMBIO';
+          else st = 'OK';
+          resumen.total++;
+          if (st === 'OK') resumen.ok++; else if (st === 'CAMBIO') { resumen.ok++; resumen.cambios++; } else resumen.fallas++;
+          const err = (typeof v === 'number' && ref !== 0) ? (100 * Math.abs(v - ref) / Math.abs(ref)).toFixed(3).replace('.', ',') + ' %' : (typeof v === 'number' ? fmt(Math.abs(v - ref)) : '');
+          resumen.filas.push({ caso: c.id, q, ref, v, st, antes });
+          html += `<tr class="${st}"><td>${esc(c.id)}</td><td>${esc(q)}</td><td class="n">${fmt(ref)}</td><td class="n">${esc(fmt(v))}</td><td class="n">${err}</td><td class="n">${antes === undefined ? '' : fmt(antes)}</td><td><span class="tag ${st}">${st === 'CAMBIO' ? 'CAMBIÓ' : st}</span></td></tr>`;
+        }
+      }
+      out.insertAdjacentHTML('beforeend', html + '</table>');
+    }
+  } catch (e) {
+    resumen.errores.push('El corredor se detuvo: ' + e.message);
+  } finally {
+    localStorage.clear(); Object.entries(guardado).forEach(([k, v]) => localStorage.setItem(k, v));
+  }
+  const seg = ((performance.now() - t0) / 1000).toFixed(1).replace('.', ',');
+  const bien = resumen.fallas === 0 && resumen.errores.length === 0;
+  est.className = bien ? 'ok' : 'mal';
+  est.textContent = `${resumen.ok} / ${resumen.total} comprobaciones bien` + (resumen.cambios ? ` · ${resumen.cambios} cambiaron respecto de la batería original` : '') +
+    (resumen.errores.length ? ` · errores: ${resumen.errores.join(' | ')}` : '') + ` · ${seg} s`;
+  window.__RES = resumen;
+  return resumen;
+}
+correr();
+</script>
+</body>
+</html>
