@@ -107,17 +107,23 @@ function switchAxialSub(sub) {
   document.getElementById('aSubBtnBarras').className = 'sub-mod-btn' + (sub === 'barras' ? ' on' : '');
   document.getElementById('aEjesRes').style.display    = sub === 'ejes'   ? '' : 'none';
   document.getElementById('aBarrasRes').style.display  = sub === 'barras' ? '' : 'none';
+  { const has = sub === 'ejes' ? eLastSolveData : bLastSolveData;   // cada sub-pestaña con sus resultados o el estado vacío
+    document.getElementById('aEmptyState').style.display = has ? 'none' : '';
+    document.getElementById('aResContent').style.display = has ? '' : 'none'; }
   const sc = document.getElementById('eSchemeCard'), cv = document.getElementById('aTrussWrap');
   if (sc) sc.style.display = sub === 'ejes' ? '' : 'none';
   if (cv) cv.style.display = sub === 'barras' ? '' : 'none';
   aShowErr('');
   updateMobBar('a');
   setTimeout(() => { sub === 'ejes' ? eDrawDiagram() : bDrawTruss(); }, 60);
+  if (_aStale[sub]) { _aStale[sub] = false; setTimeout(() => aResolveOrClear(sub), 70); }   // datos cambiados por Abrir o Deshacer
 }
 
 // ── UNDO / REDO (covers both sub-modules via aGetProjectData) ──
 const _aUndo = createUndoManager({
   snapshot: () => JSON.stringify(aGetProjectData()),
+  // Si había resultados a la vista, se recalculan con los datos restituidos; los de la otra
+  // sub-pestaña quedan marcados y se recalculan al volver a ella
   restore:  snap => aApplyProjectData(JSON.parse(snap)),
   updateUI: (canU, canR) => {
     const u = document.getElementById('aUndoBtn'); if (u) u.disabled = !canU;
@@ -125,6 +131,16 @@ const _aUndo = createUndoManager({
   },
 });
 function aPushUndo()  { _aUndo.push(); }
+// Datos cambiados por Abrir, Deshacer, un enlace o un ejemplo: la sub-pestaña que tenía resultados
+// se vuelve a calcular (la visible enseguida; la otra, al volver a ella)
+const _aStale = { ejes: false, barras: false };
+function aResolveOrClear(sub) {
+  if (sub === 'ejes') eLastSolveData = null; else bLastSolveData = null;
+  try { sub === 'ejes' ? eSolve() : bSolve(); } catch (e) { aShowErr('Error interno: ' + (e.message || e)); }
+  const ok = sub === 'ejes' ? eLastSolveData : bLastSolveData;
+  if (!ok && sub === aCurSub) { document.getElementById('aEmptyState').style.display = ''; document.getElementById('aResContent').style.display = 'none'; }
+}
+let aSolvedSnap = { ejes: null, barras: null };   // datos con que se hizo el último cálculo de cada sub-pestaña (main.js: redibujar con otro tema)
 function aTrackEdit() { _aUndo.trackEdit(); }
 function aUndo()      { _aUndo.undo(); }
 function aRedo()      { _aUndo.redo(); }
@@ -1028,6 +1044,7 @@ function eSolve() {
   });
 
   eLastSolveData = { u, N, sig, eps, le, nEl, L, EAe, Ae_arr, X, springInfo, ends, reacA, reacB, contactInfo, bc };
+  try { aSolvedSnap.ejes = JSON.stringify(aGetProjectData()); } catch (e) { aSolvedSnap.ejes = null; }
   eShowResults(u, N, sig, eps, le, nEl, L, reacA, reacB, contactInfo, X, springInfo, ends);
 }
 
@@ -1997,6 +2014,7 @@ function bSolve() {
   });
 
   bLastSolveData={u,barForces,reactions};
+  try { aSolvedSnap.barras = JSON.stringify(aGetProjectData()); } catch (e) { aSolvedSnap.barras = null; }
   bShowResults(barForces,reactions,u);
   bDrawTruss(bLastSolveData);
 }
@@ -2444,9 +2462,11 @@ function aGetProjectData() {
 }
 
 // Apply a parsed axial project to state + UI. Assumes data is an object.
-function aApplyProjectData(data) {
+// quiet: sin marcar resultados para recalcular (main.js, al redibujar con otro tema)
+function aApplyProjectData(data, quiet) {
   data = sanitizeProject(data);   // como en Torsión: archivos, enlaces y autoguardado no pueden traer HTML ni ids armados
   if (data === null || typeof data !== 'object' || Array.isArray(data)) return;
+  if (!quiet) { _aStale.ejes = !!eLastSolveData; _aStale.barras = !!bLastSolveData; }
   const u=data.units||{};
   // Unknown unit codes (hand-edited file or damaged link) keep the current unit.
   if(isUnitKey(_aForce,u.aUnitForce))   aUnitForce =u.aUnitForce;
@@ -2482,6 +2502,7 @@ function aApplyProjectData(data) {
   bRenderNodes(); bRenderBars(); bRenderSupports(); bRenderLoads();
   if(data.sub) switchAxialSub(data.sub);
   aShowErr('');
+  if (!quiet && _aStale[aCurSub]) { _aStale[aCurSub] = false; const s = aCurSub; setTimeout(() => aResolveOrClear(s), 30); }
 }
 
 function aShareLink() {
@@ -2505,7 +2526,10 @@ function aLoadProject(file) {
         aShowErr('El archivo no contiene un proyecto válido.'); return;
       }
       { const mErr=moduleMismatch(data,'axial'); if(mErr){aShowErr(mErr); return;} }
+      aPushUndo();                 // lo anterior queda en Deshacer (como en Flexión, enlaces y ejemplos)
       aApplyProjectData(data);
+      _aStale[aCurSub] = false;
+      setTimeout(() => aResolveOrClear(aCurSub), 50);   // se calcula al abrir, como un enlace
     } catch(err){ aShowErr('Error al cargar: '+err.message); }
   };
   reader.readAsText(file);

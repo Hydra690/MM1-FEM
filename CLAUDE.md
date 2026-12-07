@@ -76,6 +76,22 @@ Each module is self-contained with its own state, DOM rendering, and solver. Mod
 
 Conversion helpers in `shared.js`: `u2si_moment(v)`, `si2u_stress(v)`, etc.
 
+### Results always match the data on screen (dic-2026)
+
+- **Abrir** (file), share link and example: the module is solved right after loading (Torsión waits for the
+  K fields, restored in a `setTimeout(0)`); Abrir leaves an undo step in all three modules.
+- **Deshacer / Rehacer:** if results were shown, they are recomputed with the restored data (`tResolveOrClear`,
+  `fResolveOrClear`, `aResolveOrClear(sub)`); if the restored data has an error, the message shows and the
+  empty state replaces the old results. Axial: `aApplyProjectData(data, quiet)` marks both sub-tabs with results
+  as `_aStale`; the visible one is recomputed at once, the other when `switchAxialSub` opens it (which also shows
+  each sub-tab's own results or the empty state).
+- Undo history starts empty in all three modules (`_tUndo.clear()`, `_aUndo.clear()`, `fClearUndo()` after
+  `restoreAutosaved()`).
+- **Theme / print / fonts redraw** (`redrawModule`): charts are rebuilt by solving again, but with the data of the
+  last solve (`tSolvedSnap`, `fSolvedSnap`, `aSolvedSnap[sub]`, saved by each solver): if the student edited
+  something without pressing Calcular, the old data is applied, solved and their data put back
+  (`_redrawSolved`), so a theme change never changes a result.
+
 ### FEM Solver
 
 **Torsion** (`torsion.js → solve()`): 1 DOF/node (angle φ). K is tridiagonal (`kd`/`ko`) and solved with `triSolve` (Thomas, O(n), relative pivot check → "mecanismo" message). Mesh `xN[]` with a node at every segment end, point torque and distributed-load edge (each interval split proportionally to its length; nothing is rounded to the nearest node). Element stiffness `k = 1/∫dx/GJ` (4-point Gauss, so tapered elements are exact enough), consistent load vector. T is recovered exactly at both ends of each element by element equilibrium (`TL = k·Δφ + f0`, `TR = k·Δφ − f1`) and τ with the end diameter; `T[e]`/`tau[e]` hold the critical end. Charts use a linear x axis with two points per element (jumps and linear variation show correctly); `tPointToElem()` maps a chart point to its element. `lastSolveData` = `{T, tau, GJe, le, nEl, L, xN, TL, TR, tauL, tauR, phi}`. Supports variable cross-section (tapered) and composite (bimaterial) shafts. `getGJ(x, L)` interpolates diameter linearly along a segment.

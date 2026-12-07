@@ -687,6 +687,7 @@ function fSolve() {
 
   // Store results
   fLastSolveData = { v_nodes, th_nodes, M_nodes, M_L, M_R, M_ext, V_nodes, M_elem, EIe, le, nEl, L, reactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, sigExt, tau_max_elem, xN: Float64Array.from(xN), xMMax };
+  fSolvedSnap = fSnapState();
 
   // Show results
   document.getElementById('fEmptyState').style.display = 'none';

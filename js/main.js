@@ -59,20 +59,33 @@ function switchModule(mod) {
 // ── TEMA (noche / día) ────────────────────────────────────────
 // Los colores de canvas y gráficos se leen al dibujar (TH.c / TH.rgba),
 // así que al cambiar de modo se vuelve a dibujar el módulo visible; los
-// ocultos quedan marcados y se redibujan al abrirlos. Volver a calcular
-// no cambia ningún resultado: solo repinta con la paleta nueva.
+// ocultos quedan marcados y se redibujan al abrirlos. Los resultados se
+// vuelven a dibujar calculando otra vez con los MISMOS datos del último
+// cálculo: si el alumno cambió algo sin tocar Calcular, se calcula con lo
+// anterior (guardado en t/f/aSolvedSnap) y después se le devuelven sus datos,
+// así cambiar de tema nunca cambia un resultado.
 const _themeStale = { torsion: false, flexion: false, axial: false };
+function _redrawSolved(cur, solved, apply, run) {
+  if (!solved || cur === solved) { run(); return; }
+  apply(solved); run(); apply(cur);
+}
+function _tApplyNow(snap) {   // como tApplyProjectData, pero con los K ya puestos (no espera el setTimeout)
+  const d = JSON.parse(snap); tApplyProjectData(d);
+  ['kA', 'kB'].forEach(k => { const el = document.getElementById(k === 'kA' ? 'iKA' : 'iKB'); if (el && d[k]) el.value = d[k]; });
+}
 function redrawModule(mod) {
   try {
     if (mod === 'torsion') {
       drawSegBar('cvSeg'); drawShaftDiagram();
-      if (lastSolveData) solve(); else drawSectionPanelEmpty();
+      if (lastSolveData) _redrawSolved(JSON.stringify(tGetProjectData()), tSolvedSnap, _tApplyNow, solve);
+      else drawSectionPanelEmpty();
     } else if (mod === 'flexion') {
       fDrawSegBar(); drawBeamDiagram();
-      if (fLastSolveData) fSolve();
+      if (fLastSolveData) _redrawSolved(fSnapState(), fSolvedSnap, fApplySnap, () => { _fSecCache = null; fSolve(); _fSecCache = null; });
     } else if (mod === 'axial') {
       aOnResize();
-      if (aCurSub === 'ejes' ? eLastSolveData : bLastSolveData) aSolve();
+      if (aCurSub === 'ejes' ? eLastSolveData : bLastSolveData)
+        _redrawSolved(JSON.stringify(aGetProjectData()), aSolvedSnap[aCurSub], s => aApplyProjectData(JSON.parse(s), true), aSolve);
     }
   } catch (e) { console.error(e); }
 }
@@ -127,6 +140,9 @@ function saveAllAutosave() {
   try { lsSave('axial',   aGetProjectData()); } catch (e) {}
 }
 restoreAutosaved();
+// Deshacer arranca vacío en los tres módulos (antes Torsión y Axial traían los pasos del ejemplo
+// inicial y Flexión, el del autoguardado: Deshacer volvía al ejemplo por defecto)
+try { _tUndo.clear(); _aUndo.clear(); fClearUndo(); } catch (e) {}
 
 // ── SHARE-LINK LOADING ────────────────────────────────────────
 // A #tz= / #fz= / #az= hash (compressed project, see shared.js) takes

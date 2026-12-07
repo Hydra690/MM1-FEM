@@ -686,6 +686,7 @@ function createUndoManager({ snapshot, restore, updateUI, max = 60 }) {
       restore(redoStack.pop());
       refresh();
     },
+    clear() { clearTimeout(timer); preEdit = null; undoStack.length = 0; redoStack.length = 0; refresh(); },
     refresh,
   };
 }

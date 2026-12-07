@@ -21,20 +21,29 @@ const charts = {};
 const selectedPoints = {};
 
 // Last solve result — needed to redraw section panel on click
-let lastSolveData = null;  // { T, tau, GJe, le, phi, nEl, L }
+let lastSolveData = null;
+let tSolvedSnap = null;   // datos con que se hizo el último cálculo (main.js: redibujar con otro tema)  // { T, tau, GJe, le, phi, nEl, L }
 
 // State for interactive τ(r) diagram hover/click
 
 // ── UNDO / REDO ───────────────────────────────────────────────
 const _tUndo = createUndoManager({
   snapshot: () => JSON.stringify(tGetProjectData()),
-  restore:  snap => tApplyProjectData(JSON.parse(snap)),
+  // Si había resultados a la vista, se recalculan con los datos restituidos (los K vuelven en un setTimeout(0))
+  restore:  snap => { const had = !!lastSolveData; tApplyProjectData(JSON.parse(snap)); if (had) setTimeout(tResolveOrClear, 30); },
   updateUI: (canU, canR) => {
     const u = document.getElementById('tUndoBtn'); if (u) u.disabled = !canU;
     const r = document.getElementById('tRedoBtn'); if (r) r.disabled = !canR;
   },
 });
 function tPushUndo()  { _tUndo.push(); }
+// Después de Abrir o Deshacer: se calcula con los datos nuevos; si tienen un error, se ve el
+// mensaje y no quedan a la vista los resultados del modelo anterior
+function tResolveOrClear() {
+  lastSolveData = null;
+  try { solve(); } catch (e) { showErr('Error interno: ' + (e.message || e)); }
+  if (!lastSolveData) { document.getElementById('emptyState').style.display = ''; document.getElementById('resContent').style.display = 'none'; }
+}
 function tTrackEdit() { _tUndo.trackEdit(); }
 function tUndo()      { _tUndo.undo(); }
 function tRedo()      { _tUndo.redo(); }
@@ -1226,6 +1235,7 @@ function solve() {
 
   // ── Store solve results and draw section panel at τ_max ───────
   lastSolveData = { T, tau, GJe, le, nEl, L, xN: Float64Array.from(xN), TL, TR, tauL, tauR, phi: Float64Array.from(phi), tauIdx, reacA, reacB, bc };
+  try { tSolvedSnap = JSON.stringify(tGetProjectData()); } catch (e) { tSolvedSnap = null; }
   tDiscAfterSolve(tauIdx);
   // Reset selected points so we start fresh at τ_max location
   Object.keys(selectedPoints).forEach(k => delete selectedPoints[k]);
@@ -2416,7 +2426,10 @@ function tLoadProject(file) {
       if (mErr) { showErr(mErr); return; }
       const vErr = validateImport(data, ['segs', 'loads']);
       if (vErr) { showErr(vErr); return; }
+      tPushUndo();                 // lo anterior queda en Deshacer (como en Flexión, enlaces y ejemplos)
       tApplyProjectData(data);
+      setTimeout(tResolveOrClear, 50);   // se calcula al abrir, como un enlace
+
     } catch(err) {
       showErr('Error al cargar: ' + err.message);
     }

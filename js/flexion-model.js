@@ -22,6 +22,7 @@ const fCharts = {};
 const fSelectedPoints = {};
 let fLastClickedChart = null;
 let fLastSolveData = null;
+let fSolvedSnap = null;   // datos con que se hizo el último cálculo (main.js: redibujar con otro tema)
 let fLastSecData   = null;  // stores geometry for hover interaction on σ(y)
 let _fSecCache     = null;  // per-solve cache for fSecProps (keyed by segment id)
 let fRasYcut     = null;   // y from bottom of section (m); null = not set
@@ -97,6 +98,7 @@ function fUndo() {
   fRedoStack.push(fSnapState());
   fApplySnap(fUndoStack.pop());
   fUpdateUndoUI();
+  _fResolveAfterRestore();
 }
 
 function fRedo() {
@@ -104,7 +106,24 @@ function fRedo() {
   fUndoStack.push(fSnapState());
   fApplySnap(fRedoStack.pop());
   fUpdateUndoUI();
+  _fResolveAfterRestore();
 }
+
+// Si había resultados a la vista, se recalculan con los datos restituidos (sin cambiar de pestaña en el celular)
+function _fResolveAfterRestore() {
+  if (!fLastSolveData) return;
+  setTimeout(fResolveOrClear, 90);
+}
+// Si los datos restituidos tienen un error, se ve el mensaje y no quedan resultados de otro modelo
+function fResolveOrClear() {
+  fLastSolveData = null;
+  try { _fSecCache = null; fSolve(); }
+  catch (err) { fShowErr('Error interno: ' + (err.message || err)); }
+  finally { _fSecCache = null; }
+  if (!fLastSolveData) { document.getElementById('fEmptyState').style.display = ''; document.getElementById('flexResContent').style.display = 'none'; }
+  try { fUpdateMobBar(); } catch (e) {}
+}
+function fClearUndo() { clearTimeout(_fEditTimer); _fPreEditSnap = null; fUndoStack.length = 0; fRedoStack.length = 0; fUpdateUndoUI(); }
 
 function fUpdateUndoUI() {
   const u = document.getElementById('fUndoBtn');
