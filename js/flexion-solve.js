@@ -83,7 +83,7 @@ const _F_SEC_FIELDS = {
 };
 _F_SEC_FIELDS.Tsec = _F_SEC_FIELDS.Tinv = _F_SEC_FIELDS.Isym;
 function fValidate(L) {
-  const fx = v => `${fSpanFromSI(v).toFixed(3)} ${fUnitSpan}`;
+  const fx = v => `${fmtX(fSpanFromSI(v))} ${fUnitSpan}`;
   for (let i = 0; i < fSegs.length; i++) {
     const s = fSegs[i], p = `Segmento ${i + 1}`, st = s.secType || 'rect';
     if (!_F_SEC_FIELDS[st]) return `${p}: tipo de sección desconocido ("${st}").`;
@@ -134,7 +134,7 @@ function fSolve() {
   const L = fGetL(), nps = fGetN();
 
   if (!L||L<=0)          { fShowErr('Longitud inválida.'); return; }
-  if (!fSegs.length)     { fShowErr('Define al menos un segmento.'); return; }
+  if (!fSegs.length)     { fShowErr('Definí al menos un segmento.'); return; }
   if (!fSupports.length) { fShowErr('Agregá al menos un apoyo.'); return; }
   // Desplazamiento impuesto en un apoyo (asentamiento, giro, tensor acortado): también carga la viga
   const hasImposed = fSupports.some(sp => Math.abs(+sp.deltaV || 0) > 1e-14 || Math.abs(+sp.deltaTheta || 0) > 1e-14);
@@ -151,7 +151,7 @@ function fSolve() {
   for (let i=0;i<fSegs.length;i++) {
     const EI = fGetEI2(fSegs[i]);
     if (!isFinite(EI) || EI <= 0) {
-      fShowErr(`Segmento ${i+1}: rigidez EI inválida. Verifica el módulo E y las dimensiones de la sección.`);
+      fShowErr(`Segmento ${i+1}: rigidez EI inválida. Verificá el módulo E y las dimensiones de la sección.`);
       return;
     }
   }
@@ -179,16 +179,6 @@ function fSolve() {
     return;
   }
 
-  // Validate load positions (point loads and moments)
-  for (const l of fLoads) {
-    if (l.tipo==='pun'||l.tipo==='mom') {
-      const xL = +l.x||0;
-      if (xL < -1e-9 || xL > L+1e-9) {
-        fShowErr(`Carga en x=${xL.toFixed(3)} m está fuera de la viga [0, ${L.toFixed(3)} m].`);
-        return;
-      }
-    }
-  }
 
   // ── Malla: nodo en cada apoyo, carga puntual, momento, borde de segmento y borde de
   //    carga repartida (nada se "redondea" al nodo más cercano); cada tramo entre esos
@@ -363,16 +353,16 @@ function fSolve() {
     if (fixedDofs.length < 2 && rawSprings.length === 0)
       fShowErr('Estructura inestable: la viga necesita al menos 2 restricciones rígidas para eliminar los modos de cuerpo rígido (traslación y rotación).');
     else if (fixedDofs.length === 0 && rawSprings.length > 0)
-      fShowErr('Estructura apoyada solo en resortes: la rigidez combinada es insuficiente. Aumenta las constantes de resorte o agrega un apoyo rígido.');
+      fShowErr('Estructura apoyada solo en resortes: la rigidez combinada es insuficiente. Aumentá las constantes de resorte o agregá un apoyo rígido.');
     else
-      fShowErr('Estructura inestable o mal condicionada. Verifica que los apoyos estén dentro de la viga y no haya segmentos superpuestos.');
+      fShowErr('Estructura inestable o mal condicionada. Verificá que los apoyos estén dentro de la viga y no haya segmentos superpuestos.');
     return;
   }
 
   // Post-solve sanity check: catch near-singular (extreme or NaN displacements)
   const maxDefl = u_vec.reduce((m, v, i) => i%2===0 ? Math.max(m, Math.abs(v)) : m, 0);
   if (!isFinite(maxDefl) || maxDefl > 1e5) {
-    fShowErr('Resultado inválido: deflexión extrema detectada (posible mecanismo). Verifica que la viga tenga restricciones suficientes en ambos extremos.');
+    fShowErr('Resultado inválido: deflexión extrema detectada (posible mecanismo). Verificá que la viga tenga restricciones suficientes en ambos extremos.');
     return;
   }
 
@@ -548,7 +538,7 @@ function fSolve() {
   const hasRestrictU  = fSupports.some(s => s.restrictU);
 
   if (hasAxialLoads && !hasRestrictU) {
-    fShowErr('Sistema axial inestable: activa "↔ u=0" en al menos un apoyo para equilibrar las cargas axiales.');
+    fShowErr('Sistema axial inestable: activá «↔ u = 0» en al menos un apoyo para equilibrar las cargas axiales.');
     return;
   }
 

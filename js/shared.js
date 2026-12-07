@@ -201,14 +201,7 @@ function parseSci(raw) {
 
 function fmtSciPreview(v) {
   if (isNaN(v)) return '?';
-  if (v === 0) return '0';
-  const abs = Math.abs(v);
-  if (abs >= 1e6 || (abs < 1e-3 && abs > 0)) {
-    return v.toExponential(2);
-  }
-  // show up to 4 sig figs
-  const s = +v.toPrecision(4);
-  return String(s);
+  return fmtSI(v);   // coma decimal y m·10ⁿ, como el resto de la app (antes «2.00e-5»)
 }
 
 // Build a scientific-aware text input that stores its parsed value onchange.
@@ -358,18 +351,18 @@ function vFinite(obj, keys, prefix) {
   return '';
 }
 // Posición puntual dentro de [0, L]; fx(x) da el texto de x con su unidad.
-function vPoint(x, L, prefix, fx = v => `${(+v).toFixed(3)} m`) {
+function vPoint(x, L, prefix, fx = v => `${fmtX(+v)} m`) {
   if (!isNum(x)) return `${prefix}: la posición x no es un número válido.`;
   const tol = 1e-6 * L;
-  if (+x < -tol || +x > L + tol) return `${prefix}: x = ${fx(+x)} está fuera del elemento [0, ${fx(L)}].`;
+  if (+x < -tol || +x > L + tol) return `${prefix}: x = ${fx(+x)} está fuera del elemento [0; ${fx(L)}].`;
   return '';
 }
 // Tramo [xa, xb] dentro de [0, L] y con xb > xa.
-function vSpan(l, L, prefix, fx = v => `${(+v).toFixed(3)} m`) {
+function vSpan(l, L, prefix, fx = v => `${fmtX(+v)} m`) {
   if (!isNum(l.xa) || !isNum(l.xb)) return `${prefix}: x inicio y x fin deben ser números.`;
   const tol = 1e-6 * L, xa = +l.xa, xb = +l.xb;
   if (!(xb - xa > tol)) return `${prefix}: x fin debe ser mayor que x inicio.`;
-  if (xa < -tol || xb > L + tol) return `${prefix}: el tramo [${fx(xa)}, ${fx(xb)}] se sale del elemento [0, ${fx(L)}].`;
+  if (xa < -tol || xb > L + tol) return `${prefix}: el tramo [${fx(xa)}; ${fx(xb)}] se sale del elemento [0; ${fx(L)}].`;
   return '';
 }
 // Número de elementos de un <input>: entero entre el mínimo del campo y un tope (1000 por

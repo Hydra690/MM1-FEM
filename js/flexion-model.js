@@ -493,7 +493,7 @@ function fGetN() { return clampN(document.getElementById('fN'), 40); }
 // Update the readonly L display
 function fUpdateLDisplay() {
   const el = document.getElementById('fL');
-  if (el) el.value = fGetL().toFixed(4) + ' m';
+  if (el) el.value = fmtX(fSpanFromSI(fGetL())) + ' ' + fUnitSpan;
 }
 
 // ── FLEXION SEGMENTS ──────────────────────────────────────────
@@ -1692,7 +1692,7 @@ function fDrawSegBar() {
   ctx.fillStyle = TH.rgba('txt',0.22);
   ctx.font = '8px Geist Mono,monospace';
   ctx.textAlign = 'left';  ctx.fillText('0', 2, H - 3);
-  ctx.textAlign = 'right'; ctx.fillText('L=' + L.toFixed(2) + 'm', W - 2, H - 3);
+  ctx.textAlign = 'right'; ctx.fillText('L = ' + fmtX(fSpanFromSI(L)) + ' ' + fUnitSpan, W - 2, H - 3);
 }
 
 // ── FLEXION LOADS ─────────────────────────────────────────────

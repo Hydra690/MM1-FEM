@@ -849,7 +849,7 @@ function fShareLink() {
 
 // ── EXPORTAR RESULTADOS (CSV) ─────────────────────────────────
 function fExportCSV() {
-  if (!fLastSolveData) { fShowErr('Calcula primero para exportar resultados.'); setTimeout(() => fShowErr(''), 3500); return; }
+  if (!fLastSolveData) { fShowErr('Calculá primero para exportar resultados.'); setTimeout(() => fShowErr(''), 3500); return; }
   const d = fLastSolveData, nN = d.nEl + 1;
   const header = ['x [m]', `v [${fDeflLabel()}]`, 'theta [mrad]', `M [${fMomentLabel()}]`, `sigma [${fStressLabel()}]`];
   const rows = [];
@@ -867,7 +867,7 @@ function fExportCSV() {
 
 // ── EXPORTAR RESULTADOS (PNG) ─────────────────────────────────
 function fExportPNG() {
-  if (!fLastSolveData) { fShowErr('Calcula primero para exportar resultados.'); setTimeout(() => fShowErr(''), 3500); return; }
+  if (!fLastSolveData) { fShowErr('Calculá primero para exportar resultados.'); setTimeout(() => fShowErr(''), 3500); return; }
   const L = fLastSolveData.L || 0;
   exportResultsPNG({
     title: `MM1 Libre v${APP_VERSION} — Flexión Simple FEM`,
@@ -1058,7 +1058,8 @@ function fRenderSummary(r) {
   // con un solo apoyo que gira y el máximo justo ahí, la fila diría lo mismo dos veces
   if (thSup.length && !(thSup.length === 1 && thAtMax)) {
     const sgn = v => (v > 0 ? '+' : '') + fmtSI(v);
-    const tv = thSup.map(s => th_nodes[fNodeNear(+s.x)] * 1000);
+    const thRef = Math.max(...Array.from(th_nodes).map(Math.abs));   // ruido de redondeo (p. ej. 0 por simetría) → 0
+    const tv = thSup.map(s => { const t = th_nodes[fNodeNear(+s.x)]; return Math.abs(t) < 1e-9 * thRef ? 0 : t * 1000; });
     const lbl = thSup.map(s => names.get(s.id));
     // con varios apoyos la unidad va en la nota: la columna de valores queda angosta
     rows.push([lbl.map(n => `θ<sub>${n}</sub>`).join(' / '), thSup.length === 1 ? `${sgn(tv[0])} mrad` : tv.map(sgn).join(' / '),

@@ -115,7 +115,7 @@ function delSeg(id) {
 function updateLDisplay() {
   const el = document.getElementById('iL');
   if (!el) return;
-  el.value = iL().toFixed(4) + ' m';
+  el.value = fmtX(iL()) + ' m';
 }
 
 function handleLengthChange() {
@@ -1122,8 +1122,8 @@ function solve() {
   const u = currentUnits;
 
   if (!L || L <= 0) { showErr('Longitud inválida.'); return; }
-  if (!segs.length) { showErr('Define al menos un segmento.'); return; }
-  if (!loads.length) { showErr('Agrega al menos una carga.'); return; }
+  if (!segs.length) { showErr('Definí al menos un segmento.'); return; }
+  if (!loads.length) { showErr('Agregá al menos una carga.'); return; }
 
   // Validate hollow and composite sections
   for (let i = 0; i < segs.length; i++) {
@@ -2432,7 +2432,7 @@ function tLoadProject(file) {
 
 // ── EXPORT PNG ────────────────────────────────────────────────
 function tExportCSV() {
-  if (!lastSolveData) { showErr('Calcula primero para exportar resultados.'); setTimeout(() => showErr(''), 3500); return; }
+  if (!lastSolveData) { showErr('Calculá primero para exportar resultados.'); setTimeout(() => showErr(''), 3500); return; }
   const u = currentUnits;
   const { nEl, xN, TL, TR, tauL, tauR } = lastSolveData;
   const header = ['x [m]', `T [${u.unitMoment}]`, `tau_max [${u.unitStress}]`];
@@ -2445,11 +2445,11 @@ function tExportCSV() {
 }
 
 function tExportPNG() {
-  if (!lastSolveData) { showErr('Calcula primero para exportar resultados.'); setTimeout(() => showErr(''), 3500); return; }
+  if (!lastSolveData) { showErr('Calculá primero para exportar resultados.'); setTimeout(() => showErr(''), 3500); return; }
   const L = lastSolveData.L || 0;
   exportResultsPNG({
     title: `MM1 Libre v${APP_VERSION} — Torsión FEM`,
-    subtitle: `L = ${L.toFixed(4)} m  ·  ${segs.length} segmento(s)  ·  ${loads.length} carga(s)  ·  BC: ${iBC()}`,
+    subtitle: `L = ${fmtX(L)} m  ·  ${segs.length} segmento(s)  ·  ${loads.length} carga(s)  ·  BC: ${iBC()}`,
     accent: TH.c('acc'),
     diagramId: 'tShaft', diagramH: (() => { const sv = document.querySelector('#tShaft svg'); const vb = sv && (sv.getAttribute('viewBox') || '').split(/\s+/).map(Number); return vb && vb[2] ? Math.round(900 * vb[3] / vb[2]) : 160; })(),
     chartIds: ['cT','cPhi','cTau','cQ','cGJ'], charts,
