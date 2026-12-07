@@ -1407,11 +1407,9 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
     grid: { color: TH.rgba('txt',0.03) },
     ticks: { color: TH.c('txt4'), font: { family: 'Geist Mono', size: 10 }, maxTicksLimit: 5 }
   };
-  if (relRange < 0.001 && yAbs > 1e-30) {
-    const span = Math.max(yAbs * 0.05, 1e-6);
-    yConfig.min = yMid - span;
-    yConfig.max = yMid + span;
-    yConfig.ticks.callback = v => parseFloat(v.toPrecision(6));
+  if (relRange < 0.001 && yAbs > 1e-30) {   // casi constante: desde 0 hasta el valor + 15 % (el ruido no se ve; marcas con coma)
+    yConfig.min = Math.min(0, yMin * 1.15);
+    yConfig.max = Math.max(0, yMax * 1.15);
   }
 
   eCharts[id] = new DGChart(cvs, {

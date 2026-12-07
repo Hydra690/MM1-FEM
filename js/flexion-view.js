@@ -65,7 +65,7 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
   const yAbs=Math.max(Math.abs(yMid),Math.abs(yMax),Math.abs(yMin));
   const relRange=yAbs>1e-30?(yMax-yMin)/yAbs:0;
   const yConfig={grid:{color:TH.rgba('txt',0.03)},ticks:{color:TH.c('txt4'),font:{family:'Geist Mono,monospace',size:10},maxTicksLimit:5}};
-  if(relRange<0.001&&yAbs>1e-30){const span=Math.max(yAbs*0.05,1e-6);yConfig.min=yMid-span;yConfig.max=yMid+span;yConfig.ticks.callback=v=>parseFloat(v.toPrecision(6));}
+  if(relRange<0.001&&yAbs>1e-30){yConfig.min=Math.min(0,yMin*1.15);yConfig.max=Math.max(0,yMax*1.15);}   // casi constante: desde 0 (el ruido no se ve), marcas con coma (draw.js)
   if(reverseY) yConfig.reverse = true;
   if(includeZero){
     yConfig.min = Math.min(0, yMin);   // hard floor at 0
@@ -98,7 +98,7 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
         tooltip:{enabled:true,backgroundColor:TH.c('bg3'),borderColor:TH.rgba('txt',0.07),borderWidth:1,titleColor:TH.c('txt3'),bodyColor:TH.c('txt'),
           titleFont:{family:'Geist Mono',size:10},bodyFont:{family:'Geist Mono',size:12},
           callbacks:{title:items=>`x = ${fmtSI(items[0].parsed.x,4,4)} m`,label:c=>`y = ${fmtSI(c.parsed.y)} ${yLbl}`}}},
-      scales:{x:{type:'linear',min:+labels[0],max:+labels[labels.length-1],grid:{color:TH.rgba('txt',0.03)},ticks:{color:TH.c('txt4'),font:{family:'Geist Mono,monospace',size:10},maxTicksLimit:6,callback:v=>fmtSI(+v,4,2)}},y:yConfig}
+      scales:{x:{type:'linear',min:+labels[0],max:+labels[labels.length-1],grid:{color:TH.rgba('txt',0.03)},ticks:{color:TH.c('txt4'),font:{family:'Geist Mono,monospace',size:10},maxTicksLimit:6,callback:v=>fmtX(+v)}},y:yConfig}
     }
   });
   chart._args = [id, labels, data, color, yLbl, stepped, dec, reverseY, tension, includeZero];

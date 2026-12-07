@@ -898,13 +898,12 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
             color: TH.c('txt4'),
             font: { family: 'Geist Mono', size: 10 },
             maxTicksLimit: 6,
-            callback: v => fmtSI(+v, 4, 2)
+            callback: v => fmtX(+v)
           }
         },
         y: (() => {
-          // If data is nearly constant (relative range < 0.1%), Chart.js zooms in
-          // so much that floating-point noise looks like a wave. Fix: force a
-          // minimum axis span of 5% of |mean| so the chart always looks flat.
+          // Casi constante (rango relativo < 0,1 %): eje desde 0 hasta el valor + 15 %, así
+          // el ruido de redondeo no se ve como una onda y el rayado llega a 0 (como un diagrama)
           const yMin = Math.min(...data);
           const yMax = Math.max(...data);
           const yMid = (yMin + yMax) / 2;
@@ -921,15 +920,9 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
             }
           };
 
-          // Nearly constant: force a readable fixed span (5% of |mean|, min 1e-6)
           if (relRange < 0.001 && yAbs > 1e-30) {
-            const span = Math.max(yAbs * 0.05, 1e-6);
-            yConfig.min = yMid - span;
-            yConfig.max = yMid + span;
-            // Round tick labels to 3 significant figures so axis isn't 499.9999...
-            yConfig.ticks.callback = function(v) {
-              return parseFloat(v.toPrecision(6));
-            };
+            yConfig.min = Math.min(0, yMin * 1.15);
+            yConfig.max = Math.max(0, yMax * 1.15);
           }
 
           return yConfig;
