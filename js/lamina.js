@@ -615,11 +615,22 @@ const LAM = (() => {
       const marks = [];
       pieces.ch.forEach(({ c, chart }, j) => {
         const col = palTo[c.col] || C.ink;
-        o.push(T(x + 2, cy + 11, esc(c.title), { fam: 'osi', size: 12, fill: col, ls: 0.3 }) + T(x + 6 + tw(c.title, 'osi', 12) + 0.3 * c.title.length + 6, cy + 11, esc(c.unit), { fam: 'mono', size: 10.5, fill: C.ink3 }));
-        cy += TITLE;
-        // sin la selección de pantalla (línea, punto y globo de la lectura en x)
+        // sin la selección de pantalla (línea, punto y globo de la lectura en x). El rótulo resaltado del
+        // máximo (recuadro opaco) tapa la forma de un diagrama bajo: en la hoja va en la línea del título
+        // y en la curva queda solo su punto.
         const an = chart.options.plugins.annotation, keep = an.annotations;
-        const clean = {}; Object.keys(keep).forEach(kk => { if (!/^sel/.test(kk) && !/^selected/.test(kk)) clean[kk] = keep[kk]; });
+        const clean = {}; let maxTxt = '';
+        Object.keys(keep).forEach(kk => {
+          if (/^sel/.test(kk) || /^selected/.test(kk)) return;
+          const a = keep[kk];
+          if (a && a.type === 'point' && a.label && a.label.hl && a.label.display !== false && a.label.content) {
+            maxTxt = Array.isArray(a.label.content) ? a.label.content.join(' · ') : String(a.label.content);
+            clean[kk] = Object.assign({}, a, { label: Object.assign({}, a.label, { display: false }) });
+          } else clean[kk] = a;
+        });
+        o.push(T(x + 2, cy + 11, esc(c.title), { fam: 'osi', size: 12, fill: col, ls: 0.3 }) + T(x + 6 + tw(c.title, 'osi', 12) + 0.3 * c.title.length + 6, cy + 11, esc(c.unit), { fam: 'mono', size: 10.5, fill: C.ink3 }));
+        if (maxTxt) o.push(T(x + w - 2, cy + 11, esc(maxTxt), { fam: 'mono', size: 10.5, fill: col, anchor: 'end' }));
+        cy += TITLE;
         an.annotations = clean;
         let mk;
         try { mk = withPalette(mode, () => chart._markup(w, hc, true)); } finally { an.annotations = keep; }
