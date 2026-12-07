@@ -28,7 +28,7 @@ de Mecánica de Materiales I (FIUNA). Tres módulos conmutables: **Torsión**, *
 ```
 index.html            (~1010 líneas) Estructura de los tres módulos, encabezado y manual de uso
 manifest.webmanifest  Nombre, colores e íconos de la app
-css/style.css         (~1980 líneas) Estilos; tokens de color de los modos noche, día y papel
+css/style.css         (~2030 líneas) Estilos; tokens de color de los modos noche, día (cuaderno) y papel
 js/theme.js           (~55)   Modo noche/día y lectura de los tokens de color (TH)
 js/draw.js            (~550)  DGChart (diagramas SVG) y DGSym (símbolos y rótulos de los esquemas)
 js/shared.js          (~920)  Utilidades comunes: versión, unidades, notación científica, evalExpr,
@@ -75,7 +75,9 @@ menú de Exportar suma *Manual de uso* y *Apoyar el proyecto*.
 **Colores.** Nunca se escriben colores en JS: `TH.c(nombre)` y `TH.rgba(nombre, a)` leen los tokens
 de `style.css` (`--bg…`, `--txt…`, `--acc`, y uno por magnitud: `--red` V/τ/σ, `--blue` M/T/N,
 `--green` θ/φ, `--purple` v/u, `--teal` cargas, `--orange` temperatura). Paletas: `noche`, `dia` y
-`papel` (impresión y lámina).
+`papel` (impresión y lámina). El modo día es el "cuaderno": el `body` lleva papel cuadriculado de 5 mm
+(líneas finas cada 20 px y gruesas cada 100 px, con `linear-gradient`) y las tarjetas en `--bg2` encima;
+la cuadrícula no se imprime.
 
 **Versión.** `APP_VERSION` en `shared.js` se usa en los archivos guardados y en los títulos de
 exportación; `index.html` la repite en `<title>`, `.ver` y el pie del manual. La lámina lee `.ver`.
@@ -164,6 +166,11 @@ transformados, y salta en cada unión) y τ(y) = V·Q(y)/(I·b(y)). Torsión (`d
 círculo y τ(r) = T·r/J (en la compuesta T·r·G/GJ) con el eje r alineado con el radio; Ejes
 (`eDrawSectionAt`) muestra σ = N/A, o E·ε por material en una compuesta. Las tres van en la x de la
 lectura y al lado de la tabla de máximos en pantallas anchas (`.sec-row`).
+
+**σ por capa** (solo secciones compuestas): `fSolve` arma, en la sección de |M| máx, σ = n·(N/A* −
+M·(y − ȳ)/I*) en la cara superior e inferior de cada capa, y `fRenderCompPanel` (flexion-view.js) la
+muestra en `#fCompPanel`, debajo del visor, con E, n, ȳ, M y N; el botón "Ver en la sección" lleva la
+lectura a esa x.
 
 ### 4.3 Axial · Ejes (`axial.js → eSolve()`)
 

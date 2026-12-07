@@ -595,7 +595,7 @@ function fSolve() {
     if (s.secType === 'composite') {
       const cp = fCompositeSecProps(s);
       const I_tr = cp.Ix, yc_global = cp.yc_global;
-      const layerColors = [TH.c('blue'),TH.c('acc'),TH.c('teal'),TH.c('orange'),TH.c('purple'),TH.c('red')];
+      let comp = null;
       if (I_tr > 0 && s.layers && s.layers.length) {
         const N_s = N_elem_arr[MMaxElem] || 0;  // N at M_max location from axial solver
         // A_tr = Σ n_i · A_i (transformed area for axial)
@@ -604,41 +604,22 @@ function fSolve() {
           return sum + n * fLayerDims(lay).A;
         }, 0);
         const sigma_N_tr = A_tr > 0 ? N_s / A_tr : 0;  // axial stress in transformed section
-        const rowsHTML = (s.layers || []).map((lay, li) => {
-          const ld   = cp.layers_contribution[li];
-          const n    = ld.n;
+        const yBot = yc_global - cp.yc;                 // filo inferior de la sección (y global)
+        comp = { x: xm, M: M_max, N: N_s, yc: cp.yc, Eref: cp.E_ref, layers: s.layers.map((lay, li) => {
+          const n    = cp.layers_contribution[li].n;
           const dims = fLayerDims(lay);
           const yc_lay = lay.y_center || 0;
           const y_b  = yc_lay - dims.h / 2;
           const y_t  = yc_lay + dims.h / 2;
-          // σ_i = n · (N/A_tr + M·(y−ȳ)/I_tr)
-          const sb   = fStressFromSI(n * (sigma_N_tr - M_max * (y_b - yc_global) / I_tr));
-          const st   = fStressFromSI(n * (sigma_N_tr - M_max * (y_t - yc_global) / I_tr));
-          const col  = layerColors[li % layerColors.length];
-          const typeLbl = {rect:'Rect',circ:'Circ',Isym:'I',Tsec:'T↑',Tinv:'T↓'}[lay.type]||lay.type;
-          return `<div class="ir">
-            <span class="ik" style="color:${col}">Capa ${li+1} · ${typeLbl} &nbsp;E=${(lay.E/1e9).toFixed(2)}GPa &nbsp;n=${n.toFixed(3)}</span>
-            <span class="iv"></span>
-          </div>
-          <div class="ir" style="padding-left:14px">
-            <span class="ik" style="font-size:9px">σ fibra inf. (y=${(y_b*100).toFixed(1)}cm)</span>
-            <span class="iv" style="font-size:9px">${sb.toFixed(3)} ${fStressLabel()}</span>
-          </div>
-          <div class="ir" style="padding-left:14px">
-            <span class="ik" style="font-size:9px">σ fibra sup. (y=${(y_t*100).toFixed(1)}cm)</span>
-            <span class="iv" style="font-size:9px">${st.toFixed(3)} ${fStressLabel()}</span>
-          </div>`;
-        }).join('');
-        const nLabel = N_s !== 0 ? ` &nbsp;·&nbsp; N=${fForceFromSI(N_s).toFixed(2)} ${fForceLabel()}` : '';
-        document.getElementById('fCompPanel').style.display = '';
-        document.getElementById('fCompPanel').innerHTML =
-          `<div class="bgrid"><div class="ic" style="grid-column:1/-1">
-             <p class="it">σ por capa &nbsp;·&nbsp; M en x=${xMMax.toFixed(3)} m = ${fMomentFromSI(M_max).toFixed(3)} ${fMomentLabel()} &nbsp;·&nbsp; Ȳ = ${(cp.yc*100).toFixed(2)} cm (filo inf.)${nLabel}</p>
-             ${rowsHTML}
-           </div></div>`;
+          // σ_i = n · (N/A_tr − M·(y−ȳ)/I_tr)
+          return { idx: li, type: lay.type, E: lay.E, n, yb: y_b - yBot, yt: y_t - yBot,
+                   sb: n * (sigma_N_tr - M_max * (y_b - yc_global) / I_tr),
+                   st: n * (sigma_N_tr - M_max * (y_t - yc_global) / I_tr) };
+        }) };
       }
+      fRenderCompPanel(comp);
     } else {
-      document.getElementById('fCompPanel').style.display = 'none';
+      fRenderCompPanel(null);
     }
   }
 

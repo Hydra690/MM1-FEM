@@ -783,6 +783,45 @@ window.addEventListener('resize', () => {
 // la tabla de máximos en valor absoluto con el signo en la nota, y la línea
 // de equilibrio (ΣFy, ΣM respecto de x = 0 y ΣFx si hay axial), calculada
 // aparte de la solución con las cargas tal como se ingresaron.
+// ── σ POR CAPA (sección compuesta) ─────────────────────────────
+// Tabla en la sección de |M| máx: σ = n·(N/A* − M·(y − ȳ)/I*) en la cara de
+// arriba y de abajo de cada capa (+ tracción). Los números los arma
+// fSolve (flexion-solve.js); acá solo se muestran. Capas de arriba hacia
+// abajo, como se ven en la sección; el color es el de la capa en el visor.
+const F_LAYER_PAL = ['blue', 'orange', 'teal', 'purple', 'acc', 'red'];
+function fRenderCompPanel(c) {
+  const host = document.getElementById('fCompPanel');
+  if (!host) return;
+  if (!c || !c.layers || !c.layers.length) { host.style.display = 'none'; host.innerHTML = ''; return; }
+  const SU = fStressLabel();
+  const nz = t => /·10/.test(t) ? t : t.replace(/(,\d*?)0+$/, '$1').replace(/,$/, '');
+  const cm = v => nz(fmtSI(v * 100, 4, 2));
+  const sg = v => (v > 0 ? '+' : '') + fmtSI(fStressFromSI(v));
+  const tipo = { rect: 'rectangular', circ: 'circular', Isym: 'perfil I', Tsec: 'T', Tinv: 'T invertida' };
+  const rows = c.layers.slice().sort((a, b) => b.yt - a.yt).map(l => {
+    const dot = `<span class="dot" style="background:var(--${F_LAYER_PAL[l.idx % F_LAYER_PAL.length]})"></span>`;
+    const desc = `${tipo[l.type] || l.type} · E = ${nz(fmtSI(fEFromSI(l.E || 0)))} ${fELabel()} · n = ${nz(fmtSI(l.n, 4, 3))}`;
+    return `<tr class="cl-top"><th scope="rowgroup" rowspan="2">${dot}Capa ${l.idx + 1}<span class="cl-d">${desc}</span></th>` +
+             `<td class="num">${sg(l.st)} ${SU}</td><td>cara superior · y = ${cm(l.yt)} cm</td></tr>` +
+           `<tr class="cl-bot"><td class="num">${sg(l.sb)} ${SU}</td><td>cara inferior · y = ${cm(l.yb)} cm</td></tr>`;
+  }).join('');
+  const notes = [
+    `x = ${fmtX(c.x)} m, donde |M| es máximo`,
+    `M = ${fmtSI(fMomentFromSI(c.M))} ${fMomentLabel()}`,
+    c.N ? `N = ${fmtSI(fForceFromSI(c.N))} ${fForceLabel()}` : '',
+    `ȳ = ${cm(c.yc)} cm desde abajo`,
+    `n = E / E ref (E ref = ${nz(fmtSI(fEFromSI(c.Eref || 0)))} ${fELabel()})`,
+  ].filter(Boolean);
+  host.className = 'maxv-card comp-card';
+  host.style.display = '';
+  host.innerHTML =
+    `<div class="comp-head"><h3 class="maxv-t"><span class="nocap">σ</span> por capa</h3>` +
+    `<button type="button" class="comp-go" onclick="lectSet('f', ${c.x}, null, true)">Ver en la sección ›</button></div>` +
+    `<p class="comp-note">${notes.map(t => `<span>${t}</span>`).join(' ')}</p>` +
+    `<table class="maxv comp-t"><tbody>${rows}</tbody></table>` +
+    `<p class="comp-note">σ = n·(N/A* − M·(y − ȳ)/I*) · + tracción · y desde el filo inferior. La σ salta en cada unión porque cambia n.</p>`;
+}
+
 function fRenderSummary(r) {
   const { reactions, axialReactions, xN, nEl, xs_m, M_data, MMaxVal, xMMax, v_nodes, th_nodes,
           V_left, V_right, sigma_crit_nodes, sigExt, tau_max_elem, N_elem_arr, L } = r;

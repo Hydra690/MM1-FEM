@@ -470,6 +470,7 @@
 
     <!-- Sección y máximos (dos columnas en pantallas anchas) -->
     <div class="sec-row">
+    <div class="sec-col">
     <div class="stp-card" id="fSecCard">
       <div class="stp-head">
         <p class="stp-title"><span class="dot" style="background:var(--blue)"></span>Sección en <span id="fSecXTitle" class="nocap"></span></p>
@@ -479,6 +480,9 @@
       <div class="stp-info" id="fSecInfo"></div>
       <p class="stp-hint">Pasá el cursor (o tocá) por la sección para leer σ y τ en cada fibra · mové la lectura o tocá un diagrama para ver otra x</p>
     </div>
+    <!-- σ por capa: solo en secciones compuestas (fRenderCompPanel) -->
+    <div id="fCompPanel" class="maxv-card comp-card" style="display:none"></div>
+    </div>
 
     <!-- Máximos y verificación -->
     <div class="maxv-card">
@@ -486,9 +490,6 @@
       <div id="fTMaxV"></div>
     </div>
     </div>
-
-    <!-- Composite layer stresses — only visible for composite sections -->
-    <div id="fCompPanel" style="display:none"></div>
 
   </div>
 
@@ -796,7 +797,7 @@
         <tr><td>2e5 · 2*10^5 · 2×10^5</td><td>200 000 (notación científica)</td></tr>
         <tr><td>5*(1+(x/L)^2)</td><td>Expresión en x, solo en las cargas <strong>Polinomio</strong> (variables <code>x</code>, <code>L</code>, <code>PI</code>)</td></tr>
       </table>
-      <p>Los resultados se muestran con coma decimal y cuatro cifras significativas. El botón <strong>Noche / Día</strong> cambia los colores de la pantalla; la app recuerda tu elección.</p>
+      <p>Los resultados se muestran con coma decimal y cuatro cifras significativas. El botón <strong>Noche / Día</strong> cambia los colores de la pantalla: de noche, una mesa de trabajo oscura; de día, un cuaderno con papel cuadriculado de 5 mm y las hojas de datos y resultados encima (la cuadrícula no sale al imprimir). La app recuerda tu elección.</p>
 
       <h2 id="ms-arch"><span class="sn">↓</span>Guardar, abrir y compartir</h2>
       <table>
@@ -897,6 +898,7 @@
       <p>El esquema muestra la viga con apoyos, cargas, reacciones y cotas. Las fichas dan las reacciones, |M| máx (resaltada), |v| máx y |σ| máx con su x. La tabla de resultados agrega el <strong>giro en los apoyos</strong> (θ<sub>A</sub>, θ<sub>B</sub>…, salvo en un empotramiento, donde es cero) y separa <strong>σ máx de tracción</strong> y <strong>σ máx de compresión</strong>, cada una con su fibra (superior o inferior); si son iguales, queda una sola fila ±. En <strong>Mostrar</strong> vienen prendidos V, M, θ y v; podés sumar q, τ(x) y σ(x), y N(x) aparece cuando hay carga axial.</p>
       <div class="screen"><img src="assets/manual/flexion-seccion.jpg" width="774" height="385" loading="lazy" alt="Sección transversal con diagramas σ(y) y τ(y)"><div class="screen-cap">Sección en el empotramiento: σ(y) por flexión y τ(y) por cortante</div></div>
       <p>La tarjeta <strong>Sección en x</strong> dibuja, en la x de la lectura, la sección a escala con su eje neutro (EN) y, a la misma altura, σ(y) = N/A − M·(y − ȳ)/I (+ tracción a la derecha; con M &gt; 0 tracciona abajo) y τ(y) = V·Q/(I·b). En una sección compuesta σ salta en cada unión de materiales (I* y A* con el E de referencia). Pasando el cursor, o tocando, sobre la tarjeta leés σ y τ en cada fibra.</p>
+      <p>Si la sección es <strong>compuesta</strong>, debajo aparece <strong>σ por capa</strong>: en la sección donde |M| es máximo, σ = n·(N/A* − M·(y − ȳ)/I*) en la cara superior e inferior de cada capa, con su E y su n = E / E<sub>ref</sub>. Sirve para comparar cada material con su tensión admisible. <strong>Ver en la sección</strong> lleva la lectura a esa x.</p>
 
       <hr>
 
