@@ -314,7 +314,7 @@ const SE = (() => {
       // elástico
       if (last && cur && (cur.cmd === 'L' || (cur.cmd === 'REC' && cur.p1) || (cur.cmd === 'CI' && cur.c))) {
         if (cur.cmd === 'L') {
-          const nextA = cur.sweep != null ? cur.sweep : 0;
+          const nextA = arcNow(cur, p) || 0;
           o.push(`<path d="M${X(last.x)},${Y(last.y)}${segPath({ ...last, a: nextA }, p)}" fill="none" stroke="${K.acc}" stroke-width="1.4" stroke-dasharray="5 4"/>`);
           o.push(lenLabel(last, p, true));
         } else if (cur.cmd === 'REC') {
@@ -372,10 +372,14 @@ const SE = (() => {
     if (!m || !tgt || !cur) { d.hidden = true; return; }
     const last = lastPoint(), p = tgt.p, typed = el.input.value;
     let html = '';
-    if (cur.cmd === 'L' && last && cur.step !== 'sweep') {
+    if (cur.cmd === 'L' && last && cur.step !== 'sweep') {   // (en un tramo en arco con ángulo dado, la longitud es la de la cuerda)
       const L = Math.hypot(p.x - last.x, p.y - last.y), ang = ((Math.atan2(p.y - last.y, p.x - last.x) / deg) + 360) % 360;
       html = `<span class="se-dk">Longitud <b>${typed || fx(L)}</b></span><span class="se-dk">Ángulo ${fN(ang)}°${st.flags.orto ? ' <i>ORTO</i>' : ''}</span>`;
-    } else if (cur.cmd === 'L' && cur.step === 'sweep') html = `<span class="se-dk">Ángulo barrido <b>${typed || '180'}</b> °</span>`;
+    } else if (cur.cmd === 'L' && (cur.step === 'sweep' || cur.sweep != null) && last) {
+      const ph = arcNow(cur, p), given = cur.sweep != null;
+      html = `<span class="se-dk">Ángulo barrido <b>${cur.step === 'sweep' && typed ? typed : ph != null ? fN(ph / deg) : '180'}</b> °</span>` +
+        `<span class="se-dk${st.flip ? ' se-dk-on' : ''}">${st.flip ? 'del otro lado <i>Ctrl</i>' : (given ? 'ángulo escrito' : 'arco tangente') + ' · Ctrl: del otro lado'}</span>`;
+    }
     else if (cur.cmd === 'CI' && cur.c) html = `<span class="se-dk">${cur.diam ? 'Diámetro' : 'Radio'} <b>${typed || fx(Math.hypot(p.x - cur.c.x, p.y - cur.c.y) * (cur.diam ? 2 : 1))}</b> ${uL()}</span>`;
     else if (cur.cmd === 'REC' && cur.p1) html = `<span class="se-dk">Ancho <b>${fx(Math.abs(p.x - cur.p1.x))}</b></span><span class="se-dk">Alto <b>${fx(Math.abs(p.y - cur.p1.y))}</b></span>`;
     if (!html) { d.hidden = true; return; }
@@ -466,21 +470,23 @@ const SE = (() => {
     if (st.from) return st.from.base ? 'Desplazamiento desde el punto base (@dx;dy):' : 'DESDE · punto base (clic o x;y):';
     if (!c) return 'Comando:';
     if (c.cmd === 'L') {
-      if (c.step === 'sweep') return 'Ángulo barrido del arco en ° (+ antihorario):';
-      if (!c.pts.length) return 'Primer punto [DESDE]:';
-      if (c.sweep != null) return `Punto final del arco de ${fN(c.sweep / deg)}° [Cerrar/Deshacer]:`;
+      if (c.step === 'sweep') return `Punto final del arco (Ctrl: del otro lado) o ángulo° (− = horario) [Línea/Cerrar/Deshacer]:`;
+      if (!c.pts.length) return c.arcFirst ? 'Arco · primer punto [DESDE]:' : 'Primer punto [DESDE]:';
+      if (c.sweep != null) return `Punto final del arco de ${fN(c.sweep / deg)}° (Ctrl: del otro lado) [Cerrar/Deshacer]:`;
       return `Siguiente punto [Arco/${c.pts.length >= 3 || c.pts.some(p => p.a) ? 'Cerrar/' : ''}Deshacer]:`;
     }
     if (c.cmd === 'REC') return c.p1 ? 'Esquina opuesta (@ancho;alto o x;y):' : 'Primera esquina [DESDE]:';
     if (c.cmd === 'CI') return !c.c ? 'Centro [DESDE]:' : c.diam ? 'Diámetro:' : 'Radio o [Diámetro]:';
     return 'Comando:';
   }
+  const arcOnOf = c => !!(c && c.cmd === 'L' && (c.arcFirst || c.step === 'sweep' || c.sweep != null));
   function setPrompt() {
     el.prompt.textContent = promptText();
     const c = st.cur;
     el.stat.textContent = !c ? (st.sel ? `C${st.cons.findIndex(q => q.id === st.sel) + 1} elegido · Supr lo borra` : 'Listo') :
-      c.cmd === 'L' ? `Trazando C${st.cons.length + 1}${st.flags.orto ? ' con ORTO' : ''}` : c.cmd === 'REC' ? 'Rectángulo' : c.cmd === 'CI' ? (st.from ? 'Círculo: centro con DESDE' : 'Círculo') : '';
-    el.tools.querySelectorAll('[data-cmd]').forEach(b => b.classList.toggle('on', !!(c && (b.dataset.cmd === c.cmd || (b.dataset.cmd === 'A' && c.cmd === 'L' && (c.sweep != null || c.step === 'sweep'))))));
+      c.cmd === 'L' ? `Trazando C${st.cons.length + 1}${arcOnOf(c) ? ' · tramo en arco' : st.flags.orto ? ' con ORTO' : ''}` : c.cmd === 'REC' ? 'Rectángulo' : c.cmd === 'CI' ? (st.from ? 'Círculo: centro con DESDE' : 'Círculo') : '';
+    const arcOn = !!(c && c.cmd === 'L' && (c.arcFirst || c.step === 'sweep' || c.sweep != null));
+    el.tools.querySelectorAll('[data-cmd]').forEach(b => { const k = b.dataset.cmd; b.classList.toggle('on', !!c && (k === 'A' ? arcOn : k === 'L' ? c.cmd === 'L' && !arcOn : k === c.cmd)); b.setAttribute('aria-pressed', b.classList.contains('on')); });
   }
   const CMDS = { L: 'L', LINEA: 'L', 'LÍNEA': 'L', REC: 'REC', RECTANGULO: 'REC', 'RECTÁNGULO': 'REC', CI: 'CI', CIRCULO: 'CI', 'CÍRCULO': 'CI', A: 'A', ARCO: 'A', U: 'U', DESHACER: 'U', BORRAR: 'B', SUPR: 'B', B: 'B' };
   const LOGN = { L: 'LÍNEA (L)', REC: 'RECTÁNGULO (REC)', CI: 'CÍRCULO (CI)', A: 'ARCO (A)', B: 'BORRAR', U: 'DESHACER (U)' };
@@ -490,6 +496,7 @@ const SE = (() => {
     const c = st.cur;
     if (!s) {   // Enter vacío
       if (!c && !st.from) { if (st.lastCmd) start(st.lastCmd); return; }
+      if (c && c.cmd === 'L' && c.step === 'sweep' && c.pts.length) { c.sweep = Math.PI; c.step = 'next'; log(`${promptText()} ↵`, 'in'); log('→ arco de 180°', 'out'); setPrompt(); renderAll(); return; }
       if (c && c.cmd === 'L' && c.pts.length) { log('C cierra el contorno; Esc termina sin cerrar.', 'info'); return; }
       return;
     }
@@ -511,12 +518,23 @@ const SE = (() => {
     }
     if (c.cmd === 'L') {
       if (c.step === 'sweep') {
-        const a = num(s); if (!isFinite(a) || a === 0 || Math.abs(a) >= 360) { log('El ángulo barrido va entre −360° y 360°, sin 0 (+ antihorario).', 'err'); return; }
-        c.sweep = a * deg; c.step = 'next'; log(`→ arco de ${fN(a)}°`, 'out'); setPrompt(); renderOverlay(); return;
+        if (S === 'L' || S === 'LINEA' || S === 'LÍNEA') { c.step = 'next'; c.sweep = null; log('→ vuelve a tramos rectos', 'out'); setPrompt(); renderAll(); return; }
+        if (S === 'U' || S === 'DESHACER' || S === 'H') { lineUndo(); return; }
+        if (S === 'A' || S === 'ARCO') { setPrompt(); return; }
+        if (S === 'C' || S === 'CERRAR') {               // cierra con un arco tangente hasta el primer punto
+          if (c.pts.length < 2) { log('Para cerrar con un arco hace falta al menos un tramo antes.', 'err'); return; }
+          const phi = arcSweepTo(c, c.pts[0]); c.sweep = phi || null; c.step = 'next'; lineClose(); return;
+        }
+        const a = num(s);
+        if (isFinite(a)) {                               // número solo: ángulo barrido (como el tablero: A ↵ 180 ↵)
+          if (a === 0 || Math.abs(a) >= 360) { log('El ángulo barrido va entre −360° y 360°, sin 0 (+ antihorario).', 'err'); return; }
+          c.sweep = a * deg; c.step = 'next'; log(`→ arco de ${fN(a)}°`, 'out'); setPrompt(); renderAll(); return;
+        }
+        // si no, es el punto final del arco (tangente): sigue abajo como un punto
       }
       if (S === 'C' || S === 'CERRAR') { lineClose(); return; }
       if (S === 'U' || S === 'DESHACER' || S === 'H') { lineUndo(); return; }
-      if ((S === 'A' || S === 'ARCO') && c.pts.length) { c.step = 'sweep'; setPrompt(); renderOverlay(); return; }
+      if ((S === 'A' || S === 'ARCO') && c.pts.length) { c.step = 'sweep'; c.sweep = null; setPrompt(); renderAll(); return; }
       if ((S === 'L' || S === 'LINEA' || S === 'LÍNEA') && c.pts.length) { c.sweep = null; c.step = 'next'; setPrompt(); renderOverlay(); return; }
     }
     if (c.cmd === 'CI' && c.c && !c.diam && (S === 'D' || S === 'DIAMETRO' || S === 'DIÁMETRO')) { c.diam = true; setPrompt(); renderOverlay(); return; }
@@ -535,7 +553,7 @@ const SE = (() => {
     if (p.err) { log(p.err, 'err'); return; }
     givePoint(p);
   }
-  const wantsPoint = () => { const c = st.cur; return !!c && ((c.cmd === 'L' && c.step !== 'sweep') || (c.cmd === 'REC') || (c.cmd === 'CI' && !c.c)); };
+  const wantsPoint = () => { const c = st.cur; return !!c && (c.cmd === 'L' || (c.cmd === 'REC') || (c.cmd === 'CI' && !c.c)); };
   // texto → punto. rel: hay punto anterior (permite «d» sola y @). recRel: en REC, x;y sin @ es absoluto igual
   function parsePoint(s, base, rel) {
     let t = s.replace(/\s+/g, '').replace(/−/g, '-');
@@ -586,6 +604,13 @@ const SE = (() => {
     const c = st.cur; if (!c) return;
     if (c.cmd === 'L') {
       if (c.pts.length && Math.hypot(p.x - c.pts[c.pts.length - 1].x, p.y - c.pts[c.pts.length - 1].y) < 1e-9) { log('Es el mismo punto.', 'err'); return; }
+      if (c.step === 'sweep' && c.pts.length) {         // punto final de un arco tangente (con Ctrl, del otro lado)
+        const phi = arcNow(c, p); if (phi == null) { log('Ese punto no sirve para un arco tangente (es el mismo punto o queda justo detrás de la tangente). Escribí el ángulo o elegí otro punto.', 'err'); return; }
+        c.sweep = phi; c.step = 'next';
+        log(`→ arco${phi ? ` de ${fN(phi / deg)}°${st.flip ? ' (del otro lado, Ctrl)' : ''}` : ' (sobre la tangente: queda recto)'}`, 'out');
+      } else if (c.sweep != null && st.flip) {          // ángulo escrito, dado vuelta con Ctrl al hacer clic
+        c.sweep = -c.sweep; log(`→ arco de ${fN(c.sweep / deg)}° (del otro lado, Ctrl)`, 'out');
+      }
       if (c.pts.length >= 2 && Math.hypot(p.x - c.pts[0].x, p.y - c.pts[0].y) < 1e-9) { if (c.sweep != null) c.pts[c.pts.length - 1].a = c.sweep; lineClose(true); return; }
       if (c.pts.length) { c.pts[c.pts.length - 1].a = c.sweep != null ? c.sweep : 0; c.sweep = null; }
       c.pts.push({ x: p.x, y: p.y, a: 0 });
@@ -599,6 +624,32 @@ const SE = (() => {
       else { addCircle(c.c, Math.hypot(p.x - c.c.x, p.y - c.c.y)); return; }
     }
     setPrompt(); renderAll();
+  }
+  // Arco tangente (como el arco de la polilínea de AutoCAD): sale del último punto en la dirección
+  // en que terminaba el tramo anterior y llega a p. Sin tramo anterior: semicírculo (180°, antihorario).
+  function tangentOut(c) {
+    const P = c.pts, n = P.length; if (n < 2) return null;
+    const a = P[n - 2], b = P[n - 1];
+    if (!a.a) { const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy); return L > 1e-12 ? { x: dx / L, y: dy / L } : null; }
+    const arc = SG.arcOf(a.x, a.y, b.x, b.y, a.a); if (!arc) return null;
+    const ang = arc.a0 + a.a, sg = Math.sign(a.a);      // tangente al final del arco anterior
+    return { x: -Math.sin(ang) * sg, y: Math.cos(ang) * sg };
+  }
+  function arcSweepTo(c, p) {
+    const last = c.pts[c.pts.length - 1], t = tangentOut(c);
+    const cx = p.x - last.x, cy = p.y - last.y;
+    if (Math.hypot(cx, cy) < 1e-12) return null;
+    if (!t) return Math.PI;
+    const phi = 2 * Math.atan2(t.x * cy - t.y * cx, t.x * cx + t.y * cy);
+    if (Math.abs(phi) > 2 * Math.PI - 1e-6) return null;  // justo detrás de la tangente: no hay arco
+    return Math.abs(phi) < 1e-9 ? 0 : phi;               // 0: el punto está sobre la tangente → tramo recto               // 0: el punto está sobre la tangente → tramo recto
+  }
+  // Ángulo del arco que sale si el punto final es p: el tangente (o el escrito); con Ctrl u Option apretado,
+  // el mismo arco del otro lado de la cuerda (ángulo con el signo cambiado)
+  function arcNow(c, p) {
+    let a = c.sweep != null ? c.sweep : c.step === 'sweep' ? arcSweepTo(c, p) : 0;
+    if (a == null) return null;
+    return st.flip && a ? -a : a;
   }
   function lineUndo() {
     const c = st.cur; if (!c || c.cmd !== 'L' || !c.pts.length) return;
@@ -750,7 +801,7 @@ const SE = (() => {
       <p class="se-note">Un contorno dentro de otro reemplaza el material de esa zona (barras dentro del hormigón, alma de otro material). «Hueco» deja la zona sin material.</p>`;
   }
   const HELP = [['20 ↵', 'Distancia en la dirección del cursor; con ORTO solo →, ↑, ← o ↓.'], ['@20<90', '20 a 90° desde el último punto.'], ['@15;5', '15 a la derecha y 5 arriba (también @15,5).'],
-    ['0;20', 'Punto absoluto x = 0, y = 20 (también 0,20). Con decimales: 2,5;4.'], ['A ↵ 180 ↵', 'El tramo siguiente es un arco que barre 180° (antihorario +); después el punto final, o C.'],
+    ['0;20', 'Punto absoluto x = 0, y = 20 (también 0,20). Con decimales: 2,5;4.'], ['A ↵ clic', 'El tramo siguiente es un arco tangente al anterior: clic (o x;y) en el punto final. Sin tramo anterior, semicírculo.'], ['Ctrl + clic', 'Con Ctrl apretado (Option en Mac) el arco se da vuelta: queda del otro lado de la cuerda.'], ['A ↵ 180 ↵', 'Arco que barre 180° en sentido antihorario; con −180 (o -180), horario: del otro lado. ↵ solo es 180°. Después, el punto final o C. L vuelve a recto.'],
     ['DESDE ↵', 'Punto base (clic en una referencia) y después @dx;dy.'], ['C ↵', 'Cierra el contorno (vuelve al primer punto).'], ['U ↵', 'Deshace el último tramo.'], ['Esc', 'Termina sin cerrar (no cuenta como sección).']];
   function renderRight() {
     const c = st.cur, a = st.cons.length ? analyze() : null, E = fELabel();
@@ -759,6 +810,11 @@ const SE = (() => {
     else if ((c && c.cmd === 'CI') || st.from) {
       h += `<h3 class="se-h3">DAR UN PUNTO</h3><table class="se-help">${[['4;4', 'Punto absoluto (origen 0;0 de la grilla).'], ['@4;4', '4 a la derecha y 4 arriba del último punto.'], ['DESDE ↵ clic @4;4', '4 y 4 desde el punto que se toque (esquina, borde…).'], ['clic', 'Sobre una referencia a objeto (se engancha).']].map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('')}</table>` + osnapHTML();
     } else if (c) {
+      if (arcOnOf(c)) h += `<div class="se-tip" role="note"><h3 class="se-h3">ARCO</h3>
+        <p><b>Clic en el punto final:</b> el arco sale tangente al tramo anterior${c.pts.length < 2 ? ' (como es el primer tramo, un semicírculo)' : ''}.</p>
+        <p><b>Ctrl apretado</b> (Option en Mac) mientras movés el cursor: el arco se da vuelta y queda del otro lado. La vista previa muestra cuál sale.</p>
+        <p><b>O escribí el ángulo</b> y Enter: <code>90</code>, <code>180</code>… positivo es antihorario; negativo (<code>-90</code>) es horario, del otro lado. Después, el punto final.</p>
+        <p><code>L</code> vuelve a tramos rectos · <code>C</code> cierra con un arco.</p></div>`;
       h += `<h3 class="se-h3">CÓMO SE TRAZA</h3><table class="se-help">${HELP.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('')}</table>` +
         `<h3 class="se-h3">ÁNGULOS</h3>${angSVG()}<p class="se-note">Como AutoCAD: 0° hacia la derecha, antihorario positivo. Con ORTO el ángulo lo da el cursor y solo se escribe la longitud.</p>`;
     }
@@ -833,7 +889,7 @@ const SE = (() => {
             <button type="button" data-cmd="L" onclick="SE.cmd('L')"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14L14 2"/></svg>Línea <kbd>L</kbd></button>
             <button type="button" data-cmd="REC" onclick="SE.cmd('REC')"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="4" width="12" height="8"/></svg>Rectángulo <kbd>REC</kbd></button>
             <button type="button" data-cmd="CI" onclick="SE.cmd('CI')"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 8h5.5"/></svg>Círculo <kbd>CI</kbd></button>
-            <button type="button" data-cmd="A" onclick="SE.cmd('A')"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 12A6 6 0 0 1 14 12"/></svg>Arco <kbd>A</kbd></button>
+            <button type="button" data-cmd="A" title="Arco: clic en el punto final (tangente). Ctrl o Option: del otro lado. O escribí el ángulo: 90, −90…" onclick="SE.cmd('A')"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 12A6 6 0 0 1 14 12"/></svg>Arco <kbd>A</kbd></button>
             <span class="se-sep"></span>
             <button type="button" onclick="SE.cmd('B')"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M6 4V2.5h4V4M4.5 4l1 9.5h5l1-9.5"/></svg>Borrar <kbd>Supr</kbd></button>
             <button type="button" onclick="SE.cmd('U')"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3L2 6l3 3M2 6h8a4 4 0 0 1 0 8H7"/></svg>Deshacer <kbd>U</kbd></button>
@@ -870,6 +926,7 @@ const SE = (() => {
       if (!st) return;
       const r = el.cv.getBoundingClientRect();
       st.mouse = { x: e.clientX - r.left, y: e.clientY - r.top };
+      st.flip = e.ctrlKey || e.altKey;
       if (pan) { st.view.ox = pan.ox + (e.clientX - pan.x); st.view.oy = pan.oy + (e.clientY - pan.y); renderCanvas(); }
       if (!st.cur && !st.from && !pan) { const h = hitCon(st.mouse); if (h !== st.hover) { st.hover = h; renderCanvas(); } }
       renderOverlay();
@@ -880,8 +937,9 @@ const SE = (() => {
       const r = el.cv.getBoundingClientRect(), m = { x: e.clientX - r.left, y: e.clientY - r.top };
       if (e.target.closest('.se-zoom')) return;
       if (e.button === 1 || (e.button === 0 && e.shiftKey)) { pan = { x: e.clientX, y: e.clientY, ox: st.view.ox, oy: st.view.oy }; el.cv.setPointerCapture(e.pointerId); e.preventDefault(); return; }
-      if (e.button !== 0) return;
-      st.mouse = m;
+      const ctrlClick = e.button === 2 && e.ctrlKey;     // Mac: Ctrl + clic llega como clic derecho
+      if (e.button !== 0 && !ctrlClick) return;
+      st.mouse = m; st.flip = e.ctrlKey || e.altKey;
       if (st.matPop) { st.matPop = null; renderAll(); }
       if (st.from || st.cur) {
         const p = target(m).p;
@@ -909,8 +967,17 @@ const SE = (() => {
     d.addEventListener('keydown', e => { if (!st) return; e.stopPropagation(); onKey(e); });   // no siguen hacia la app (Ctrl+Z de Flexión, Esc, atajos)
     // el clic en el dibujo no le saca el foco a la línea de comandos
     el.cv.addEventListener('mousedown', e => { if (!e.target.closest('.se-zoom')) e.preventDefault(); });
+    el.cv.addEventListener('contextmenu', e => { if (st && st.cur) e.preventDefault(); });
+    // Ctrl / Option sueltos: la vista previa del arco se da vuelta sin mover el mouse
+    document.addEventListener('keyup', e => {
+      if (!st || (e.key !== 'Control' && e.key !== 'Alt')) return;
+      if (e.key === 'Alt') e.preventDefault();
+      st.flip = e.ctrlKey || e.altKey; renderOverlay();
+    }, true);
+    window.addEventListener('blur', () => { if (st && st.flip) { st.flip = false; renderOverlay(); } });
     function onKey(e) {
       const k = e.key, inField = e.target !== el.input && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
+      if (k === 'Control' || k === 'Alt') { if (k === 'Alt') e.preventDefault(); st.flip = true; renderOverlay(); renderRight(); return; }
       if (k === 'Escape') {
         e.preventDefault(); e.stopPropagation();
         if (!el.conf.hidden) { el.conf.hidden = true; return; }
@@ -963,8 +1030,14 @@ const SE = (() => {
     keep: () => { el.conf.hidden = true; el.input.focus(); },
     discard: () => close(),
     cmd: k => { if (!st) return; if (k === 'U') { undo(); return; } if (k === 'B') { delSel(); return; }
-      if (k === 'A' && st.cur && st.cur.cmd === 'L' && st.cur.pts.length) { run('A'); return; }
-      if (st.cur) endCmd(); start(k); el.input.focus(); },
+      const c = st.cur;
+      if (c && c.cmd === 'L' && c.pts.length && (k === 'A' || k === 'L')) {   // cambia el tramo que viene; el contorno sigue
+        if (k === 'A' && !arcOnOf(c)) run('A');
+        else if (k === 'L' && arcOnOf(c)) { c.step = 'next'; c.sweep = null; log('→ vuelve a tramos rectos', 'out'); setPrompt(); renderAll(); }
+        el.input.focus(); return;
+      }
+      if (c && c.cmd === 'L' && !c.pts.length && (k === 'A' || k === 'L')) { c.arcFirst = k === 'A'; setPrompt(); renderAll(); el.input.focus(); return; }
+      if (c) endCmd(); start(k); el.input.focus(); },
     run: v => run(v),
     select: id => { if (!st) return; st.sel = st.sel === id ? null : id; setPrompt(); renderAll(); },
     setConMat: (id, mat, fromPop) => setConMat(id, mat, fromPop),
@@ -972,7 +1045,7 @@ const SE = (() => {
     osnap: (k, v) => { st.osnap[k] = v; renderOverlay(); },
     flag, zoom: f => { const { W, H } = canvasSize(); zoomAt(W / 2, H / 2, f); }, fitView: () => { fit(); renderAll(); },
     // para pruebas
-    _st: () => st, _analyze: () => st && analyze(), _target: m => target(m), _toScreen: p => ({ x: X(p.x), y: Y(p.y) }),
+    _st: () => st, _analyze: () => st && analyze(), _arcNow: p => st && st.cur && arcNow(st.cur, p), _target: m => target(m), _toScreen: p => ({ x: X(p.x), y: Y(p.y) }),
     seed: seedFromSegment,
   };
 })();

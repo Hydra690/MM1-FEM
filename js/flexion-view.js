@@ -1047,7 +1047,8 @@ function fRenderSummary(r) {
     const same = rP.m > sm * 1e-9 && rC.m > sm * 1e-9 && Math.abs(rP.m - rC.m) <= sm * 1e-6 &&
                  Math.abs(rP.x0 - rC.x0) <= (L || 1) * 1e-9 && Math.abs(rP.x1 - rC.x1) <= (L || 1) * 1e-9;
     if (same) {   // sección simétrica sin N: el mismo valor con los dos signos, en una sola fila
-      const lado = f => ({ 'fibra superior': 'arriba', 'fibra inferior': 'abajo' })[f] || 'en la ' + f;
+      const lado = f => ({ 'fibra superior': 'arriba', 'fibra inferior': 'abajo' })[f]
+        || (/, fibra (superior|inferior)$/.test(f) ? f.replace(/^(.*), fibra (superior|inferior)$/, (m, mat, sd) => `${sd === 'superior' ? 'arriba' : 'abajo'} (${mat})`) : 'en la ' + f);   // sección dibujada: «Material, fibra …»
       rows.push(['σ<sub>máx</sub>', `±${fmtSI(fStressFromSI(rP.m))} ${SU}`, `${XA(rP)} · (+) ${lado(sigExt.posF[rP.i])}, (−) ${lado(sigExt.negF[rC.i])}`]);
     } else {
       if (rP.m > sm * 1e-9) rows.push(['σ<sub>máx</sub> tracción', `+${fmtSI(fStressFromSI(rP.m))} ${SU}`, XA(rP) + ' · ' + sigExt.posF[rP.i]]);
