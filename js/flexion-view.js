@@ -793,6 +793,7 @@ function fGetProjectData() {
 }
 
 function fApplyProjectData(data) {
+  data = sanitizeProject(data);   // como en Torsión: archivos, enlaces y autoguardado no pueden traer HTML ni ids armados
   const err = validateImport(data, ['segs', 'loads', 'supports']);
   if (err) { fShowErr(err); return false; }
   fPushUndo();

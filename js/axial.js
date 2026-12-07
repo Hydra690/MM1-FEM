@@ -2445,6 +2445,8 @@ function aGetProjectData() {
 
 // Apply a parsed axial project to state + UI. Assumes data is an object.
 function aApplyProjectData(data) {
+  data = sanitizeProject(data);   // como en Torsión: archivos, enlaces y autoguardado no pueden traer HTML ni ids armados
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) return;
   const u=data.units||{};
   // Unknown unit codes (hand-edited file or damaged link) keep the current unit.
   if(isUnitKey(_aForce,u.aUnitForce))   aUnitForce =u.aUnitForce;
