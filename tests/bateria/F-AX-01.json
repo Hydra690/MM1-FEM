@@ -1,0 +1,63 @@
+{
+ "_fuente": "Cerrado: apoyada, solo P axial = 50 kN en x = 3 m (u = 0 en A): N = +50 kN en [0; 3], 0 en [3; 6]; σ = N/A = 0,625 MPa",
+ "_esperado": "N en [0; 3] [kN] = 50; N en [3; 6] = 0; σ [MPa] = 0.625; H_A [kN] = −50",
+ "version": "4.0",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 6.0,
+   "secType": "rect",
+   "b": 0.2,
+   "h": 0.4,
+   "E": 25000000000.0
+  }
+ ],
+ "loads": [
+  {
+   "id": 1,
+   "tipo": "axial",
+   "x": 3.0,
+   "val": 50000.0
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": false,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 6,
+   "restrictV": true,
+   "restrictU": false,
+   "restrictTheta": false,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0,
+   "deltaTheta": 0
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "spid": 2,
+ "n": "10",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "GPa",
+  "fUnitSpan": "m",
+  "fUnitForce": "kN",
+  "fUnitDefl": "mm",
+  "fUnitStress": "MPa",
+  "fUnitDeltaV": "mm",
+  "fUnitDeltaR": "mrad"
+ }
+}

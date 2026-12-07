@@ -92,3 +92,17 @@ hasta tocar: el cálculo anterior daba u ≈ 10¹³ mm en ese caso.
 | A-HOL-04 | σ en [0,3; 1] [kgf/cm²] (−100 MPa) | -1019.72 | -1019.72 | 0.000 % |
 | A-HOL-04 | u(A) [cm] (0,48 mm: la barra se corrió sin tocar A) | 0.048 | 0.048 | 0.000 % |
 | A-HOL-04 | u(B) [cm] (= holgura de B) | 0.005 | 0.005 | 0.000 % |
+
+## Flexión sin cargas transversales (07-dic)
+
+Antes daban «Todas las cargas tienen valor cero» (o «Agregá al menos una carga»): una carga axial sola y un
+asentamiento impuesto sin cargas. Con la misma temperatura arriba y abajo, Flexión ahora avisa que no hay
+flexión y que el esfuerzo axial por temperatura se calcula en Axial · Ejes.
+
+| Caso | Magnitud | Exacto | App |
+|---|---|---|---|
+| F-ASE-01 | R_A [kN] = 12EIΔ/L³ (biempotrada, Δ = 10 mm en B) | 14,815 | 14,815 |
+| F-ASE-01 | M_A [kN·m] = 6EIΔ/L² | 44,444 | 44,444 |
+| F-AX-01 | N en [0; 3] / [3; 6] [kN] (u = 0 en A) | 50 / 0 | 50 / 0 |
+| F-AX-01 | σ máx [MPa] = N/A, en x = 0 … 3 m | 0,625 | 0,625 |
+| F-AX-02 | N en [0; 2] / [2; 6] [kN] (u = 0 en A y B) | 40 / −20 | 40 / −20 |

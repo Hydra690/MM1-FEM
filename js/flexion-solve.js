@@ -135,8 +135,10 @@ function fSolve() {
 
   if (!L||L<=0)          { fShowErr('Longitud inválida.'); return; }
   if (!fSegs.length)     { fShowErr('Define al menos un segmento.'); return; }
-  if (!fLoads.length)    { fShowErr('Agrega al menos una carga.'); return; }
-  if (!fSupports.length) { fShowErr('Agrega al menos un apoyo.'); return; }
+  if (!fSupports.length) { fShowErr('Agregá al menos un apoyo.'); return; }
+  // Desplazamiento impuesto en un apoyo (asentamiento, giro, tensor acortado): también carga la viga
+  const hasImposed = fSupports.some(sp => Math.abs(+sp.deltaV || 0) > 1e-14 || Math.abs(+sp.deltaTheta || 0) > 1e-14);
+  if (!fLoads.length && !hasImposed) { fShowErr('Agregá al menos una carga o un desplazamiento impuesto en un apoyo.'); return; }
 
   fNormalizeSegs();
   for (let i=0;i<fSegs.length;i++) {
@@ -161,15 +163,21 @@ function fSolve() {
       if (isNaN(v)) { fShowErr(`Expresión inválida: "${l.expr}"`); return; }
     }
   }
-  const hasNonZeroLoad = fLoads.some(l => {
-    if (l.tipo==='pun'||l.tipo==='dis') return Math.abs(+l.val||0) > 1e-14;
+  const hasNonZeroLoad = hasImposed || fLoads.some(l => {
+    if (l.tipo==='pun'||l.tipo==='dis'||l.tipo==='axial') return Math.abs(+l.val||0) > 1e-14;
     if (l.tipo==='tri') return Math.abs(+l.va||0)>1e-14 || Math.abs(+l.vb||0)>1e-14;
     if (l.tipo==='mom') return Math.abs(+l.val||0) > 1e-14;
     if (l.tipo==='pol') return true;
     if (l.tipo==='temp') return Math.abs((+l.T_inf||0)-(+l.T_sup||0)) > 1e-14;
     return false;
   });
-  if (!hasNonZeroLoad) { fShowErr('Todas las cargas tienen valor cero. Ingresa al menos una carga distinta de cero.'); return; }
+  if (!hasNonZeroLoad) {
+    const tempUnif = fLoads.some(l => l.tipo === 'temp' && Math.abs((+l.T_inf || 0) - (+l.T_sup || 0)) <= 1e-14 && Math.abs(+l.T_sup || 0) > 1e-14);
+    fShowErr(tempUnif
+      ? 'Con la misma temperatura arriba y abajo la viga no se flexiona. El esfuerzo axial por temperatura no se calcula en Flexión: usá Axial · Ejes.'
+      : 'Todas las cargas tienen valor cero. Ingresá al menos una carga distinta de cero.');
+    return;
+  }
 
   // Validate load positions (point loads and moments)
   for (const l of fLoads) {
@@ -601,6 +609,9 @@ function fSolve() {
   const _sigPts = [];
   for (let ni = 0; ni <= nEl; ni++) _sigPts.push({ ni, x: xN[ni], M: M_nodes[ni], e: Math.min(ni, nEl - 1) });
   M_ext.forEach(p => _sigPts.push({ ni: -1, x: p.x, M: p.M, e: p.e }));
+  // Donde N salta (carga axial en un nudo) se evalúa también el lado izquierdo del nudo
+  { const nRef = Math.max(1e-30, ...Array.from(N_elem_arr).map(Math.abs));
+    for (let ni = 1; ni < nEl; ni++) if (Math.abs(N_elem_arr[ni - 1] - N_elem_arr[ni]) > 1e-9 * nRef) _sigPts.push({ ni: -1, x: xN[ni], M: M_L[ni], e: ni - 1, left: true }); }
   const _sigFib = [];   // por punto: σ en cada fibra extrema (para tracción y compresión por separado)
   for (const _sp of _sigPts) {
     const ni = _sp.ni;
@@ -630,7 +641,7 @@ function fSolve() {
         const m = fMats.find(q => q.id === fb.mat);
         return { s: sig, f: `${m ? m.name || 'M' + m.id : 'M' + fb.mat}, fibra ${fb.side === 'sup' ? 'superior' : 'inferior'}` };
       });
-      _sigFib.push({ x: xm, fibs });
+      _sigFib.push({ x: xm, left: !!_sp.left, fibs });
       sig_top_ni = bestSig; sig_bot_ni = 0;
     } else if (s.secType === 'composite' && props_ni.layers_contribution && props_ni.layers_contribution.length) {
       // Real σ = n_i·(σ_N_tr − M·(y−ȳ)/I_tr); scan all layer faces for maximum
@@ -648,13 +659,13 @@ function fSolve() {
           if (Math.abs(sig) > bestAbs) { bestAbs = Math.abs(sig); bestSig = sig; }
         });
       });
-      _sigFib.push({ x: xm, fibs });
+      _sigFib.push({ x: xm, left: !!_sp.left, fibs });
       sig_top_ni = bestSig; sig_bot_ni = 0;
     } else {
       const sigma_N_ni = props_ni.A > 0 ? N_ni / props_ni.A : 0;
       sig_top_ni = (props_ni.Ix > 0 ? -M_ni * c_top_ni / props_ni.Ix : 0) + sigma_N_ni;
       sig_bot_ni = (props_ni.Ix > 0 ?  M_ni * c_bot_ni / props_ni.Ix : 0) + sigma_N_ni;
-      _sigFib.push({ x: xm, fibs: [{ s: sig_top_ni, f: 'fibra superior' }, { s: sig_bot_ni, f: 'fibra inferior' }] });
+      _sigFib.push({ x: xm, left: !!_sp.left, fibs: [{ s: sig_top_ni, f: 'fibra superior' }, { s: sig_bot_ni, f: 'fibra inferior' }] });
     }
     const localMax = Math.max(Math.abs(sig_top_ni), Math.abs(sig_bot_ni));
     if (localMax > sigmaMax) sigmaMax = localMax;
@@ -664,7 +675,7 @@ function fSolve() {
 
   // σ máx de tracción y de compresión (solo para mostrar; no cambia ningún resultado):
   // por punto, la fibra más traccionada y la más comprimida, ordenado por x
-  _sigFib.sort((a, b) => a.x - b.x);
+  _sigFib.sort((a, b) => a.x - b.x || (b.left ? 1 : 0) - (a.left ? 1 : 0));   // en un salto, el lado izquierdo primero
   const sigExt = { xs: [], pos: [], posF: [], neg: [], negF: [] };
   _sigFib.forEach(p => {
     let P = { s: 0, f: '' }, Q = { s: 0, f: '' };

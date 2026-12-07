@@ -151,6 +151,18 @@ const CASOS_EXTRA = [
     ['σ en el tubo [kgf/cm²]', '__Q.eSig(0.95)/__KCM2', -43.87, 1e-3],
     ['Δ del resorte [cm] (se acorta)', 'eLastSolveData.springInfo[0].delta*100', -5.51e-5, 2e-3],
     ['u(80) [cm]', '__Q.eU(0.8)*100', 0.013216, 1e-3] ] },
+  // Flexión sin cargas transversales (dic-2026: antes daban «Todas las cargas tienen valor cero»)
+  { id: 'F-ASE-01', src: 'bateria/F-ASE-01.json', checks: [
+    ['R_A [kN] = 12EIΔ/L³', 'Math.abs(__Q.fR(0))/1e3', 14.8148, 1e-4],
+    ['M_A [kN·m] = 6EIΔ/L²', 'Math.abs(__Q.fM(0,"R"))/1e3', 44.4444, 1e-4],
+    ['v_B [mm] (asentamiento impuesto)', '__Q.fV(6)*1e3', -10, 1e-6] ] },
+  { id: 'F-AX-01', src: 'bateria/F-AX-01.json', checks: [
+    ['N en [0; 3] [kN]', 'fLastSolveData.N_elem_arr[0]/1e3', 50, 1e-6],
+    ['N en [3; 6] [kN]', 'fLastSolveData.N_elem_arr[fLastSolveData.nEl-1]/1e3', 0, ABS(1e-9)],
+    ['σ máx [MPa] = N/A', '__Q.fSigMax()/1e6', 0.625, 1e-6] ] },
+  { id: 'F-AX-02', src: 'bateria/F-AX-02.json', checks: [
+    ['N en [0; 2] [kN] = P·b/L', 'fLastSolveData.N_elem_arr[0]/1e3', 40, 1e-6],
+    ['N en [2; 6] [kN] = −P·a/L', 'fLastSolveData.N_elem_arr[fLastSolveData.nEl-1]/1e3', -20, 1e-6] ] },
 ];
 
 // ── Ejemplos resueltos de la galería (js/ejemplos.js), con su fórmula cerrada ──

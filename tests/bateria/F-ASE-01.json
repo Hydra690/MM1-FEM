@@ -1,0 +1,56 @@
+{
+ "_fuente": "Cerrado: biempotrada L = 6 m, asentamiento de B = −10 mm, sin cargas: V = 12EIΔ/L³ = 14,815 kN, M = 6EIΔ/L² = 44,444 kN·m",
+ "_esperado": "R_A [kN] = 14.815 (12EIΔ/L³); M_A [kN·m] = 44.444 (6EIΔ/L²); v_B [mm] = −10",
+ "version": "4.0",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 6.0,
+   "secType": "rect",
+   "b": 0.2,
+   "h": 0.4,
+   "E": 25000000000.0
+  }
+ ],
+ "loads": [],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 6,
+   "restrictV": true,
+   "restrictU": false,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": -0.01,
+   "deltaTheta": 0
+  }
+ ],
+ "sid": 1,
+ "lid": 0,
+ "spid": 2,
+ "n": "10",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "GPa",
+  "fUnitSpan": "m",
+  "fUnitForce": "kN",
+  "fUnitDefl": "mm",
+  "fUnitStress": "MPa",
+  "fUnitDeltaV": "mm",
+  "fUnitDeltaR": "mrad"
+ }
+}

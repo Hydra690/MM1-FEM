@@ -76,7 +76,7 @@ async function correr() {
     const ejemplos = w.eval('EJEMPLOS'), ver = w.eval('APP_VERSION');
     const grupos = [
       ['Batería de la cátedra y fórmulas cerradas', CASOS_BATERIA.map(c => Object.assign({ src: 'bateria/' + c.id + '.json' }, c))],
-      ['Caso con resorte en una unión', CASOS_EXTRA],
+      ['Resorte en una unión y Flexión sin cargas transversales', CASOS_EXTRA],
       ['Ejemplos resueltos de la galería', CASOS_EJEMPLOS.map(c => Object.assign({ ej: c.id }, c))],
     ];
     for (const [titulo, casos] of grupos) {
