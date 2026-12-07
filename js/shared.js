@@ -148,7 +148,7 @@ function tRenderUnitPanel() {
   const body = _tUnitOpen ? `
     <div style="padding:2px 12px 10px;display:flex;flex-direction:column;gap:1px">
       ${uRow('Torque / T dist.',  [['Nm','N\u00b7m'],['kNm','kN\u00b7m'],['kgfm','kgf\u00b7m'],['tfm','tf\u00b7m']], tUnitTorque, 'tSetUnitTorque')}
-      ${uRow('M\u00f3dulo G',     [['GPa','GPa'],['MPa','MPa'],['kgcm2','kg/cm\u00b2'],['tcm2','t/cm\u00b2']], tUnitG, 'tSetUnitG')}
+      ${uRow('M\u00f3dulo G',     [['GPa','GPa'],['MPa','MPa'],['kgcm2','kgf/cm\u00b2'],['tcm2','tf/cm\u00b2']], tUnitG, 'tSetUnitG')}
       ${uRow('Tensi\u00f3n (result.)', [['MPa','MPa'],['kPa','kPa'],['kgcm2','kgf/cm\u00b2'],['tcm2','tf/cm\u00b2']], tUnitStress, 'tSetUnitStress')}
     </div>` : '';
   el.innerHTML = `<div style="border:1px solid var(--brd);border-radius:9px;margin-bottom:8px;overflow:hidden">

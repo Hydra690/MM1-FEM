@@ -155,9 +155,9 @@ function fEFmt(v)      { return fEFromSI(v).toFixed(fUnitE==='GPa'?3:fUnitE==='t
 function fLenStep()    { return fUnitLen==='m'?'0.001':fUnitLen==='cm'?'0.1':'1'; }
 function fLenMin()     { return fUnitLen==='m'?'0.001':fUnitLen==='cm'?'0.1':'1'; }
 function fEStep()      { return fUnitE==='GPa'?'1':fUnitE==='MPa'?'1000':fUnitE==='kgcm2'?'10000':'10'; }
-function fELabel()     { return fUnitE==='kgcm2'?'kg/cm\u00b2':fUnitE==='tcm2'?'t/cm\u00b2':fUnitE; }
-function fSetUnitLen(u){ fUnitLen = u; fRenderSegs(); fRenderUnitPanel(); document.querySelectorAll('.fRasUnitLbl').forEach(el => el.textContent = u); }
-function fSetUnitE(u)  { fUnitE   = u; fRenderSegs(); fRenderUnitPanel(); }
+function fELabel()     { return fUnitE==='kgcm2'?'kgf/cm\u00b2':fUnitE==='tcm2'?'tf/cm\u00b2':fUnitE; }
+function fSetUnitLen(u){ if (!isUnitKey(_fLenFactor, u)) return; fUnitLen = u; fRenderSegs(); fRenderUnitPanel(); document.querySelectorAll('.fRasUnitLbl').forEach(el => el.textContent = u); }
+function fSetUnitE(u)  { if (!isUnitKey(_fEFactor, u)) return; fUnitE   = u; fRenderSegs(); fRenderUnitPanel(); }
 
 // ── UNIT SELECTORS — posiciones, fuerzas, resultados ─────────
 let fUnitSpan   = 'm';    // 'm'|'cm'|'mm'   — longitud viga y posiciones de carga/apoyo
@@ -220,12 +220,12 @@ function fDeltaRFmt(v)   { return fDeltaRFromSI(v).toFixed(fUnitDeltaR==='rad'?6
 function fDeltaRLabel()  { return fUnitDeltaR; }
 
 // Setters de unidad — actualizan UI y re-calculan si ya hay solución
-function fSetUnitSpan(u)   { fUnitSpan=u;   fRenderSegs(); fRenderLoads(); fRenderSupports(); fRenderUnitPanel(); }
-function fSetUnitForce(u)  { fUnitForce=u;  fRenderLoads(); fRenderSupports(); fRenderUnitPanel(); if(fLastSolveData) fSolve(); }
-function fSetUnitDefl(u)   { fUnitDefl=u;   fRenderUnitPanel(); if(fLastSolveData) fSolve(); }
-function fSetUnitStress(u) { fUnitStress=u; fRenderUnitPanel(); if(fLastSolveData) fSolve(); }
-function fSetUnitDeltaV(u) { fUnitDeltaV=u; fRenderSupports(); drawBeamDiagram(); fRenderUnitPanel(); }
-function fSetUnitDeltaR(u) { fUnitDeltaR=u; fRenderSupports(); drawBeamDiagram(); fRenderUnitPanel(); }
+function fSetUnitSpan(u)   { if (!isUnitKey(_fSpanFactor, u)) return;   fUnitSpan=u;   fRenderSegs(); fRenderLoads(); fRenderSupports(); fRenderUnitPanel(); if(fLastSolveData) fSolve(); }
+function fSetUnitForce(u)  { if (!isUnitKey(_fForceFactor, u)) return;  fUnitForce=u;  fRenderLoads(); fRenderSupports(); fRenderUnitPanel(); if(fLastSolveData) fSolve(); }
+function fSetUnitDefl(u)   { if (!isUnitKey(_fDeflFactor, u)) return;   fUnitDefl=u;   fRenderUnitPanel(); if(fLastSolveData) fSolve(); }
+function fSetUnitStress(u) { if (!isUnitKey(_fStressFactor, u)) return; fUnitStress=u; fRenderUnitPanel(); if(fLastSolveData) fSolve(); }
+function fSetUnitDeltaV(u) { if (!isUnitKey(_fDeltaVFactor, u)) return; fUnitDeltaV=u; fRenderSupports(); drawBeamDiagram(); fRenderUnitPanel(); }
+function fSetUnitDeltaR(u) { if (!isUnitKey(_fDeltaRFactor, u)) return; fUnitDeltaR=u; fRenderSupports(); drawBeamDiagram(); fRenderUnitPanel(); }
 
 let _fUnitOpen = false;
 function fRenderUnitPanel() {
@@ -239,7 +239,7 @@ function fRenderUnitPanel() {
       <span style="font-size:9px;color:var(--txt3);white-space:nowrap;flex-shrink:0">${label}</span>
       <div style="display:flex;gap:3px;flex-wrap:nowrap">${btns}</div></div>`;
   }
-  const eL = k=>({MPa:'MPa',GPa:'GPa',kgcm2:'kg/cm\u00b2',tcm2:'t/cm\u00b2'})[k]||k;
+  const eL = k=>({MPa:'MPa',GPa:'GPa',kgcm2:'kgf/cm\u00b2',tcm2:'tf/cm\u00b2'})[k]||k;
   const sL = k=>({MPa:'MPa',kPa:'kPa',kgcm2:'kgf/cm\u00b2',tcm2:'tf/cm\u00b2'})[k]||k;
   const curLbl = `${fUnitForce} · m · ${fELabel()}`;
   const body = _fUnitOpen ? `

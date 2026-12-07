@@ -40,8 +40,8 @@ function aELbl()          { return aUnitE.replace('cm2', 'cm²'); }
 function aLfmt(v)         { return aLfromSI(v).toFixed(4); }
 function aDimFmt(v)       { return aDimFromSI(v).toFixed(4); }
 function aFfmt(v)         { return aFfromSI(v).toFixed(4); }
-function aAreaFromSI(v)   { const f = _aLen[aUnitLen]; return v / (f*f); }
-function aAreaToSI(v)     { const f = _aLen[aUnitLen]; return v * f*f; }
+function aAreaFromSI(v)   { const f = _aDim[aUnitDim]; return v / (f*f); }   // A en (unidad de dimensión)², igual en Ejes y Barras
+function aAreaToSI(v)     { const f = _aDim[aUnitDim]; return v * f*f; }
 
 let _aUnitOpen = false;
 function aRenderUnitPanel() {
@@ -86,9 +86,9 @@ function _aResolveShown() {
 }
 function aSetUnitForce(v)  { if (!isUnitKey(_aForce, v)) return; _aScaleEjes(_aForce[aUnitForce] / _aForce[v], 1); aUnitForce=v; aRefresh(); _aResolveShown(); }
 function aSetUnitLen(v)    { if (!isUnitKey(_aLen, v)) return; _aScaleEjes(1, _aLen[v] / _aLen[aUnitLen]); aUnitLen=v; aRefresh(); _aResolveShown(); }
-function aSetUnitDim(v)    { aUnitDim=v;    aRefresh(); }
-function aSetUnitE(v)      { aUnitE=v;      aRefresh(); }
-function aSetUnitStress(v) { aUnitStress=v; aRefresh(); }
+function aSetUnitDim(v)    { if (!isUnitKey(_aDim, v)) return;    aUnitDim=v;    aRefresh(); _aResolveShown(); }
+function aSetUnitE(v)      { if (!isUnitKey(_aE, v)) return;      aUnitE=v;      aRefresh(); _aResolveShown(); }
+function aSetUnitStress(v) { if (!isUnitKey(_aStress, v)) return; aUnitStress=v; aRefresh(); _aResolveShown(); }
 function aRefresh() {
   aRenderUnitPanel();
   eRenderSegs(); eRenderLoads(); eRenderBCFields();
@@ -364,7 +364,6 @@ function eSetSeg(id, field, rawVal) {
     }
   } else if (field === 'E')  { s.E  = v * _aE[aUnitE]; }
   else if   (field === 'E2') { s.E2 = v * _aE[aUnitE]; }
-  else if   (field === 'A')  { s.A  = aAreaToSI(v); }
   s.A = eComputeA(s);
   clearTimeout(_eRedrawTimer);
   _eRedrawTimer = setTimeout(() => { eDrawDiagram(); }, 120);
@@ -1853,7 +1852,7 @@ function bRenderBars() {
       <div class="ri-h"><span class="ri-tag">${i + 1}</span><span class="ri-name">Barra ${nm(b.nA)}–${nm(b.nB)}<span class="ri-sub">L = ${fmtSI(aLfromSI(L))} ${aUnitLen}${b.delta ? ` · ΔL = ${fmtSI(aLfromSI(b.delta))} ${aUnitLen}` : ''}</span></span>
         <button class="del" type="button" onclick="bDelBar(${b.id})" aria-label="Quitar barra ${i + 1}">&#x2715;</button></div>
       <div class="ri-f"><span class="ri-sym">nudos</span><span class="ri-pair"><select onchange="bSetBar(${b.id},'nA',this.value);bRenderBars();bRenderNodes()" aria-label="Nudo inicial">${opts(b.nA)}</select><span class="ri-arr">—</span><select onchange="bSetBar(${b.id},'nB',this.value);bRenderBars();bRenderNodes()" aria-label="Nudo final">${opts(b.nB)}</select></span><span class="ri-u"></span></div>
-      <div class="ri-2">${fRiF('E', fRiTxt(+(b.E / _aE[aUnitE]).toPrecision(6), `bSetBar(${b.id},'E',this.value)`), aELbl())}${fRiF('A', fRiTxt(+aAreaFromSI(b.A).toPrecision(6), `bSetBar(${b.id},'A',this.value)`), aUnitLen + '²')}</div>
+      <div class="ri-2">${fRiF('E', fRiTxt(+(b.E / _aE[aUnitE]).toPrecision(6), `bSetBar(${b.id},'E',this.value)`), aELbl())}${fRiF('A', fRiTxt(+aAreaFromSI(b.A).toPrecision(6), `bSetBar(${b.id},'A',this.value)`), aUnitDim + '²')}</div>
       ${fRiF('ΔL', fRiTxt(+aLfromSI(b.delta || 0).toPrecision(6), `bSetBar(${b.id},'delta',this.value);bRenderBars()`), aUnitLen, 'Error de montaje o ajuste (tornillo, tensor): + la barra es más larga que la distancia entre nudos')}
     </div>`;
   }).join('');
@@ -2057,7 +2056,7 @@ function bShowResults(barForces, reactions, u) {
   // Tabla de barras
   const fA = v => fmtSI(aAreaFromSI(v));
   document.getElementById('bBarTable').innerHTML = `<table class="dtab"><thead><tr>
-      <th scope="col">Barra</th><th scope="col">Nudos</th><th scope="col">L (${Lu})</th><th scope="col">A (${Lu}²)</th><th scope="col">N (${FU})</th><th scope="col">σ (${SU})</th><th scope="col">δ (mm)</th><th scope="col" style="text-align:left">Estado</th></tr></thead><tbody>${
+      <th scope="col">Barra</th><th scope="col">Nudos</th><th scope="col">L (${Lu})</th><th scope="col">A (${aUnitDim}²)</th><th scope="col">N (${FU})</th><th scope="col">σ (${SU})</th><th scope="col">δ (mm)</th><th scope="col" style="text-align:left">Estado</th></tr></thead><tbody>${
     bBars.map((b, i) => {
       const f = barForces[i], A = bNodes.find(n => n.id === b.nA), B = bNodes.find(n => n.id === b.nB);
       const L = A && B ? Math.hypot(B.x - A.x, B.y - A.y) : 0, e = est(f.N);
