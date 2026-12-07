@@ -251,7 +251,7 @@ const LAM = (() => {
       res: () => maxvRows('tTMaxV'),
       nota: 'Convención: <i>T</i> y <i>t</i> (+) con el vector según +x (regla de la mano derecha); <i>τ</i> en el radio exterior, con el signo de <i>T</i>.',
       charts: () => chartsFrom('#tCharts', [['T', 'cT'], ['phi', 'cPhi'], ['tau', 'cTau'], ['q', 'cQ'], ['GJ', 'cGJ']], tShow),
-      pad: () => [T_PAD_L, T_PAD_R],
+      pad: () => tChartPad,   // los márgenes con que se armaron los diagramas (dependen de los apoyos)
       scheme: (W, span) => { let o = null; for (const ex of [0, 22, 44]) { o = tSchemeSVG(W, null, span, ex); if (!tSchemeOverlaps) break; } return o && o.svg; },
     },
     f: {

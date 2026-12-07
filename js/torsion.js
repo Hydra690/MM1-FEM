@@ -790,7 +790,7 @@ function mkChart(id, labels, data, color, yLbl, stepped, dec) {
         mode: 'nearest',
         intersect: false
       },
-      layout: { padLeft: T_PAD_L, padRight: T_PAD_R },
+      layout: { padLeft: tChartPad[0], padRight: tChartPad[1] },
       onClick: (evt, elements, chartInstance) => {
         const points = chartInstance.getElementsAtEventForMode(
           evt,
@@ -1161,6 +1161,7 @@ function solve() {
   const decTau = disp_tauMax < 0.01 ? 6 : disp_tauMax < 1 ? 4 : 3;
   const decGJ  = disp_GJ.reduce((m,v) => Math.max(m,Math.abs(v)),0) < 0.01 ? 5 : 2;
 
+  tChartPad = tPad();
   mkChart('cQ',   xsE, disp_qVis, TH.c('teal'), u.unitMomentPerLen, false, 2);
   mkChart('cT',   xsP, dTp,       TH.c('blue'), u.unitMoment,       false, decT);
   mkChart('cPhi', xs,  disp_phi,  TH.c('green'), 'mrad',             false, 4);
@@ -1459,6 +1460,13 @@ function drawSegBarData(cvs, xsE, dE, L) {
 // trazo; franja de intensidad para t(x) con anillos chicos que dan el sentido;
 // reacciones en gris (después de calcular); cotas y rótulo de cada segmento.
 const T_PAD_L = 60, T_PAD_R = 40;
+// Las reacciones se dibujan AFUERA de los apoyos (del lado del muro o del anclaje del resorte), así que
+// el margen depende de los extremos: lo usan los diagramas (al calcular) y el esquema, para alinear las x.
+function tPad() {
+  const k = tSupportKinds(iBC());
+  return [k.A === 'res' ? 76 : T_PAD_L, k.B === 'res' ? 88 : k.B === 'emp' ? 56 : T_PAD_R];
+}
+let tChartPad = [T_PAD_L, T_PAD_R];   // márgenes con que se armaron los diagramas del último cálculo
 let tSchemeOverlaps = 0;   // rótulos pisados en el último esquema (para las pruebas)
 
 // x elegida en los diagramas (punto marcado), o null
@@ -1483,7 +1491,7 @@ function tSupportKinds(bc) {
 function tSchemeSVG(W, selX, span, extra = 0) {
   const L = iL() || 1;
   const compact = W < 600;
-  const X0 = span ? span[0] : T_PAD_L, X1 = span ? span[1] : W - T_PAD_R;
+  const pd = tPad(), X0 = span ? span[0] : pd[0], X1 = span ? span[1] : W - pd[1];
   const sx = x => X0 + (X1 - X0) * (+x) / L;
   const C = { ink: TH.c('txt'), ink2: TH.c('txt2'), ink3: TH.c('txt3'), beam: TH.c('beam'), load: TH.c('teal'), spring: TH.c('acc'),
               halo: TH.c('bg2'), acc: TH.c('acc'), bg: TH.c('bg'), cap: TH.c('cylcap') };
@@ -1532,7 +1540,6 @@ function tSchemeSVG(W, selX, span, extra = 0) {
     lab.add([W - 4 - t.length * 11 * 0.61 - 2, top, W - 2, top + 16]);
   }
   // ── pares distribuidos: franja con signo respecto de la línea base + anillos chicos ──
-  const reacX = solved ? [0, ...(kinds.B !== 'libre' ? [L] : [])] : [];
   dist.forEach(l => {
     const f = tOf(l), xa = Math.max(0, +l.xa || 0), xb = Math.min(L, l.xb != null ? +l.xb : L);
     if (!(xb > xa) || !tmax) return;
@@ -1551,7 +1558,6 @@ function tSchemeSVG(W, selX, span, extra = 0) {
     for (let i = 0; i < nr; i++) {
       const x = xa + (xb - xa) * (i + 0.5) / nr, v = f(x);
       if (Math.abs(v) < 0.04 * tmax) continue;
-      if (reacX.some(xr => Math.abs(sx(x) - sx(xr)) < (compact ? 30 : 34) + 16)) continue;
       const rg = S.ring3d(sx(x), yb, Rx(x) + 11, v > 0, C.load, 1.6, C.halo, 10, 8);
       back.push(rg.back); front.push(rg.front);
     }
@@ -1655,9 +1661,13 @@ function tSchemeSVG(W, selX, span, extra = 0) {
     if (kinds.B !== 'libre') rs.push([L, -(res.reacB || 0), 'B', -1]);
     rs.forEach(([xr, R, n, lado]) => {
       if (!(Math.abs(R) > 0)) return;
-      const ry = Rx(xr) + 10, X = sx(xr) + lado * ((compact ? 16 : 20) + 0.34 * ry - 6);
+      // afuera del apoyo: pasando el muro (empotramiento) o el anclaje del resorte; lado = +1 en A (se dibuja hacia −x)
+      const kd = n === 'A' ? kinds.A : kinds.B, ry = Rx(xr) + 10, rx = 0.34 * ry;
+      const out = kd === 'res' ? (n === 'B' ? 0.34 * Rx(L) : 0) + 31 + 7 : 9;   // hasta el borde exterior del rayado
+      const X = sx(xr) - lado * (out + 6 + rx);
       const rg = S.ring3d(X, yb, ry, R > 0, C.ink2, 1.5, C.halo, 8, 7);
       back.push(rg.back); front.push(rg.front); lab.add(rg.box);
+      back.push(S.line(X - rx - 5, yb, X + rx + 5, yb, C.ink3, 0.8, 'stroke-dasharray="14 3 2 3" opacity=".9"'));   // el eje pasa por el anillo
       const an = lado > 0 ? 'start' : 'end', val = v4(si2u_moment(Math.abs(R))) + ' ' + MU;
       const one = 'T_' + n + ' = ' + val, two = ['T_' + n + ' =', val];
       const cands = [[X, yb + ry + 20, an], [sx(xr) + lado * 6, yb + ry + 18, an], [X, yb - ry - 10, an], [X + lado * 14, yb + ry + 34, an]];
@@ -1703,7 +1713,7 @@ function drawShaftDiagram() {
   const ref = [...document.querySelectorAll('#tCharts .cc:not(.off) .dg-host')].find(e => e.offsetParent), hb = host.getBoundingClientRect();
   if (ref) {
     const rr = ref.getBoundingClientRect();
-    if (rr.width > 100) span = [rr.left - hb.left + T_PAD_L, rr.right - hb.left - T_PAD_R];
+    if (rr.width > 100) span = [rr.left - hb.left + tChartPad[0], rr.right - hb.left - tChartPad[1]];
     if (span && (span[0] < 30 || span[1] > W - 30)) span = null;
   }
   const selX = tSelectedX();
