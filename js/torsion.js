@@ -1670,8 +1670,13 @@ function tSchemeSVG(W, selX, span, extra = 0) {
       back.push(S.line(X - rx - 5, yb, X + rx + 5, yb, C.ink3, 0.8, 'stroke-dasharray="14 3 2 3" opacity=".9"'));   // el eje pasa por el anillo
       const an = lado > 0 ? 'start' : 'end', val = v4(si2u_moment(Math.abs(R))) + ' ' + MU;
       const one = 'T_' + n + ' = ' + val, two = ['T_' + n + ' =', val];
-      const cands = [[X, yb + ry + 20, an], [sx(xr) + lado * 6, yb + ry + 18, an], [X, yb - ry - 10, an], [X + lado * 14, yb + ry + 34, an]];
-      for (let y = yb + ry + 50; y <= yc - 22; y += 16) cands.push([X, y, an]);
+      // pegado al símbolo: arranca en el borde de afuera del anillo, justo debajo del anillo y del muro / anclaje;
+      // si no entra, arriba del anillo, y recién después más abajo
+      const Xo = X - lado * (rx + 2), yBot = Math.max(yb + ry + 6, kd === 'res' ? yb + 19 : yb + hW + 8);
+      const cands = [[Xo, yBot + 12, an], [Xo, yb - ry - 8, an], [Xo, yBot + 28, an], [sx(xr) + lado * 6, yBot + 12, an]];
+      for (let y = yBot + 44; y <= yc - 22; y += 16) cands.push([Xo, y, an]);
+      cands.push([X, yb + ry + 20, an], [X + lado * 14, yb + ry + 34, an]);   // los lugares de antes, por si no entra en ninguno
+      for (let y = yb + ry + 50; y <= yc - 22; y += 16) cands.push([X, y, an], [sx(xr) + lado * 6, y, an]);
       jobsReac.push(() => placeBest(compact ? [two, one] : [one, two], C.ink2, cands, 400));
     });
   }
