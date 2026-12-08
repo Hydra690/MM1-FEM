@@ -1490,7 +1490,7 @@ function fRenderSegs() {
         ? fRiF('E<sub>t</sub>', fRiTxt(+fEFromSI(s.E || 0).toPrecision(6), `fSetSegE(${s.id},parseSci(this.value));fRenderSegs()`, `aria-label="E de tracción del segmento ${i + 1}"`), fELabel(), 'Módulo de elasticidad a tracción') +
           fRiF('E<sub>c</sub>', fRiTxt(+fEFromSI(s.Ec || 0).toPrecision(6), `fSetSegEc(${s.id},parseSci(this.value));fRenderSegs()`, `aria-label="E de compresión del segmento ${i + 1}"`), fELabel(), 'Módulo de elasticidad a compresión')
         : fRiF('E', fRiTxt(+fEFromSI(s.E || 0).toPrecision(6), `fSetSegE(${s.id},parseSci(this.value));fRenderSegs()`, `aria-label="E del segmento ${i + 1}"`), fELabel());
-      const bimBtn = `<button type="button" class="lnk ri-bim" onclick="fSegBimod(${s.id},${!bim})">${bim ? 'Usar un solo E' : 'E distinto a tracción y a compresión'}</button>`;
+      const bimBtn = `<button type="button" class="lnk lnk-neu" onclick="fSegBimod(${s.id},${!bim})">${bim ? 'Usar un solo E' : 'E distinto a tracción y a compresión'}</button>`;
       const H = t === 'circ' ? (s.d || 0.05) : t === 'circH' ? (s.d || 0.10) : t === 'Isym' ? 2 * (s.tf || 0.01) + (s.hw || 0.10) : (t === 'Tsec' || t === 'Tinv') ? (s.tf || 0.01) + (s.hw || 0.10) : (s.h || 0.10);
       const c = Math.max(H - props.yc, props.yc);
       if (bim) {

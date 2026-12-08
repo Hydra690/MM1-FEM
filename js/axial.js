@@ -1807,7 +1807,7 @@ function bUpdateEstado() {
   if (!nn || !nb) { cls = 'warn'; txt = 'Agregá nudos y barras'; }
   else if (deg < 0) { cls = 'bad'; txt = `Mecanismo: b + r = ${nb} + ${r} = ${nb + r} < 2n = ${2 * nn}`; }
   else txt = (deg ? `Hiperestático (grado ${deg})` : 'Isostático') + ` · b + r = ${nb} + ${r} = ${nb + r} ${deg ? '>' : '='} 2n = ${2 * nn}`;
-  if (deg >= 0 && nn && nb && !bLoads.length && !bBars.some(q => q.delta)) { cls = 'warn'; txt += ' · sin cargas'; }
+  if (deg >= 0 && nn && nb && !bLoads.length && !bBars.some(q => q.delta || bDT(q))) { cls = 'warn'; txt += ' · sin cargas'; }
   const ico = cls === 'ok' ? '<path d="M20 6 9 17l-5-5"/>' : '<path d="M12 8v5"/><path d="M12 16.5v.5"/><circle cx="12" cy="12" r="9.5"/>';
   el.className = 'estado ' + cls;
   el.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">${ico}</svg><span>${txt}</span>`;
@@ -1837,8 +1837,30 @@ function bSetBar(id, field, rawVal) {
   if(field==='E')     b.E     = aEtoSI(v);
   else if(field==='A') b.A    = aAreaToSI(v);
   else if(field==='delta') b.delta = aLtoSI(v);
+  else if(field==='DT') b.DT = v;
+  else if(field==='alpha') b.alpha = Math.abs(v) < 1e-3 ? v : v * 1e-6;   // en 10⁻⁶/°C; un valor chico (1,2e-5) se toma ya en 1/°C
   else if(field==='nA'||field==='nB') b[field]=parseInt(rawVal);
   bDrawTruss();
+}
+// Temperatura de cada barra: ΔT (°C, + calienta) y α (1/°C). Alargamiento libre α·ΔT·L, que se suma al
+// ΔL de montaje: N = EA/L·(δ − ΔL − α·ΔT·L).
+const B_ALPHA_DEF = 12e-6;
+function bDT(b) { return isNum(b.DT) ? +b.DT : 0; }
+function bAlpha(b) { return isNum(b.alpha) && +b.alpha > 0 ? +b.alpha : B_ALPHA_DEF; }
+// Texto corto de las temperaturas: «ΔT = +40 °C en todas las barras» o «ΔT +40 °C: barras 1, 3 · −10 °C: barra 2»
+function bDTGroups() {
+  const g = new Map();
+  bBars.forEach((b, i) => { const t = bDT(b); if (t) { const k = (t > 0 ? '+' : '−') + fmtSI(Math.abs(t), 4) + ' °C'; if (!g.has(k)) g.set(k, []); g.get(k).push(i + 1); } });
+  if (!g.size) return '';
+  if (g.size === 1 && [...g.values()][0].length === bBars.length && bBars.length > 1) return `ΔT = ${[...g.keys()][0]} en todas las barras`;
+  return 'ΔT ' + [...g].map(([k, v]) => `${k}: barra${v.length > 1 ? 's' : ''} ${v.join(', ')}`).join(' · ');
+}
+const bShowT = new Set();   // barras con los campos de temperatura abiertos (solo interfaz, no se guarda)
+function bSameDT(id) {
+  const b0 = bBars.find(b => b.id === id); if (!b0) return;
+  aPushUndo();
+  bBars.forEach(b => { b.DT = bDT(b0); if (b.alpha === undefined) b.alpha = bAlpha(b0); bShowT.add(b.id); });
+  bRenderBars(); bDrawTruss();
 }
 function bRenderBars() {
   const cont = document.getElementById('abBars'); if (!cont) return;
@@ -1851,11 +1873,14 @@ function bRenderBars() {
     const A = bNodes.find(n => n.id === b.nA), B = bNodes.find(n => n.id === b.nB);
     const L = A && B ? Math.hypot(B.x - A.x, B.y - A.y) : 0;
     return `<div class="ri ri-bar">
-      <div class="ri-h"><span class="ri-tag">${i + 1}</span><span class="ri-name">Barra ${nm(b.nA)}–${nm(b.nB)}<span class="ri-sub">L = ${fmtSI(aLfromSI(L))} ${aUnitLen}${b.delta ? ` · ΔL = ${fmtSI(aLfromSI(b.delta))} ${aUnitLen}` : ''}</span></span>
+      <div class="ri-h"><span class="ri-tag">${i + 1}</span><span class="ri-name">Barra ${nm(b.nA)}–${nm(b.nB)}<span class="ri-sub">L = ${fmtSI(aLfromSI(L))} ${aUnitLen}${b.delta ? ` · ΔL = ${fmtSI(aLfromSI(b.delta))} ${aUnitLen}` : ''}${bDT(b) ? ` · ΔT = ${fmtSI(bDT(b), 4)} °C` : ''}</span></span>
         <button class="del" type="button" onclick="bDelBar(${b.id})" aria-label="Quitar barra ${i + 1}">&#x2715;</button></div>
       <div class="ri-f"><span class="ri-sym">nudos</span><span class="ri-pair"><select onchange="bSetBar(${b.id},'nA',this.value);bRenderBars();bRenderNodes()" aria-label="Nudo inicial">${opts(b.nA)}</select><span class="ri-arr">—</span><select onchange="bSetBar(${b.id},'nB',this.value);bRenderBars();bRenderNodes()" aria-label="Nudo final">${opts(b.nB)}</select></span><span class="ri-u"></span></div>
       <div class="ri-2">${fRiF('E', fRiTxt(+(b.E / _aE[aUnitE]).toPrecision(6), `bSetBar(${b.id},'E',this.value)`), aELbl())}${fRiF('A', fRiTxt(+aAreaFromSI(b.A).toPrecision(6), `bSetBar(${b.id},'A',this.value)`), aUnitDim + '²')}</div>
       ${fRiF('ΔL', fRiTxt(+aLfromSI(b.delta || 0).toPrecision(6), `bSetBar(${b.id},'delta',this.value);bRenderBars()`), aUnitLen, 'Error de montaje o ajuste (tornillo, tensor): + la barra es más larga que la distancia entre nudos')}
+      ${bShowT.has(b.id) || bDT(b) ? `<div class="ri-2">${fRiF('ΔT', fRiTxt(+bDT(b).toPrecision(6), `bSetBar(${b.id},'DT',this.value);bRenderBars()`), '°C', 'Cambio de temperatura de la barra: + calienta')}${fRiF('α', fRiTxt(+(bAlpha(b) * 1e6).toPrecision(6), `bSetBar(${b.id},'alpha',this.value);bRenderBars()`), '10⁻⁶/°C', 'Coeficiente de dilatación (acero ≈ 12, aluminio ≈ 23, cobre ≈ 17)')}</div>
+      <p class="ri-note">Alargamiento libre α·ΔT·L = ${fmtSI(aLfromSI(bAlpha(b) * bDT(b) * L))} ${aUnitLen}${bBars.length > 1 ? ` · <button type="button" class="lnk lnk-neu" onclick="bSameDT(${b.id})" title="Copia este ΔT a todas las barras (cada una conserva su α)">mismo ΔT en todas</button>` : ''}</p>`
+      : `<button type="button" class="sec-add" onclick="bShowT.add(${b.id});bRenderBars()" title="Calentamiento o enfriamiento de la barra">+ temperatura</button>`}
     </div>`;
   }).join('');
   bUpdateEstado();
@@ -1922,7 +1947,7 @@ function bSolve() {
     const e=vFinite(l,['Fx','Fy'],`Carga ${i+1}`); if(e){ aShowErr(e); return; }
   }
   for(let i=0;i<bNodes.length;i++){ const e=vFinite(bNodes[i],['x','y'],`Nudo ${bNodes[i].id}`); if(e){ aShowErr(e); return; } }
-  for(let i=0;i<bBars.length;i++){ const e=vFinite(bBars[i],['delta'],`Barra ${bBars[i].id}`); if(e){ aShowErr(e); return; } }
+  for(let i=0;i<bBars.length;i++){ const e=vFinite(bBars[i],['delta','DT','alpha'],`Barra ${bBars[i].id}`); if(e){ aShowErr(e); return; } }
 
   // Validate bar geometry and section properties (avoid Inf/NaN in σ = N/A).
   for(const bar of bBars){
@@ -1952,8 +1977,9 @@ function bSolve() {
     const d=[2*iA,2*iA+1,2*iB,2*iB+1];
     const km=[[c*c,c*s,-c*c,-c*s],[c*s,s*s,-c*s,-s*s],[-c*c,-c*s,c*c,c*s],[-c*s,-s*s,c*s,s*s]];
     for(let i=0;i<4;i++) for(let j=0;j<4;j++) K[d[i]][d[j]]+=k*km[i][j];
-    if(bar.delta&&Math.abs(bar.delta)>1e-15){
-      const f0=k*bar.delta;
+    const d0=(bar.delta||0)+bAlpha(bar)*bDT(bar)*L;   // montaje + dilatación libre
+    if(Math.abs(d0)>1e-15){
+      const f0=k*d0;
       F[d[0]]-=f0*c; F[d[1]]-=f0*s; F[d[2]]+=f0*c; F[d[3]]+=f0*s;
     }
   });
@@ -1996,7 +2022,7 @@ function bSolve() {
     const L=Math.sqrt(dx*dx+dy*dy); if(L<1e-12) return {N:0,sigma:0,elong:0};
     const c=dx/L,s=dy/L;
     const elong=c*(u[2*iB]-u[2*iA])+s*(u[2*iB+1]-u[2*iA+1]);
-    const N=bar.E*bar.A/L*(elong-(bar.delta||0));
+    const N=bar.E*bar.A/L*(elong-(bar.delta||0)-bAlpha(bar)*bDT(bar)*L);
     return {N, sigma:N/bar.A, elong};
   });
 
@@ -2011,6 +2037,17 @@ function bSolve() {
     const hasY=sup.type==='pin'||sup.type==='rollerH';
     reactions.push({sup,Rx:hasX?Rx:null,Ry:hasY?Ry:null});
   });
+
+  // Ruido numérico → 0 frente a la escala de fuerzas del problema (cargas y EA/L·(ΔL + α·ΔT·L)): una
+  // dilatación libre daba N ≈ 10⁻¹⁴ kN, y la tolerancia relativa a N máx no lo veía como cero.
+  let Fsc=0;
+  bLoads.forEach(l=>{ Fsc=Math.max(Fsc,Math.abs(l.Fx||0),Math.abs(l.Fy||0)); });
+  bBars.forEach(bar=>{ const iA=bNodes.findIndex(n=>n.id===bar.nA), iB=bNodes.findIndex(n=>n.id===bar.nB); if(iA<0||iB<0) return;
+    const L=Math.hypot(bNodes[iB].x-bNodes[iA].x,bNodes[iB].y-bNodes[iA].y); if(L<1e-12) return;
+    Fsc=Math.max(Fsc,Math.abs(bar.E*bar.A/L*((bar.delta||0)+bAlpha(bar)*bDT(bar)*L))); });
+  const nz=v=>(v!==null&&Math.abs(v)<=Fsc*1e-9)?0:v;
+  barForces.forEach(f=>{ if(nz(f.N)===0){ f.N=0; f.sigma=0; } });
+  reactions.forEach(r=>{ r.Rx=nz(r.Rx); r.Ry=nz(r.Ry); });
 
   bLastSolveData={u,barForces,reactions};
   try { aSolvedSnap.barras = JSON.stringify(aGetProjectData()); } catch (e) { aSolvedSnap.barras = null; }
@@ -2062,7 +2099,7 @@ function bShowResults(barForces, reactions, u) {
     bBars.map((b, i) => {
       const f = barForces[i], A = bNodes.find(n => n.id === b.nA), B = bNodes.find(n => n.id === b.nB);
       const L = A && B ? Math.hypot(B.x - A.x, B.y - A.y) : 0, e = est(f.N);
-      return `<tr><td>${i + 1}${b.delta ? ' <span class="mut" title="ΔL de montaje">ΔL</span>' : ''}</td><td class="mut">${nm(b.nA)}–${nm(b.nB)}</td><td>${fmtX(aLfromSI(L))}</td><td>${fA(b.A)}</td>
+      return `<tr><td>${i + 1}${b.delta ? ' <span class="mut" title="ΔL de montaje">ΔL</span>' : ''}${bDT(b) ? ` <span class="mut" title="ΔT = ${fmtSI(bDT(b), 4)} °C">ΔT</span>` : ''}</td><td class="mut">${nm(b.nA)}–${nm(b.nB)}</td><td>${fmtX(aLfromSI(L))}</td><td>${fA(b.A)}</td>
         <td class="${e}">${fmtSI(aFfromSI(z(f.N, tolN)))}</td><td class="${e}">${fmtSI(aStressFromSI(e === 'nu' ? 0 : f.sigma))}</td><td>${fmtSI(z(f.elong, um * 1e-9) * 1e3)}</td><td class="st ${e}">${EST[e]}</td></tr>`;
     }).join('')}</tbody></table>`;
 
@@ -2091,7 +2128,7 @@ function bShowResults(barForces, reactions, u) {
   const dec = Math.min(8, Math.max(0, 3 - Math.floor(Math.log10(Math.max(aFfromSI(sc), 1e-12)))));
   const eq = (n, ok, s) => `<span class="${ok ? 'eq-ok' : 'eq-bad'}" title="residuo ${fmtSI(aFfromSI(s))} ${FU}">ΣF<sub>${n}</sub> = cargas + reacciones = ${fmtSI(ok ? 0 : aFfromSI(s), 4, ok ? dec : null)} ${FU} ${ok ? '✓' : '⚠'}</span>`;
   document.getElementById('bNodeTable').insertAdjacentHTML('beforeend',
-    `<div class="eqline">${eq('x', okx, sx)}${eq('y', oky, sy)}${sc ? '' : '<span>sin cargas: N solo por ΔL de montaje</span>'}</div>
+    `<div class="eqline">${eq('x', okx, sx)}${eq('y', oky, sy)}${sc ? '' : `<span>sin cargas: N solo por ${[bBars.some(b => b.delta) ? 'ΔL de montaje' : '', bBars.some(b => bDT(b)) ? 'temperatura' : ''].filter(Boolean).join(' y ') || 'ΔL de montaje'}</span>`}</div>
      <p class="ri-note" style="margin-top:6px">Signos: u y R<sub>x</sub> (+) hacia la derecha · v y R<sub>y</sub> (+) hacia arriba · δ = alargamiento de la barra.</p>`);
 
   const mb = document.getElementById('aMobMax');
@@ -2150,6 +2187,8 @@ function bSchemeSVG(W, extra = 0, lvl = 0) {
   const uMax = sd ? Math.max(0, ...bNodes.map((_, i) => Math.hypot(sd.u[2 * i], sd.u[2 * i + 1]))) : 0;
   const dl = bBars.map((b, i) => b.delta ? i + 1 : 0).filter(Boolean);
   if (dl.length) lg.push({ k: 'txt', c: C.ink2, t: `ΔL de montaje: barra${dl.length > 1 ? 's' : ''} ${dl.join(', ')}` });
+  const tl = bDTGroups();
+  if (tl) lg.push({ k: 'txt', c: C.ink2, t: tl });
   const pad = (compact ? 40 : 62) + extra;
   const side = compact ? 26 : 48;                       // reacciones horizontales y sus rótulos a los costados
   const padL = pad + side + (hasCY ? (compact ? 24 : 34) : 0), padR = pad + side, padT = pad;
@@ -2342,7 +2381,7 @@ function bSchemeSVG(W, extra = 0, lvl = 0) {
       const N = sd.barForces[j.i].N;
       t = j.st === 'nu' ? `N_${j.i + 1} = 0` : lvl ? `N_${j.i + 1} ${fmtSI(aFfromSI(Math.abs(N)))} ${N > 0 ? 'T' : 'C'}` : `N_${j.i + 1} = ${fmtSI(aFfromSI(Math.abs(N)))}${compact ? '' : ' ' + FU} (${N > 0 ? 'T' : 'C'})`;
       col = j.st === 'tr' ? C.tr : j.st === 'co' ? C.co : C.ink3;
-    } else { t = String(j.i + 1) + (b.delta ? ' · ΔL' : ''); col = C.ink3; }
+    } else { t = String(j.i + 1) + (b.delta ? ' · ΔL' : '') + (bDT(b) ? ' · ΔT' : ''); col = C.ink3; }
     if (lvl >= 2 && sd && sh.N && lab.test(t, cands) > 0) { dropped++; return; }
     lab.place(t, col, cands, sd && sh.N ? 600 : 500);
   });
@@ -2495,6 +2534,7 @@ function aApplyProjectData(data, quiet) {
   bBars.length=0;    safeObjArray(br,'bars').forEach(b=>bBars.push(b));
   bSupports.length=0;safeObjArray(br,'supports').forEach(s=>bSupports.push(s));
   bLoads.length=0;   safeObjArray(br,'loads').forEach(l=>bLoads.push(l));
+  coerceNums(bBars, ['E','A','delta','DT','alpha']);
   bNid=br.bNid||0; bBid=br.bBid||0; bSpid=br.bSpid||0; bLid2=br.bLid2||0;
   aRenderUnitPanel();
   eRenderSegs(); eRenderLoads(); eRenderBCFields();

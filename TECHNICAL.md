@@ -246,6 +246,12 @@ de datos.
 - Apoyos por nudo: articulado (`pin`, u = v = 0), móvil horizontal (`rollerH`, v = 0), móvil vertical
   (`rollerV`, u = 0).
 - Error de montaje por barra (`bar.delta`, + si la barra es más larga que la distancia entre nudos).
+- Temperatura por barra (dic-2026): `bar.DT` (°C, + calienta) y `bar.alpha` (1/°C; sin dato 12·10⁻⁶,
+  `bDT`, `bAlpha`). El alargamiento libre α·ΔT·L se suma a ΔL como deformación inicial: fuerzas
+  nodales equivalentes ±EA/L·(ΔL + α·ΔT·L) a lo largo de la barra y N = EA/L·(δ − ΔL − α·ΔT·L).
+  Validación: A-BT-01 (Ejercitario Axial #10), A-BT-02 (#16, problema 86), A-BT-03 (dilatación libre).
+- N y reacciones con |valor| ≤ 10⁻⁹ de la escala de fuerzas (cargas y EA/L·(ΔL + α·ΔT·L)) quedan en 0:
+  una dilatación libre daba N ≈ 10⁻¹⁴ kN, que la tolerancia relativa a N máx no veía como ruido.
 - Sistema reducido a los GDL libres, `luSolve` denso con control de pivote relativo; reacciones
   R = K·u − F.
 - Estado: b + r contra 2n → mecanismo, isostática o hiperestática de grado b + r − 2n.
@@ -369,7 +375,7 @@ Las reacciones se muestran en valor absoluto con su sentido (texto o flecha en e
   `[magnitud, expresión evaluada en la app, referencia, tolerancia, valor de la app al armar la batería]`;
   las ayudas viven en `__Q` (no pisan nombres de la app). Torsión: se calcula después de un `setTimeout`,
   porque `tApplyProjectData` restituye los K en un `setTimeout(0)`; Flexión con `fSolve()` directo
-  (`fSolveUI` usa requestAnimationFrame). 161 comprobaciones (dic-2026: todas bien en Chromium y WebKit).
+  (`fSolveUI` usa requestAnimationFrame). 170 comprobaciones (dic-2026: todas bien en Chromium y WebKit).
 - La interfaz se prueba de forma automática en Chromium y en WebKit (WebKitGTK, el motor de Safari),
   en escritorio y a ancho de celular: carga de cada caso, cálculo sin errores, mismos resultados en
   ambos motores, enlace, Lectura en x, lámina PNG y PDF (con lectura del QR) y manual. Firefox y los

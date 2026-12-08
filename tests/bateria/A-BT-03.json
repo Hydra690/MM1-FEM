@@ -1,0 +1,144 @@
+{
+ "_fuente": "Reticulado isostático (articulado + móvil ↔) calentado ΔT = 40 °C en todas las barras, mismo α = 12·10⁻⁶/°C: dilatación libre, sin esfuerzos; cada nudo se aleja del apoyo fijo α·ΔT·r",
+ "_esperado": "N = 0 en todas; u del apoyo móvil = α·ΔT·6 m = 2,88 mm; v del nudo de arriba = α·ΔT·2 m = 0,96 mm",
+ "version": "4.0",
+ "module": "axial",
+ "sub": "barras",
+ "units": {
+  "aUnitForce": "kN",
+  "aUnitLen": "m",
+  "aUnitDim": "cm",
+  "aUnitE": "GPa",
+  "aUnitStress": "MPa"
+ },
+ "ejes": {
+  "segs": [],
+  "loads": [],
+  "eSid": 0,
+  "eLid": 0,
+  "bc": "FF",
+  "gaps": [],
+  "gapA": 0,
+  "gapB": 0,
+  "springs": [],
+  "ifType": []
+ },
+ "barras": {
+  "nodes": [
+   {
+    "id": 1,
+    "x": 0,
+    "y": 0
+   },
+   {
+    "id": 2,
+    "x": 3,
+    "y": 0
+   },
+   {
+    "id": 3,
+    "x": 6,
+    "y": 0
+   },
+   {
+    "id": 4,
+    "x": 1.5,
+    "y": 2
+   },
+   {
+    "id": 5,
+    "x": 4.5,
+    "y": 2
+   }
+  ],
+  "bars": [
+   {
+    "id": 1,
+    "nA": 1,
+    "nB": 2,
+    "E": 200000000000.0,
+    "A": 0.001,
+    "delta": 0,
+    "DT": 40,
+    "alpha": 1.2e-05
+   },
+   {
+    "id": 2,
+    "nA": 2,
+    "nB": 3,
+    "E": 200000000000.0,
+    "A": 0.001,
+    "delta": 0,
+    "DT": 40,
+    "alpha": 1.2e-05
+   },
+   {
+    "id": 3,
+    "nA": 4,
+    "nB": 5,
+    "E": 200000000000.0,
+    "A": 0.001,
+    "delta": 0,
+    "DT": 40,
+    "alpha": 1.2e-05
+   },
+   {
+    "id": 4,
+    "nA": 1,
+    "nB": 4,
+    "E": 200000000000.0,
+    "A": 0.001,
+    "delta": 0,
+    "DT": 40,
+    "alpha": 1.2e-05
+   },
+   {
+    "id": 5,
+    "nA": 4,
+    "nB": 2,
+    "E": 200000000000.0,
+    "A": 0.001,
+    "delta": 0,
+    "DT": 40,
+    "alpha": 1.2e-05
+   },
+   {
+    "id": 6,
+    "nA": 2,
+    "nB": 5,
+    "E": 200000000000.0,
+    "A": 0.001,
+    "delta": 0,
+    "DT": 40,
+    "alpha": 1.2e-05
+   },
+   {
+    "id": 7,
+    "nA": 5,
+    "nB": 3,
+    "E": 200000000000.0,
+    "A": 0.001,
+    "delta": 0,
+    "DT": 40,
+    "alpha": 1.2e-05
+   }
+  ],
+  "supports": [
+   {
+    "id": 1,
+    "nodeId": 1,
+    "type": "pin"
+   },
+   {
+    "id": 2,
+    "nodeId": 3,
+    "type": "rollerH"
+   }
+  ],
+  "loads": [],
+  "bNid": 5,
+  "bBid": 7,
+  "bSpid": 2,
+  "bLid2": 0
+ }
+}

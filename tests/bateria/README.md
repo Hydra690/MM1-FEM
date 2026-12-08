@@ -124,3 +124,18 @@ otra integración); F-BIM-01 y F-BIM-03 son ejercicios de la cátedra.
 | F-BIM-04 | σ_t / σ_c en la raíz [MPa] (ménsula, N = −200 kN y P = −20 kN) | 3,3511 / −11,2301 | 3,3511 / −11,2301 |
 | F-BIM-04 | flecha en la punta [mm] | 2,4006 | 2,4006 |
 
+## Temperatura en Axial · Barras (07-dic)
+
+ΔT y α por barra; el alargamiento libre α·ΔT·L se suma al ΔL de montaje. Referencias resueltas a mano por el
+método de las fuerzas (X = N de la barra calentada, Σn²L/EA·X + Σn·α·ΔT·L = 0).
+
+| Caso | Magnitud | Exacto | App |
+|---|---|---|---|
+| A-BT-01 | σ_1 [kg/cm²] con ΔT_1 = 611,11 °C (Ejercitario Axial #10: ΔT máx = 800·(11/6)/(E·α)) | −800 | −800,00 |
+| A-BT-01 | σ_2 / σ_3 [kg/cm²] | −461,88 / −230,94 | −461,88 / −230,94 |
+| A-BT-02 | σ_III / σ_I / σ_II [kg/cm²] (Ejercitario Axial #16, problema 86, Δt₃ = 17,3 °C) | −104,10 / 60,10 / −104,10 | −104,10 / 60,10 / −104,10 |
+| A-BT-03 | máx \|N\| (isostático, ΔT = 40 °C en todas) | 0 | 0 |
+| A-BT-03 | u del apoyo móvil / v del nudo alto [mm] = α·ΔT·r | 2,88 / 0,96 | 2,88 / 0,96 |
+
+- **A-BT-01:** la figura dibuja los apoyos de abajo como triángulos; se tomaron móviles ↔ (si fueran fijos, las
+  barras 3 no trabajarían y el resultado sería ΔT = 555,6 °C). Vale la pena confirmarlo con la cátedra.

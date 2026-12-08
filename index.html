@@ -601,7 +601,7 @@
       <section class="sec">
         <div class="sec-h"><h3 class="sec-t">Cargas en nudos</h3><button class="sec-add" type="button" onclick="bAddLoad()">+ Fuerza</button></div>
         <div id="abLoads" class="ri-list"></div>
-        <p id="abHLoads" class="hint">Sin cargas. Puede haber esfuerzos solo por ΔL de montaje.</p>
+        <p id="abHLoads" class="hint">Sin cargas. Puede haber esfuerzos solo por ΔL de montaje o por temperatura.</p>
         <p class="ri-note">Signo: F<sub>x</sub> (+) hacia la derecha, F<sub>y</sub> (+) hacia arriba. N &gt; 0 es tracción.</p>
       </section>
     </div>
@@ -780,7 +780,7 @@
         <tr><td>Torsión</td><td>Ejes circulares macizos, huecos, de sección variable o compuestos, con extremos empotrados, libres o con resorte</td><td>T(x), φ(x), τ(x), τ(r) en la sección, reacciones</td></tr>
         <tr><td>Flexión</td><td>Vigas de Euler-Bernoulli con cualquier cantidad de apoyos, resortes, asentamientos, cargas térmicas y axiales</td><td>V(x), M(x), θ(x), v(x), σ y τ en la sección, reacciones</td></tr>
         <tr><td>Axial · Ejes</td><td>Barras en línea con cambios de sección, holguras y uniones con resorte, cargas y temperatura</td><td>N(x), u(x), σ(x), ε(x), reacciones</td></tr>
-        <tr><td>Axial · Barras</td><td>Armaduras planas articuladas (isostáticas o hiperestáticas), con errores de montaje</td><td>N, σ y alargamiento de cada barra, desplazamientos y reacciones</td></tr>
+        <tr><td>Axial · Barras</td><td>Armaduras planas articuladas (isostáticas o hiperestáticas), con errores de montaje y cambios de temperatura</td><td>N, σ y alargamiento de cada barra, desplazamientos y reacciones</td></tr>
       </table>
       <div class="callout info"><div class="ico">ℹ️</div><div class="ctxt"><strong>Todo se calcula en tu dispositivo.</strong> Los datos no se mandan a ningún servidor y no hace falta crear una cuenta.</div></div>
       <div class="callout warn"><div class="ico">⚠️</div><div class="ctxt">Es una herramienta de estudio. Sirve para practicar y para controlar tus cálculos a mano, no los reemplaza: revisá siempre que el modelo (apoyos, cargas, unidades) sea el del enunciado.</div></div>
@@ -965,7 +965,7 @@
       <p>La subpestaña <strong>△ Barras</strong> resuelve armaduras planas de nudos articulados.</p>
       <ul class="steps">
         <li><span class="snum">1</span><span><strong>Nudos y apoyos:</strong> coordenadas x, y de cada nudo y su apoyo: <strong>Libre</strong>, <strong>Articulado</strong> (u = v = 0), <strong>Móvil ↔</strong> (rueda sobre un plano horizontal: v = 0) o <strong>Móvil ↕</strong> (plano vertical: u = 0).</span></li>
-        <li><span class="snum">2</span><span><strong>Barras:</strong> los dos nudos que une, E y A. <strong>ΔL</strong> es un error de montaje: positivo si la barra es más larga que la distancia entre sus nudos.</span></li>
+        <li><span class="snum">2</span><span><strong>Barras:</strong> los dos nudos que une, E y A. <strong>ΔL</strong> es un error de montaje: positivo si la barra es más larga que la distancia entre sus nudos. Con <strong>+ temperatura</strong> se carga el cambio de temperatura de la barra, <strong>ΔT</strong> (+ calienta), y su coeficiente de dilatación <strong>α</strong> en 10⁻⁶/°C (acero 12; si escribís 1,2e-5 se toma ya en 1/°C). La fila muestra el alargamiento libre α·ΔT·L; <strong>mismo ΔT en todas</strong> lo copia a las demás barras, cada una con su α. Sin apoyos ni barras que lo impidan, la barra se dilata sin esfuerzo; si algo la restringe aparece N = EA/L·(δ − ΔL − α·ΔT·L).</span></li>
         <li><span class="snum">3</span><span><strong>Cargas en nudos:</strong> F<sub>x</sub> (+ hacia la derecha) y F<sub>y</sub> (+ hacia arriba).</span></li>
         <li><span class="snum">4</span><span>El estado cuenta <strong>b + r</strong> contra <strong>2n</strong> (barras + reacciones contra dos ecuaciones por nudo) y te dice si es isostática, hiperestática o un mecanismo.</span></li>
       </ul>

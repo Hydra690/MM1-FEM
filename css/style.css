@@ -2254,4 +2254,4 @@ body.se-open{ overflow:hidden; }
 .se-chip.on{ border-color:var(--acc); color:var(--acc); background:rgba(var(--acc-rgb),.10); }
 .se-tpv{ display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 0 2px; border:1px solid var(--brd); border-radius:4px; }
 .se-tpv span{ font-family:var(--mono); font-size:11.5px; color:var(--txt3); }
-.lnk.ri-bim{ color:var(--txt2); }   /* E distinto a tracción y a compresión (fila del segmento) */
+.lnk.lnk-neu{ color:var(--txt2); }   /* enlaces de las filas que no borran nada (E_t ≠ E_c, mismo ΔT en todas) */

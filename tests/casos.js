@@ -187,6 +187,19 @@ const CASOS_EXTRA = [
     ['σ_c en la raíz [MPa]', '__Q.fSigC()/1e6', -11.23008, 2e-5],
     ['flecha en la punta [mm]', 'Math.abs(__Q.fV(2))*1e3', 2.400572, 1e-4],
     ['giro en la punta [mrad]', 'Math.abs(__Q.fTh(2))*1e3', 1.746017, 1e-4] ] },
+  // Temperatura en Barras (dic-2026): Ejercitario Axial #10 y #16-86 resueltos a mano; dilatación libre
+  { id: 'A-BT-01', src: 'bateria/A-BT-01.json', checks: [
+    ['σ_1 [kg/cm²] con ΔT_1 = 611,1 °C (= −σ_adm)', '__Q.bSig(0)/__KCM2', -800, 1e-6],
+    ['σ_2 [kg/cm²] = σ_1/(2 cos 30°)', '__Q.bSig(1)/__KCM2', -461.88022, 1e-6],
+    ['σ_3 [kg/cm²] = σ_1/(4 cos 30°)', '__Q.bSig(3)/__KCM2', -230.94011, 1e-6] ] },
+  { id: 'A-BT-02', src: 'bateria/A-BT-02.json', checks: [
+    ['σ_III [kg/cm²] (problema 86, Δt₃ = 17,3 °C)', '__Q.bSig(4)/__KCM2', -104.09896, 1e-5],
+    ['σ_I [kg/cm²]', '__Q.bSig(0)/__KCM2', 60.10156, 1e-5],
+    ['σ_II [kg/cm²]', '__Q.bSig(2)/__KCM2', -104.09896, 1e-5] ] },
+  { id: 'A-BT-03', src: 'bateria/A-BT-03.json', checks: [
+    ['máx |N| [kN] (dilatación libre)', 'Math.max(...bLastSolveData.barForces.map(f => Math.abs(f.N)))/1e3', 0, ABS(1e-6)],
+    ['u del apoyo móvil [mm] = α·ΔT·6 m', '__Q.bU(2)[0]*1e3', 2.88, 1e-9],
+    ['v del nudo (1,5; 2) [mm] = α·ΔT·2 m', '__Q.bU(3)[1]*1e3', 0.96, 1e-9] ] },
 ];
 
 // ── Ejemplos resueltos de la galería (js/ejemplos.js), con su fórmula cerrada ──

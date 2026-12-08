@@ -1,0 +1,144 @@
+{
+ "_fuente": "Ejercitario Axial #10: máximo aumento de temperatura en la barra 1 con σ_adm = 800 kg/cm² (todas las barras L = 50 cm, S = 3 cm², E = 2·10⁵ kg/cm², α = 12·10⁻⁶/°C). Apoyos de abajo tomados como móviles ↔: si fueran fijos, las barras 3 no trabajan (ΔT = 555,6 °C). Resuelto a mano: Σn²L/EA con n = 1, 1/(2cos30°), 1/(4cos30°) → ΔT = 800·(11/6)/(E·α) = 611,1 °C",
+ "_esperado": "con ΔT_1 = 611,11 °C: σ_1 = −800; σ_2 = −461,88; σ_3 = −230,94 kg/cm²",
+ "version": "4.0",
+ "module": "axial",
+ "sub": "barras",
+ "units": {
+  "aUnitForce": "kgf",
+  "aUnitLen": "cm",
+  "aUnitDim": "cm",
+  "aUnitE": "kgf/cm2",
+  "aUnitStress": "kgf/cm2"
+ },
+ "ejes": {
+  "segs": [],
+  "loads": [],
+  "eSid": 0,
+  "eLid": 0,
+  "bc": "FF",
+  "gaps": [],
+  "gapA": 0,
+  "gapB": 0,
+  "springs": [],
+  "ifType": []
+ },
+ "barras": {
+  "nodes": [
+   {
+    "id": 1,
+    "x": 0,
+    "y": 0.9330127018922194
+   },
+   {
+    "id": 2,
+    "x": 0,
+    "y": 0.4330127018922194
+   },
+   {
+    "id": 3,
+    "x": -0.25,
+    "y": 0
+   },
+   {
+    "id": 4,
+    "x": 0.25,
+    "y": 0
+   },
+   {
+    "id": 5,
+    "x": -0.75,
+    "y": 0
+   },
+   {
+    "id": 6,
+    "x": 0.75,
+    "y": 0
+   }
+  ],
+  "bars": [
+   {
+    "id": 1,
+    "nA": 1,
+    "nB": 2,
+    "E": 19613300000.0,
+    "A": 0.0003,
+    "delta": 0,
+    "DT": 611.1111111111111,
+    "alpha": 1.2e-05
+   },
+   {
+    "id": 2,
+    "nA": 2,
+    "nB": 3,
+    "E": 19613300000.0,
+    "A": 0.0003,
+    "delta": 0,
+    "DT": 0,
+    "alpha": 1.2e-05
+   },
+   {
+    "id": 3,
+    "nA": 2,
+    "nB": 4,
+    "E": 19613300000.0,
+    "A": 0.0003,
+    "delta": 0,
+    "DT": 0,
+    "alpha": 1.2e-05
+   },
+   {
+    "id": 4,
+    "nA": 5,
+    "nB": 3,
+    "E": 19613300000.0,
+    "A": 0.0003,
+    "delta": 0,
+    "DT": 0,
+    "alpha": 1.2e-05
+   },
+   {
+    "id": 5,
+    "nA": 6,
+    "nB": 4,
+    "E": 19613300000.0,
+    "A": 0.0003,
+    "delta": 0,
+    "DT": 0,
+    "alpha": 1.2e-05
+   }
+  ],
+  "supports": [
+   {
+    "id": 1,
+    "nodeId": 1,
+    "type": "pin"
+   },
+   {
+    "id": 2,
+    "nodeId": 3,
+    "type": "rollerH"
+   },
+   {
+    "id": 3,
+    "nodeId": 4,
+    "type": "rollerH"
+   },
+   {
+    "id": 4,
+    "nodeId": 5,
+    "type": "pin"
+   },
+   {
+    "id": 5,
+    "nodeId": 6,
+    "type": "pin"
+   }
+  ],
+  "loads": [],
+  "bNid": 6,
+  "bBid": 5,
+  "bSpid": 5,
+  "bLid2": 0
+ }
+}

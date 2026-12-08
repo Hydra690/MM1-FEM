@@ -1,0 +1,119 @@
+{
+ "_fuente": "Ejercitario Axial #16, problema 86: acero (E = 2·10⁶ kg/cm², α = 125·10⁻⁷/°C), barras I a 30° de III en el vértice, II a 60° de III; solo III se calienta Δt₃ = 17,3 °C. Resuelto a mano (método de las fuerzas, X = N_III): X = −EAαΔt·L_III/Σn²L = −0,240691·EAαΔt; σ no depende de A ni de a",
+ "_esperado": "σ_III = −104,099; σ_I = +60,102; σ_II = −104,099 kg/cm²",
+ "version": "4.0",
+ "module": "axial",
+ "sub": "barras",
+ "units": {
+  "aUnitForce": "kgf",
+  "aUnitLen": "cm",
+  "aUnitDim": "cm",
+  "aUnitE": "kgf/cm2",
+  "aUnitStress": "kgf/cm2"
+ },
+ "ejes": {
+  "segs": [],
+  "loads": [],
+  "eSid": 0,
+  "eLid": 0,
+  "bc": "FF",
+  "gaps": [],
+  "gapA": 0,
+  "gapB": 0,
+  "springs": [],
+  "ifType": []
+ },
+ "barras": {
+  "nodes": [
+   {
+    "id": 1,
+    "x": -1.0,
+    "y": 0
+   },
+   {
+    "id": 2,
+    "x": 1.0,
+    "y": 0
+   },
+   {
+    "id": 3,
+    "x": 0,
+    "y": 0.5773502691896258
+   },
+   {
+    "id": 4,
+    "x": 0,
+    "y": 1.7320508075688772
+   }
+  ],
+  "bars": [
+   {
+    "id": 1,
+    "nA": 1,
+    "nB": 4,
+    "E": 196133000000.0,
+    "A": 0.001,
+    "delta": 0,
+    "DT": 0,
+    "alpha": 1.25e-05
+   },
+   {
+    "id": 2,
+    "nA": 2,
+    "nB": 4,
+    "E": 196133000000.0,
+    "A": 0.001,
+    "delta": 0,
+    "DT": 0,
+    "alpha": 1.25e-05
+   },
+   {
+    "id": 3,
+    "nA": 1,
+    "nB": 3,
+    "E": 196133000000.0,
+    "A": 0.001,
+    "delta": 0,
+    "DT": 0,
+    "alpha": 1.25e-05
+   },
+   {
+    "id": 4,
+    "nA": 2,
+    "nB": 3,
+    "E": 196133000000.0,
+    "A": 0.001,
+    "delta": 0,
+    "DT": 0,
+    "alpha": 1.25e-05
+   },
+   {
+    "id": 5,
+    "nA": 3,
+    "nB": 4,
+    "E": 196133000000.0,
+    "A": 0.001,
+    "delta": 0,
+    "DT": 17.3,
+    "alpha": 1.25e-05
+   }
+  ],
+  "supports": [
+   {
+    "id": 1,
+    "nodeId": 1,
+    "type": "pin"
+   },
+   {
+    "id": 2,
+    "nodeId": 2,
+    "type": "pin"
+   }
+  ],
+  "loads": [],
+  "bNid": 4,
+  "bBid": 5,
+  "bSpid": 2,
+  "bLid2": 0
+ }
+}

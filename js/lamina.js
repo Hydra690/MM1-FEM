@@ -333,6 +333,9 @@ const LAM = (() => {
         rows.push({ s: 'E', v: Es.length === 1 ? `${Es[0]} ${aELbl()}` : 'según la barra', n: Es.length === 1 ? 'todas las barras' : 'ver tabla' });
         const dl = bBars.map((b, i) => b.delta ? `${i + 1}: ${fmtSI(aLfromSI(b.delta))}` : '').filter(Boolean);
         if (dl.length) rows.push({ s: 'ΔL', v: dl.join(' · ') + ' ' + aUnitLen, n: 'montaje' });
+        const tl = bDTGroups();
+        if (tl) { const al = [...new Set(bBars.filter(b => bDT(b)).map(b => fmtSI(bAlpha(b) * 1e6, 4)))];
+          rows.push({ s: 'ΔT', v: tl.replace(/^ΔT =? ?/, ''), n: 'α = ' + (al.length === 1 ? al[0] + '·10⁻⁶/°C' : 'según la barra') }); }
         rows.push({ h: 'APOYOS' });
         const TY = { pin: 'articulado', rollerH: 'móvil ↔ (v = 0)', rollerV: 'móvil ↕ (u = 0)' };
         bSupports.forEach(sp => { const i = bNodes.findIndex(n => n.id === sp.nodeId); if (i >= 0) rows.push({ s: bNodeName(i), v: TY[sp.type], n: `(${fmtX(aLfromSI(bNodes[i].x))} ; ${fmtX(aLfromSI(bNodes[i].y))}) ${aUnitLen}` }); });
