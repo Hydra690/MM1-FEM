@@ -107,23 +107,28 @@ Frecuencia = filas del inventario que pasan a «Sí» con la función.
 
 ### Valen la pena
 
-| # | Función | Módulo | Frecuencia | Costo | Comentario |
+Revisadas con Celso el 8-dic-2026 sobre los tableros de diseño (lienzo «MM1 FEM Libre — referencias y direcciones de diseño»). Criterio: el solver **verifica** (el alumno resuelve, carga su respuesta y ve que se cumplen las condiciones del enunciado); no resuelve problemas inversos.
+
+| # | Función | Módulo | Frecuencia | Costo | Decisión |
 |---|---|---|---|---|---|
-| 1 | **Resorte desde una barra**: en la fila del apoyo, «desde tensor» con E, A, L (k = EA/L), ΔT y α (δ = αΔT·L), error de montaje y vueltas × paso | Flexión | ~10 a medias | bajo | No cambia el solver: arma k y δ. Sumado al 2 resuelve casi todos los de barra rígida |
-| 2 | **Tramo rígido** (EI → ∞) sin tener que inventar un E | Flexión | ~10 a medias (Axial) | bajo | Barra rígida colgada de tensores: el tipo más repetido de los primeros parciales |
-| 3 | **Uniones en Torsión**: rígida / holgura angular / resorte, y giro inicial (pretorsión) | Torsión | 6 no | bajo-medio | Es la misma idea que las uniones de Ejes; el contacto ya existe en Axial |
-| 4 | **Potencia → par**: P (W, kW, HP, CV) y rpm o Hz | Torsión | 5 a medias | muy bajo | Un campo de ayuda que escribe T |
-| 5 | **Holgura en un resorte o apoyo de Flexión** (contacto) | Flexión | 3 no | medio | Reusa la iteración de contacto de Ejes |
-| 6 | **α por material** en secciones compuestas (Flexión y Ejes) | Flexión, Axial | 3 no | medio | La lista de materiales ya guarda α |
-| 7 | **Resorte de giro en un punto intermedio** (cable en un brazo) | Torsión | 2 no | bajo-medio | Con el 1 adaptado: k = EA·r²/L, φ₀ = δ/r |
-| 8 | **Flexión oblicua**: carga en un plano inclinado, dos planos, eje neutro | Flexión | 7 no | alto | La más pedida en finales; conviene como proyecto propio |
-| 9 | **Sección variable en Flexión** (altura o ancho lineal) | Flexión | 2 no | medio | La malla ya admite EI por elemento |
-| 10 | **Apoyo excéntrico** (fuera del eje) | Flexión | 2-3 no | medio | Vínculo u = u₀ − e·θ en el apoyo |
+| 1 | **Tensor o puntal en un apoyo**: se define con E, A y L (k = EA/L), sube al techo o baja al piso; «+ δ₀ inicial» (montaje, o α·ΔT·L calculado por el alumno) y «+ tornillo» (n × paso, acorta o alarga). Sin ΔT propio ni holgura | Flexión | ~5 a medias | bajo | Caso: Ejercitario Deflexión 2022 #2 (26,99 vueltas → D sube 2 cm) |
+| 2 | **Cuerpo rígido en Barras**: nudos que se mueven juntos (u, v, θ) y barras deformables en cualquier dirección | Axial · Barras | ~10 a medias | medio | Reemplaza al «tramo rígido» de Flexión: con barra rígida el problema es axial. Caso: Ejercitario Axial #7 (v_A = 1,330 mm) |
+| 3 | **Uniones en Torsión**: rígida / holgura angular / resorte / giro inicial | Torsión | 6 no | bajo-medio | Igual que las uniones de Ejes |
+| 4 | **Extremos de Torsión con holgura Δφ o giro inicial φ₀** (con Empotrado o Resorte) | Torsión | 1-2 no | bajo | Caso: 1F 2019_01 (empotramiento con juego de 0,15°) |
+| 5 | **Brazo con uno o más cables** (k = Σ EA·r²/L, δ₀ por cable) | Torsión | 2 no | bajo-medio | Caso: Ejercitario Torsión #3 (dos cabos, uno al techo y otro al piso) |
+| 6 | **Resorte con holgura** (contacto; solo empuja o solo tira; avisa si no se cierra) | Flexión | 3 no | medio | Reusa la iteración de contacto de Ejes. Ejercitario Deflexión #4: tensor y resorte en serie, k a mano |
+| 7 | **Apoyo excéntrico** con la sección y el punto del apoyo a la vista (eje / cara inferior / cara superior / otro e) | Flexión | 2-3 no | medio | Flexión compuesta: vínculo u = u₀ − e·θ |
+| 8 | **Sección variable en Flexión**: solo Rect., Cajón, Circ. y Tubo (macizos o huecos), cada medida con valor inicial y final | Flexión | 2 no | medio | La malla ya admite EI por elemento |
+| 9 | **Potencia → par**: P (W, kW, HP, CV) y rpm o Hz | Torsión | 5 a medias | muy bajo | Fuera por ahora: Celso deja de lado los ejercicios de transmisión de potencia |
 
 ### No merecen la pena (por ahora)
 
 | Función | Frecuencia | Por qué no |
 |---|---|---|
+| Flexión oblicua (dos planos) | 7 no | Descartada el 8-dic-2026: necesita I_y en todas las secciones y β en cargas y momentos; mejor como proyecto aparte si algún día |
+| α por material en secciones compuestas | 3 no | Descartada el 8-dic-2026: los casos del curso usan un solo α (Complementario #44 parece errata; Axial #8 es en serie y ya sale) |
+| Tramo rígido en Flexión | — | Con barra rígida el problema es axial: va como cuerpo rígido en Barras |
+| Ayudas para el problema inverso (τ_adm → carga admisible, buscar dimensión, brazo r → δ = φ·r) | ~12 a medias | El alumno resuelve y verifica cargando su resultado |
 | Dos vigas unidas por una barra en un mismo modelo | 5 a medias | Se resuelve con la otra viga como resorte (k a mano); un modelo de varias vigas es casi un programa de pórticos |
 | Viga + barras (viga armada, puntal y tirantes) | 3 no | Ídem: pórtico/reticulado mixto, poco frecuente |
 | Tren de engranajes | 3 no | Relación de pares a mano y cada eje en la app; modelar varios ejes cuesta mucho |
@@ -261,7 +266,7 @@ Fuente · ejercicio · módulo (FL Flexión, TO Torsión, AX Axial, MIX varios) 
 | Ejercitario Complementario | 7 | TO | reductor con potencia y engranajes | **No** | P=Tω y engranajes a mano |
 | Ejercitario Torsión | C12 | TO | barra cortada y apretada con giro (pretorsión) | **No** | giro relativo inicial en una unión |
 | Ejercitario Torsión | #3 | TO | eje con brazo y cabos (cables) que se enfrían: giro del extremo | **No** | barras deformables unidas al eje |
-| Ejercitario Torsión | #4,#12 | TO | tubo sobre barra, agujeros desalineados y pasador (pretorsión) | **No** | giro relativo inicial entre piezas |
+| Ejercitario Torsión | #4,#12 | TO | tubo sobre barra, agujeros desalineados y pasador (pretorsión) | Fuera | se deja de lado (8-dic-2026) |
 | Ejercitario Torsión | #9 | TO | maciza + compuesta con brida y juego angular inicial | **No** | holgura angular |
 | Ejercitario Torsión | #11 | TO | bridas con pernos holgados (1,5° de juego) | **No** | holgura angular |
 | 1F 2020 | 2 | TO | eje de dos materiales (barra + tubo) con pasador, potencia HP y giro relativo | A medias | P=Tω a mano |
@@ -284,7 +289,7 @@ Fuente · ejercicio · módulo (FL Flexión, TO Torsión, AX Axial, MIX varios) 
 | Ejercitario Torsión | C1 | TO | eje ahusado biempotrado con T al medio | Sí | cónico |
 | Ejercitario Torsión | C2-C3 | TO | par distribuido uniforme o lineal, biempotrado | Sí |  |
 | Ejercitario Torsión | C4-C5 | TO | eje compuesto (manguito + núcleo) | Sí |  |
-| Ejercitario Torsión | #5 | TO | biempotrado hueco/macizo con apuntador volado cargado | Sí | torsor = carga × brazo |
+| Ejercitario Torsión | #5 | TO | biempotrado hueco/macizo; apuntador en C que solo indica el giro (δ = 50·φ_C) | Sí | el alumno escala T para τ_máx = 400 y verifica; en c) «óptimo» con τ_CD = τ_máx(ABC) no tiene solución con estos datos |
 | Ejercitario Torsión | #6 | TO | biempotrado, empotramiento imperfecto en C | Sí | resorte |
 | Ejercitario Torsión | #8 | TO | segmento de área variable | Sí | cónico |
 | Ejercitario Torsión | #14 | TO | resorte de torsión: eje interior + tubo unidos en B | Sí | en serie (plegado) |
