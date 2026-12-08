@@ -39,7 +39,7 @@ js/flexion-solve.js   (~760)  Flexión: solver FEM
 js/flexion-view.js    (~1420) Flexión: diagramas, esquema, visor de sección, archivos y exportación
 js/axial.js           (~2730) Módulo Axial (Ejes y Barras)
 js/lamina.js          (~1010) Lámina A4 (PDF/PNG), QR, ID de cálculo y puntos fijados
-js/ejemplos.js        (~220)  Ejemplos resueltos: 18 casos típicos con su fórmula cerrada y miniatura
+js/ejemplos.js        (~220)  Ejemplos resueltos: 49 casos (uno por tipo de ejercicio) con referencia y miniatura
 js/main.js            (~315)  Conmutación de módulos, autoguardado, enlaces, menú, manual, celular
 assets/               Íconos, capturas del manual (assets/manual/*.jpg, carga diferida), letras
 vendor/               jsPDF, svg2pdf.js, qrcode-generator y sus licencias
@@ -349,10 +349,13 @@ Las reacciones se muestran en valor absoluto con su sentido (texto o flecha en e
   en el `#` de la dirección: `#tz=` Torsión, `#fz=` Flexión, `#az=` Axial. Al abrirlo se cambia de
   módulo y se calcula. Si había un modelo propio autoguardado, se pregunta antes (el anterior queda en
   Deshacer). El mismo enlace va en el QR de la lámina.
-- **Ejemplos resueltos** (`ejemplos.js`): 18 casos típicos (8 de Flexión, 5 de Torsión, 5 de Axial)
-  guardados en el mismo formato que «Guardar», cada uno con su fórmula cerrada. Se cargan por el mismo
-  camino que un enlace (paso de Deshacer, `*ApplyProjectData`, cambio de módulo, cálculo). Las
-  miniaturas son SVG con los colores del tema (`var(--…)`). Los 18 se comprobaron contra la app.
+- **Ejemplos resueltos** (`ejemplos.js`): 49 casos (25 de Flexión, 10 de Torsión, 14 de Axial), uno por
+  cada tipo de ejercicio del inventario (`tests/inventario.md`), agrupados por tipo (`EJ_TIPOS`; campo
+  `tipo`, y `src` con la fuente). Los que tienen `bat` son el mismo JSON de `tests/bateria` (se reutilizan sus
+  comprobaciones con `BAT(id)` en `casos.js`). Todos en el mismo formato que «Guardar», cada uno con su
+  referencia (fórmula cerrada o resolución de la cátedra). Se cargan por el mismo camino que un enlace
+  (paso de Deshacer, `*ApplyProjectData`, cambio de módulo, cálculo). Las miniaturas
+  son SVG con los colores del tema (`var(--…)`). Los 49 se comprueban en `tests/correr.html`.
 - **Validación al importar** (archivos y enlaces): `sanitizeProject()` (ids enteros, texto sin
   caracteres que puedan inyectar código), `validateImport`, `coerceNums`; se rechazan archivos de
   otro módulo; los enlaces se descomprimen hasta 2 MB como máximo.
@@ -395,7 +398,7 @@ Las reacciones se muestran en valor absoluto con su sentido (texto o flecha en e
   `[magnitud, expresión evaluada en la app, referencia, tolerancia, valor de la app al armar la batería]`;
   las ayudas viven en `__Q` (no pisan nombres de la app). Torsión: se calcula después de un `setTimeout`,
   porque `tApplyProjectData` restituye los K en un `setTimeout(0)`; Flexión con `fSolve()` directo
-  (`fSolveUI` usa requestAnimationFrame). 188 comprobaciones (dic-2026: todas bien en Chromium y WebKit).
+  (`fSolveUI` usa requestAnimationFrame). 290 comprobaciones (dic-2026: todas bien en Chromium y WebKit).
 - La interfaz se prueba de forma automática en Chromium y en WebKit (WebKitGTK, el motor de Safari),
   en escritorio y a ancho de celular: carga de cada caso, cálculo sin errores, mismos resultados en
   ambos motores, enlace, Lectura en x, lámina PNG y PDF (con lectura del QR) y manual. Firefox y los

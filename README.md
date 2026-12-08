@@ -16,8 +16,8 @@ no se manda ningún dato a un servidor.
 
 Además: lectura de valores en cualquier x, **lámina A4 para entregar** (PDF o PNG con rótulo, ID de
 cálculo y código QR que abre el mismo cálculo), enlace para compartir con los datos comprimidos
-adentro, PNG y CSV de los resultados, modo día (cuaderno) y noche, 18 ejemplos resueltos de casos
-típicos con su fórmula cerrada, y un manual de uso dentro de la app.
+adentro, PNG y CSV de los resultados, modo día (cuaderno) y noche, 49 ejemplos resueltos (uno por cada tipo de
+ejercicio del curso que la app resuelve) con su fórmula cerrada o su fuente, y un manual de uso dentro de la app.
 
 ## Uso
 
@@ -55,7 +55,9 @@ desde **Abrir** en la app.
 `https://mm1fem.netlify.app/tests/correr.html` (o la copia local servida por HTTP, p. ej.
 `python -m http.server` y `http://localhost:8000/tests/correr.html`). Carga cada caso en la app, calcula y
 compara con la referencia: la batería (también contra el valor que daba la app al armarla, para detectar
-cualquier número que cambie), las fórmulas cerradas, A-RES-01 y los 18 ejemplos de la galería. Los casos y
+cualquier número que cambie), las fórmulas cerradas, A-RES-01 y los 49 ejemplos de la galería (290 comprobaciones).
+El inventario de tipos de ejercicio (qué resuelve la app, qué resuelve a medias, qué no y qué funciones
+faltan) está en `tests/inventario.md`. Los casos y
 las tolerancias están en `tests/casos.js`. Lo que el navegador tenía guardado se restituye al terminar.
 
 ## Documentación

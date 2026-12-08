@@ -224,6 +224,9 @@ const CASOS_EXTRA = [
     ['v del nudo (1,5; 2) [mm] = α·ΔT·2 m', '__Q.bU(3)[1]*1e3', 0.96, 1e-9] ] },
 ];
 
+// Ejemplos de la galería que son el mismo caso que la batería (campo bat): se reutilizan sus comprobaciones
+const BAT = id => [...CASOS_BATERIA, ...CASOS_EXTRA].find(c => c.id === id).checks;
+
 // ── Ejemplos resueltos de la galería (js/ejemplos.js), con su fórmula cerrada ──
 const CASOS_EJEMPLOS = [
   { id: 'f-sa-q', checks: [['R_A [kN] = qL/2', '__Q.fR(0)/1e3', 30, 1e-4], ['M máx [kN·m] = qL²/8', '__Q.fMmax().v/1e3', 45, 1e-4], ['v máx [mm] = 5qL⁴/384EI', '__Q.fVmax().v*1e3', 6.328125, 1e-4], ['malla: v máx con 1 elemento [mm] = qL⁴/96EI (cúbica de Hermite)', 'fDiscVmax(fSolve({headless:true,n:1}))*1e3', 5.0625, 1e-6], ['malla: v máx con 2 elementos [mm] (nodo en el centro: exacto)', 'fDiscVmax(fSolve({headless:true,n:2}))*1e3', 6.328125, 1e-6]] },
@@ -244,4 +247,23 @@ const CASOS_EJEMPLOS = [
   { id: 'a-temp', checks: [['σ [MPa] = −E·α·ΔT', '__Q.eSig(0.5)/1e6', -96, 1e-4], ['N [kN]', '__Q.eN(0.5)/1e3', -30.159, 1e-4]] },
   { id: 'a-hol', checks: [['|R_B| [kN] = (Pa − Δ·EA)/L', 'Math.abs(eLastSolveData.reacB)/1e3', 21.726, 1e-4], ['|R_A| [kN]', 'Math.abs(eLastSolveData.reacA)/1e3', 78.274, 1e-4]] },
   { id: 'a-arm', checks: [['N barra 1 [kN] = −P/(2 sen θ)', '__Q.bN(0)/1e3', -25, 1e-4], ['N barra 2 [kN]', '__Q.bN(1)/1e3', -25, 1e-4], ['σ [MPa]', '__Q.bSig(0)/1e6', -50, 1e-4], ['R_y en A [kN]', '__Q.bR(1).Ry/1e3', 15, 1e-4], ['|R_x| en A [kN]', 'Math.abs(__Q.bR(1).Rx)/1e3', 20, 1e-4]] },
+  // Un ejemplo por tipo de ejercicio (inventario dic-2026): los de la batería reutilizan sus comprobaciones
+  ...[['f-def', 'F-DEF-01'], ['f-tri', 'F-FC-04'], ['f-par', 'F-FC-02'], ['f-hipex', 'F-HIP-EX'], ['f-giro', 'F-FC-03'], ['f-tensor', 'F-HIP-07'],
+      ['f-torn', 'F-HIP-05'], ['f-ase', 'F-ASE-01'], ['f-gra', 'F-GRA-04'], ['f-nt', 'F-NT-01'], ['f-nt4', 'F-NT-04'], ['f-bim', 'F-BIM-01'],
+      ['f-per', 'F-PER-01'], ['f-ax', 'F-AX-02'], ['t-esc2', 'T-AV-02'], ['t-lin', 'T-AV-05'], ['t-cono', 'T-AV-03'], ['t-cable', 'T-AV-01'],
+      ['a-eje', 'A-EJE-01'], ['a-holT', 'A-HOL-01'], ['a-res', 'A-RES-01'], ['a-bar3', 'A-BAR-03'], ['a-mont', 'A-BAR-09'], ['a-bt', 'A-BT-01']]
+     .map(([id, b]) => ({ id, checks: BAT(b) })),
+  { id: 'f-rig', checks: [['F en el tensor 1 [kN] = k·a·θ', '__Q.fR(1)/1e3', 9, 1e-4], ['F en el tensor 2 [kN] = k·L·θ', '__Q.fR(3)/1e3', 27, 1e-4],
+    ['R_A [kN] (hacia abajo)', '__Q.fR(0)/1e3', -6, 1e-4], ['v_B [mm] = −L·θ', '__Q.fV(3)*1e3', -1.35, 1e-4]] },
+  { id: 'f-grad-res', checks: [['R del resorte [kN] = δ/(L³/48EI + 1/k)', '__Q.fR(3)/1e3', 12.203390, 1e-6], ['M centro [kN·m] = −RL/4', '__Q.fM(3,"L")/1e3', -18.305085, 1e-6],
+    ['v centro [mm] = −R/k', '__Q.fV(3)*1e3', -2.440678, 1e-6]] },
+  { id: 'f-comp', checks: [['σ acero abajo [MPa] = n·M·ȳ/I_tr', '__Q.fSigT()/1e6', 19.085952, 1e-6], ['σ madera arriba [MPa] = −M·c/I_tr', '__Q.fSigC()/1e6', -2.064399, 1e-6],
+    ['v máx [mm] = 5qL⁴/384·E_ref·I_tr', '__Q.fVmax().v*1e3', 1.622955, 1e-6]] },
+  { id: 't-comp', checks: [['φ punta [mrad] = TL/ΣGJ', '__Q.tPhi(1)*1e3', 41.951880, 1e-6], ['τ máx [MPa] (núcleo, r = 20 mm)', '__Q.tTauMax().v/1e6', 67.123007, 1e-6]] },
+  { id: 'a-peso', checks: [['N arriba [kN] = P + qL', 'eLastSolveData.ends.NL[0]/1e3', 36.646514, 1e-6], ['N abajo [kN] = P', 'eLastSolveData.ends.NR.slice(-1)[0]/1e3', 20, 1e-6],
+    ['σ máx [MPa]', 'eLastSolveData.ends.sL[0]/1e6', 51.844212, 1e-6], ['δ [mm] = PL/EA + qL²/2EA', '__Q.eU(300)*1e3', 60.103818, 1e-6]] },
+  { id: 'a-comp', checks: [['δ [mm] = PL/ΣEA', '__Q.eU(0.25)*1e3', -0.115191, 1e-5], ['N [kN]', '__Q.eN(0.1)/1e3', -150, 1e-6],
+    ['σ acero [MPa] = E_1·ε', 'eLastSolveData.eps[0]*200e9/1e6', -92.152440, 1e-5], ['σ latón [MPa] = E_2·ε', 'eLastSolveData.eps[0]*105e9/1e6', -48.380031, 1e-5]] },
+  { id: 'a-cono', checks: [['δ [mm] = 4PL/πE·d₁d₂ (40 elementos: EA del centro de cada uno)', '__Q.eU(1)*1e3', 0.397887, 5e-4],
+    ['σ en la punta [MPa] = P/A(20 mm)', 'eLastSolveData.ends.sR.slice(-1)[0]/1e6', 159.154943, 1e-6], ['σ en el empotramiento [MPa]', 'eLastSolveData.ends.sL[0]/1e6', 39.788736, 1e-6]] },
 ];

@@ -22,7 +22,7 @@ node --check js/flexion-model.js
 node --check js/flexion-solve.js
 node --check js/flexion-view.js
 # Battery of course exercises with references: tests/bateria/*.json (see tests/bateria/README.md)
-# All checks in the browser: tests/correr.html (cases and tolerances in tests/casos.js; must stay all OK (188 checks, dic-2026))
+# All checks in the browser: tests/correr.html (cases and tolerances in tests/casos.js; must stay all OK (290 checks, dic-2026))
 node --check js/axial.js
 node --check js/main.js
 ```
@@ -57,7 +57,7 @@ js/flexion-solve.js Flexion FEM solver: fElemK, fSolveUI, fSolve.
 js/flexion-view.js  Flexion charts, canvas diagrams, section viewer, fInit, save/load/share/export.
 js/axial.js        Axial FEM module — two sub-modules (Ejes 1D, Barras 2D truss). State prefixed e*/b*.
 js/lamina.js       A4 sheet export (LAM): sheet SVG, print palette, QR, ID de cálculo, PNG/PDF, "Exportar lámina" dialog, pinned reading points.
-js/ejemplos.js     "Ejemplos resueltos" gallery: EJEMPLOS (18 typical cases, same format as saved files: Flexión in SI; Torsión torque and G in the chosen units; Axial Ejes forces in the chosen units, lengths/E in SI; Axial Barras all SI), exThumb (mini SVG with var(--…) colours), exOpen/exPick (loads through the same path as a share link: undo step, apply, switchModule, solve; on phones jumps to Resultados). Button #modExBtn in .mod-bar (desktop) and #hdrExBtn in the header (≤ 640 px). Each case's `ref` is its closed-form check; the values were verified against the app (all 18 match).
+js/ejemplos.js     "Ejemplos resueltos" gallery: EJEMPLOS (49 cases, one per exercise type of tests/inventario.md, grouped by `tipo` with EJ_TIPOS, `src` = source; cases with `bat` are the same JSON as tests/bateria and reuse its checks via BAT(id) in casos.js; same format as saved files: Flexión in SI; Torsión torque and G in the chosen units; Axial Ejes forces in the chosen units, lengths/E in SI; Axial Barras all SI), exThumb (mini SVG with var(--…) colours), exOpen/exPick (loads through the same path as a share link: undo step, apply, switchModule, solve; on phones jumps to Resultados). Button #modExBtn in .mod-bar (desktop) and #hdrExBtn in the header (≤ 640 px). Each case's `ref` is its closed-form check; the values were verified against the app (all match).
 js/main.js         Module switching, init, global error banner, autosave + share-link loading, manual drawer.
 ```
 
