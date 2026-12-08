@@ -1,0 +1,68 @@
+{
+ "_fuente": "N térmico con gradiente en una sección no simétrica: biempotrada con u = 0 en los dos apoyos, T (ala 20 × 5, alma 8 × 20 cm; A = 260 cm², ȳ = 14,808 cm, I = 15 157 cm⁴), E = 200 GPa, T_sup = 40 °C, T_inf = 0, α = 1,2·10⁻⁵/°C. Totalmente restringida: σ(y) = −E·α·T(y); N = −EAα·T(ȳ), M = EIα·ΔT/h",
+ "_esperado": "N [kN] = −1478,4; M [kN·m] = 58,2031; σ arriba [MPa] = −96; σ abajo = 0",
+ "version": "4.0",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 4.0,
+   "secType": "Tsec",
+   "bf": 0.2,
+   "tf": 0.05,
+   "hw": 0.2,
+   "tw": 0.08,
+   "E": 200000000000.0
+  }
+ ],
+ "loads": [
+  {
+   "id": 1,
+   "tipo": "temp",
+   "xa": 0,
+   "xb": 4.0,
+   "T_inf": 0,
+   "T_sup": 40,
+   "alpha": 1.2e-05
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 4.0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "spid": 2,
+ "n": "20",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "GPa",
+  "fUnitSpan": "m",
+  "fUnitForce": "kN",
+  "fUnitDefl": "mm",
+  "fUnitStress": "MPa",
+  "fUnitDeltaV": "mm",
+  "fUnitDeltaR": "mrad"
+ }
+}

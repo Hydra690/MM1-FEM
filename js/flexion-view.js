@@ -117,7 +117,9 @@ const F_PAD_L = 60, F_PAD_R = 14;
 // extremo derecho hace falta más margen. Lo usan los diagramas (al calcular) y el esquema, para alinear las x.
 function fPad() {
   const L = fGetL() || 1;
-  const der = fLoads.some(l => l.tipo === 'axial' && +l.val && +l.x >= L * (1 - 1e-6));
+  const d = fLastSolveData;
+  const der = fLoads.some(l => l.tipo === 'axial' && +l.val && +l.x >= L * (1 - 1e-6))
+    || !!(d && d.axialReactions && fSupports.some(sp => sp.restrictU && +sp.x >= L * (1 - 1e-6) && Math.abs(d.axialReactions[d.nEl] || 0) > 0));   // H en el extremo derecho
   return [F_PAD_L, der ? 52 : F_PAD_R];
 }
 let fChartPad = [F_PAD_L, F_PAD_R];   // márgenes con que se armaron los diagramas del último cálculo
@@ -157,9 +159,13 @@ function fSchemeSVG(W, selX, span, noMesh) {
   const yb = top + (distLoads.length || fLoads.some(l => l.tipo === 'pun' && (+l.val) < 0) ? 72 : 46);
   // apoyo con resorte de giro: el articulado / móvil / zigzag baja ~21 px (espiral en el nudo)
   const deep = fSupports.some(s => { const k = fSupportKind(s); return k.springT && (k.base === 'art' || k.base === 'mov' || k.base === 'resV'); }) ? 22 : 0;
-  const yReac1 = yb + 60 + deep, yReac2 = yb + 94 + deep;
+  // reacciones horizontales (u = 0): una fila más entre los apoyos y las reacciones verticales
+  const scR = solved ? fReacScale() : 0;
+  const hasH = solved && fSupports.some(sp => sp.restrictU && Math.abs((res.axialReactions || {})[fNodeNear(+sp.x)] || 0) > scR * 1e-9);
+  const dH = hasH ? 28 : 0, yH = yb + BH + 58 + deep;   // debajo de las letras de los apoyos
+  const yReac1 = yb + 60 + deep + dH, yReac2 = yb + 94 + deep + dH;
   const compact = W < 600;                              // celular: valores en dos líneas y más aire
-  const yCota = yb + (solved ? (compact ? 172 : 128) : 78) + deep;
+  const yCota = yb + (solved ? (compact ? 172 : 128) : 78) + deep + dH;
   const H = yCota + 12;
   const lab = S.Labeler(W, 0, H, C.halo, 12);
   const names = fSupportNames();
@@ -315,7 +321,7 @@ function fSchemeSVG(W, selX, span, noMesh) {
   if (solved) {
     supInfo.forEach(({ s, X, k, n, side }) => {
       const ni = fNodeNear(+s.x), Rv = res.reactions[2 * ni] || 0, Rm = res.reactions[2 * ni + 1] || 0;
-      const scale = Math.max(...Object.values(res.reactions).map(Math.abs)) || 1;
+      const scale = fReacScale();
       const right = (+s.x) > L / 2;
       if ((k.rigidV || k.springV) && Math.abs(Rv) > scale * 1e-9) {
         o.push(Rv > 0 ? S.arrow(X, yReac2, X, yReac1, C.ink2, 1.5, 7) : S.arrow(X, yReac1, X, yReac2, C.ink2, 1.5, 7));
@@ -326,6 +332,16 @@ function fSchemeSVG(W, selX, span, noMesh) {
         lab.place(rt, C.ink2,
           [[X + (right ? -10 : 10), yReac2 - 4, right ? 'end' : 'start'], [X + (right ? 10 : -10), yReac2 - 4, right ? 'start' : 'end'],
            [X + (right ? -10 : 10), yReac2 - 4 + dy, right ? 'end' : 'start'], [X + (right ? 10 : -10), yReac2 - 4 + dy, right ? 'start' : 'end'], [X, yReac2 + 16, 'middle']], 400);
+      }
+      // reacción horizontal (u = 0): flecha debajo de la viga que llega al apoyo, con la cola del lado de donde empuja
+      const Rx = (res.axialReactions || {})[ni] || 0;
+      if (s.restrictU && Math.abs(Rx) > scale * 1e-9) {
+        const d = Rx > 0 ? 1 : -1;
+        o.push(S.arrow(X - d * 34, yH, X - d * 3, yH, C.ink2, 1.5, 7));
+        lab.add([Math.min(X - d * 34, X - d * 3) - 2, yH - 5, Math.max(X - d * 34, X - d * 3) + 2, yH + 5]);
+        const ht = compact ? ['H_' + n + ' =', v4(fForceFromSI(Math.abs(Rx))) + ' ' + FU] : 'H_' + n + ' = ' + v4(fForceFromSI(Math.abs(Rx))) + ' ' + FU;
+        const xa = Math.min(X - d * 34, X - d * 3), xb = Math.max(X - d * 34, X - d * 3);   // rótulo hacia el centro de la viga
+        lab.place(ht, C.ink2, right ? [[xa - 6, yH + 4, 'end'], [xa - 6, yH + 20, 'end'], [xa - 6, yH - 10, 'end']] : [[xb + 6, yH + 4, 'start'], [xb + 6, yH + 20, 'start'], [xb + 6, yH - 10, 'start']], 400);
       }
       if ((k.rigidT || k.springT) && Math.abs(Rm) > scale * 1e-9) {
         const izq = side < 0, Rr = k.base === 'emp' ? 40 : 28;
@@ -1024,6 +1040,36 @@ function fRenderCompPanel(c) {
       : `<p class="comp-note">σ = n·(N/A* − M·(y − ȳ)/I*) · + tracción · y desde el filo inferior. Sigue la lectura en x, como el visor; la σ salta en cada unión porque cambia n.</p>`);
 }
 
+// Escala de las acciones térmicas (solo para separar resultados reales del ruido de redondeo):
+// M = máx EI·α·|ΔT|/h (momento que impide la curvatura) y N = máx EA·α·|T| (fuerza que impide el alargamiento)
+function fThermScale() {
+  const d = fLastSolveData; let M = 0, N = 0;
+  if (!d || !d.EIe) return { M, N };
+  fLoads.forEach(l => {
+    if (l.tipo !== 'temp') return;
+    const a = Math.abs(+l.alpha || 12e-6), dT = Math.abs((+l.T_inf || 0) - (+l.T_sup || 0)), Tm = Math.max(Math.abs(+l.T_inf || 0), Math.abs(+l.T_sup || 0));
+    const xa = +l.xa || 0, xb = l.xb !== undefined ? +l.xb : d.L;
+    for (let e = 0; e < d.nEl; e++) {
+      const xm = (d.xN[e] + d.xN[e + 1]) / 2; if (xm < xa - 1e-9 || xm > xb + 1e-9) continue;
+      const h = fGetH_at(xm); if (h > 0) M = Math.max(M, d.EIe[e] * a * dT / h);
+      N = Math.max(N, fGetEA_at(xm) * a * Tm);
+    }
+  });
+  return { M, N };
+}
+// Escala de fuerzas del modelo (cargas, acciones térmicas y reacciones) para mostrar como 0 el ruido
+function fReacScale() {
+  const d = fLastSolveData; if (!d) return 1e-30;
+  const L = d.L || fGetL() || 1, TS = fThermScale();
+  let F = TS.M / L + TS.N;
+  fLoads.forEach(l => {
+    if (l.tipo === 'pun' || l.tipo === 'axial') F += Math.abs(+l.val || 0);
+    else if (l.tipo === 'mom') F += Math.abs(+l.val || 0) / L;
+    else if (l.tipo === 'dis') F += Math.abs(+l.val || 0) * Math.abs((+l.xb || 0) - (+l.xa || 0));
+    else if (l.tipo === 'tri') F += (Math.abs(+l.va || 0) + Math.abs(+l.vb || 0)) / 2 * Math.abs((+l.xb || 0) - (+l.xa || 0));
+  });
+  return Math.max(1e-30, F, ...Object.values(d.reactions).map(Math.abs), ...Object.values(d.axialReactions || {}).map(Math.abs));
+}
 function fRenderSummary(r) {
   const { reactions, axialReactions, xN, nEl, xs_m, M_data, MMaxVal, xMMax, v_nodes, th_nodes,
           V_left, V_right, sigma_crit_nodes, sigExt, tau_max_elem, N_elem_arr, L } = r;
@@ -1033,7 +1079,10 @@ function fRenderSummary(r) {
   const names = fSupportNames();
   const sorted = [...fSupports].sort((a, b) => (+a.x) - (+b.x));
   const tiles = [], rows = [];
-  const scaleR = Math.max(1e-30, ...Object.values(reactions).map(Math.abs));
+  // escala para el ruido: reacciones, cargas y acciones térmicas (con solo temperatura en una viga isostática,
+  // las reacciones son todas ruido de 10⁻¹⁰ y la escala no puede salir solo de ellas)
+  const TS = fThermScale();
+  const scaleR = fReacScale();
 
   // reacciones por apoyo
   sorted.forEach(s => {
@@ -1185,6 +1234,7 @@ function fRenderSummary(r) {
   };
   const eq = [];
   // escala de ΣFy: fuerzas y también pares/L (con solo pares, las reacciones verticales son ruido ~10⁻¹⁰)
+  Mscale += TS.M;                                      // la temperatura da reacciones sin cargas: su escala cuenta
   const FyS = Fscale + Mscale / Math.max(L, 1e-9);
   if (Fscale > 0) eq.push(eqItem('ΣF<sub>y</sub>', Fy, FyS, fForceFromSI, FU));
   eq.push(eqItem('ΣM<sub>(x = 0)</sub>', Mo, Mscale + Fscale * L, fMomentFromSI, MU));

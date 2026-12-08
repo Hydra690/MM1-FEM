@@ -183,13 +183,14 @@ function fSolve(opts) {
     if (l.tipo==='tri') return Math.abs(+l.va||0)>1e-14 || Math.abs(+l.vb||0)>1e-14;
     if (l.tipo==='mom') return Math.abs(+l.val||0) > 1e-14;
     if (l.tipo==='pol') return true;
-    if (l.tipo==='temp') return Math.abs((+l.T_inf||0)-(+l.T_sup||0)) > 1e-14;
+    if (l.tipo==='temp') return Math.abs((+l.T_inf||0)-(+l.T_sup||0)) > 1e-14
+      || ((Math.abs(+l.T_inf||0) > 1e-14 || Math.abs(+l.T_sup||0) > 1e-14) && fSupports.filter(sp => sp.restrictU).length > 1);
     return false;
   });
   if (!hasNonZeroLoad) {
     const tempUnif = fLoads.some(l => l.tipo === 'temp' && Math.abs((+l.T_inf || 0) - (+l.T_sup || 0)) <= 1e-14 && Math.abs(+l.T_sup || 0) > 1e-14);
     _err(tempUnif
-      ? 'Con la misma temperatura arriba y abajo la viga no se flexiona. El esfuerzo axial por temperatura no se calcula en Flexión: usá Axial · Ejes.'
+      ? 'Con la misma temperatura arriba y abajo la viga no se flexiona, y con u libre en un extremo (u = 0 en uno solo de los apoyos, o en ninguno) se alarga sin esfuerzo. Para ver la fuerza axial por temperatura, activá «↔ u = 0» en dos apoyos.'
       : 'Todas las cargas tienen valor cero. Ingresá al menos una carga distinta de cero.');
     return;
   }
@@ -262,6 +263,24 @@ function fSolve(opts) {
         F_ax[nodeAt(Math.max(0, Math.min(L, +l.x || 0)))] += (+l.val || 0);
       }
     });
+    // Temperatura: alargamiento libre del eje (fibra del baricentro) ε_T = α·[T_inf + (T_sup − T_inf)·ȳ/h],
+    // con la temperatura lineal en la altura. Entra como deformación inicial: fuerzas nodales ∓EA·ε_T y
+    // N = EA·(du/dx − ε_T). Sin u = 0 en dos apoyos no hay N (se alarga libre).
+    const epsT = new Float64Array(nEl);
+    fLoads.forEach(l => {
+      if (l.tipo !== 'temp') return;
+      const xa_t = Math.max(0, +l.xa || 0), xb_t = Math.min(L, l.xb !== undefined ? +l.xb : L);
+      const alpha = Math.abs(+l.alpha || 12e-6), Ti = +l.T_inf || 0, Ts = +l.T_sup || 0;
+      if (Math.abs(Ti) < 1e-14 && Math.abs(Ts) < 1e-14) return;
+      for (let e = 0; e < nEl; e++) {
+        const xm = xmE(e);
+        if (xm < xa_t - 1e-9 || xm > xb_t + 1e-9) continue;
+        const sg = fSegs.find(q => xm >= q.xa - 1e-9 && xm <= q.xb + 1e-9) || fSegs[fSegs.length - 1];
+        const h = fGetH_at(xm), yc = fSecProps(sg).yc;
+        epsT[e] += alpha * (Ti + (h > 0 ? (Ts - Ti) * yc / h : (Ts - Ti) / 2));
+      }
+    });
+    for (let e = 0; e < nEl; e++) if (epsT[e]) { const f = EA_e[e] * epsT[e]; F_ax[e] -= f; F_ax[e+1] += f; }
     const fixedAxSet = new Set();
     fSupports.forEach(sup => {
       if (sup.restrictU) {
@@ -280,13 +299,18 @@ function fSolve(opts) {
     const u_axial = bandedSolve(bwAx, KBf_ax, Ff_ax);
     if (u_axial) {
       for (let e = 0; e < nEl; e++) {
-        N_elem_arr[e] = EA_e[e] * (u_axial[e+1] - u_axial[e]) / leA[e];
+        N_elem_arr[e] = EA_e[e] * ((u_axial[e+1] - u_axial[e]) / leA[e] - epsT[e]);
       }
+      // ruido de redondeo (dilatación libre: N = 0 exacto) → 0, frente a la escala de las fuerzas axiales
+      let scN = 0; fLoads.forEach(l => { if (l.tipo === 'axial') scN = Math.max(scN, Math.abs(+l.val || 0)); });
+      for (let e = 0; e < nEl; e++) scN = Math.max(scN, Math.abs(EA_e[e] * epsT[e]));
+      for (let e = 0; e < nEl; e++) if (Math.abs(N_elem_arr[e]) <= 1e-9 * scN) N_elem_arr[e] = 0;
       fixedAxSet.forEach(ni => {
         let r = 0;
         const jMin = Math.max(0, ni - bwAx), jMax = Math.min(nEl, ni + bwAx);
         for (let j = jMin; j <= jMax; j++) r += KB_ax[ni][1 + j - ni] * u_axial[j];
-        axialReactions[ni] = r - F_ax[ni];
+        r -= F_ax[ni];
+        axialReactions[ni] = Math.abs(r) <= 1e-9 * scN ? 0 : r;
       });
     }
   }
@@ -753,7 +777,7 @@ function fSolve(opts) {
   const NMax        = Math.max(...Array.from(N_elem_arr).map(Math.abs));
 
   // Store results
-  const _data = { v_nodes, th_nodes, M_nodes, M_L, M_R, M_ext, V_nodes, M_elem, EIe, le, nEl, L, reactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, sigExt, tau_max_elem, xN: Float64Array.from(xN), xMMax, bimIter, bimConv };
+  const _data = { v_nodes, th_nodes, M_nodes, M_L, M_R, M_ext, V_nodes, M_elem, EIe, le, nEl, L, reactions, axialReactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, sigExt, tau_max_elem, xN: Float64Array.from(xN), xMMax, bimIter, bimConv };
   if (H) { _fSecCache = null; return _data; }
   fLastSolveData = _data;
   if (!bimConv) _err('Advertencia: con E de tracción distinto al de compresión el cálculo no terminó de converger (60 pasos). Revisá los resultados o probá con más elementos.');
@@ -793,7 +817,7 @@ function fSolve(opts) {
     const fUlNel = document.getElementById('fUlN');
     if (fUlNel) fUlNel.textContent = fForceLabel();
     // Show/hide DFN card based on whether there are axial loads or restrictU supports
-    fNAvail = hasAxialLoads || NMax > 1e-6;   // la tarjeta N(x) la muestra fApplyShow (con u = 0 y sin carga axial, N = 0: no aporta)
+    fNAvail = hasAxialLoads || NMax > 1e-6;   // (también con N por temperatura)   // la tarjeta N(x) la muestra fApplyShow (con u = 0 y sin carga axial, N = 0: no aporta)
   }
 
   // Update unit labels in DOM

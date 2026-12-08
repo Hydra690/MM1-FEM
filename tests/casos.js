@@ -193,6 +193,22 @@ const CASOS_EXTRA = [
     ['A [cm²] (tabla 53,8)', 'fDrawnAnalysis(fSegs[0]).A*1e4', 53.81, 1e-3],
     ['v máx [mm] = 5qL⁴/384EI (I de tabla)', '__Q.fVmax().v*1e3', 10.097535, 1e-4],
     ['σ máx [MPa] = M·c/I (I de tabla)', '__Q.fSigMax()/1e6', 80.780278, 1e-4] ] },
+  // N térmico en Flexión (dic-2026): temperatura media en la fibra del baricentro con u = 0 en dos apoyos; resueltos a mano
+  { id: 'F-NT-01', src: 'bateria/F-NT-01.json', checks: [
+    ['N [kN] = −EAαΔT', 'fLastSolveData.N_elem_arr[0]/1e3', -600, 1e-9],
+    ['σ [MPa] = −EαΔT (toda la sección)', '__Q.fSigC()/1e6', -7.5, 1e-9],
+    ['M_A [kN·m] = 0', '__Q.fM(0,"R")/1e3', 0, ABS(1e-9)] ] },
+  { id: 'F-NT-02', src: 'bateria/F-NT-02.json', checks: [
+    ['N [kN] = −EAα·T(ȳ) (T no simétrica)', 'fLastSolveData.N_elem_arr[0]/1e3', -1478.4, 1e-9],
+    ['M [kN·m] = EIα·ΔT/h', '__Q.fM(2,"L")/1e3', 58.203077, 1e-7],
+    ['σ arriba [MPa] = −Eα·T_sup', '__Q.fSigC()/1e6', -96, 1e-7],
+    ['σ abajo [MPa] = −Eα·T_inf = 0', 'Math.max(0, ...fLastSolveData.sigExt.pos)/1e6', 0, ABS(1e-6)] ] },
+  { id: 'F-NT-03', src: 'bateria/F-NT-03.json', checks: [
+    ['N en el tramo caliente [kN] = −EAαΔT·L₁/L', 'fLastSolveData.N_elem_arr[0]/1e3', -400, 1e-9],
+    ['N en el tramo frío [kN]', 'fLastSolveData.N_elem_arr[fLastSolveData.nEl-1]/1e3', -400, 1e-9] ] },
+  { id: 'F-NT-04', src: 'bateria/F-NT-04.json', checks: [
+    ['máx |N| [kN] (u libre en B)', 'Math.max(...Array.from(fLastSolveData.N_elem_arr).map(Math.abs))/1e3', 0, ABS(1e-12)],
+    ['v(L/2) [mm] = −αΔT·L²/(8h)', '__Q.fV(2.5)*1e3', -3.125, 1e-9] ] },
   // Temperatura en Barras (dic-2026): Ejercitario Axial #10 y #16-86 resueltos a mano; dilatación libre
   { id: 'A-BT-01', src: 'bateria/A-BT-01.json', checks: [
     ['σ_1 [kg/cm²] con ΔT_1 = 611,1 °C (= −σ_adm)', '__Q.bSig(0)/__KCM2', -800, 1e-6],

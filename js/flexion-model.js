@@ -1878,7 +1878,7 @@ function fRenderLoads() {
            + fRiF('T<sub>sup</sub>', fRiNum(l.T_sup, `fSetLoad(${l.id},'T_sup',this.value);fRenderLoads()`, 'class="hot"'), '°C')
            + fRiF('T<sub>inf</sub>', fRiNum(l.T_inf, `fSetLoad(${l.id},'T_inf',this.value);fRenderLoads()`, 'class="cold"'), '°C')
            + `<div class="r1">${sciField({label:'Coef. dilatación α (1/°C)', value: l.alpha, onChangeFn:`fSetLoad(${l.id},'alpha',__v__)`})}</div>
-              <p class="ri-note">ΔT = T<sub>sup</sub> − T<sub>inf</sub> = ${fmtSI(dT)} °C · ${dTlbl}</p>`;
+              <p class="ri-note">ΔT = T<sub>sup</sub> − T<sub>inf</sub> = ${fmtSI(dT)} °C · ${dTlbl}. La temperatura en el baricentro alarga (o acorta) la viga: con «↔ u = 0» en dos apoyos aparece la fuerza axial N (si toda la viga entre esos apoyos tiene la misma T, N = −E·A·α·T(ȳ)); con u libre, se alarga sin esfuerzo.</p>`;
     } else if (l.tipo==='axial') {
       body = xF('x', 'x', l.x) + frc('val', 'N', l.val, fForceLabel() + ' →+')
            + `<p class="ri-note">+ tracción (→), − compresión (←). Requiere al menos un apoyo con u = 0.</p>`;

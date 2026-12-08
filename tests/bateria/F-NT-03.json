@@ -1,0 +1,66 @@
+{
+ "_fuente": "N térmico en medio tramo: biempotrada con u = 0 en los dos apoyos, rect. 20 × 40 cm, E = 25 GPa, ΔT = +40 °C solo en [0; 2,5 m], α = 1·10⁻⁵/°C. A mano: N = −E·A·α·ΔT·(L₁/L)",
+ "_esperado": "N [kN] = −400 en toda la viga",
+ "version": "4.0",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 5.0,
+   "secType": "rect",
+   "b": 0.2,
+   "h": 0.4,
+   "E": 25000000000.0
+  }
+ ],
+ "loads": [
+  {
+   "id": 1,
+   "tipo": "temp",
+   "xa": 0,
+   "xb": 2.5,
+   "T_inf": 40,
+   "T_sup": 40,
+   "alpha": 1e-05
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 5.0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "spid": 2,
+ "n": "20",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "GPa",
+  "fUnitSpan": "m",
+  "fUnitForce": "kN",
+  "fUnitDefl": "mm",
+  "fUnitStress": "MPa",
+  "fUnitDeltaV": "mm",
+  "fUnitDeltaR": "mrad"
+ }
+}

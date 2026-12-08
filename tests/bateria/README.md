@@ -97,7 +97,8 @@ hasta tocar: el cálculo anterior daba u ≈ 10¹³ mm en ese caso.
 
 Antes daban «Todas las cargas tienen valor cero» (o «Agregá al menos una carga»): una carga axial sola y un
 asentamiento impuesto sin cargas. Con la misma temperatura arriba y abajo, Flexión ahora avisa que no hay
-flexión y que el esfuerzo axial por temperatura se calcula en Axial · Ejes.
+flexión y que el esfuerzo axial por temperatura se calcula en Axial · Ejes (desde el 08-dic Flexión calcula
+N térmico: ver abajo).
 
 | Caso | Magnitud | Exacto | App |
 |---|---|---|---|
@@ -150,4 +151,19 @@ método de las fuerzas (X = N de la barra calentada, Σn²L/EA·X + Σn·α·ΔT
 
 Además, en la interfaz (sin archivo): HEB 200 da 78,08 cm² / 5696 cm⁴ (tabla 78,1 / 5696), girado 2003 cm⁴
 (tabla I_z 2003); UPN 200, 32,18 / 1911 (tabla 32,2 / 1910); caño Ø 114,3 × 5, 17,17 / 256,9 (tabla 17,2 / 257).
+
+## N térmico en Flexión (08-dic)
+
+La temperatura en el baricentro, T(ȳ) = T_inf + (T_sup − T_inf)·ȳ/h, alarga la viga; con u = 0 en dos apoyos
+aparece N. Totalmente restringida (empotrada en los dos extremos con u = 0): σ(y) = −E·α·T(y).
+
+| Caso | Magnitud | Exacto | App |
+|---|---|---|---|
+| F-NT-01 | N [kN] = −EAαΔT (rect. 20 × 40, E 25 GPa, ΔT 30 °C, α 10⁻⁵) | −600 | −600 |
+| F-NT-01 | σ [MPa] = −EαΔT; M | −7,5; 0 | −7,5; 0 |
+| F-NT-02 | N [kN] = −EAα·T(ȳ) (T, ȳ = 14,808 cm, T_sup 40, T_inf 0) | −1478,4 | −1478,4 |
+| F-NT-02 | M [kN·m] = EIα·ΔT/h | 58,203 | 58,203 |
+| F-NT-02 | σ arriba / abajo [MPa] = −Eα·T_sup / −Eα·T_inf | −96 / 0 | −96 / 0 |
+| F-NT-03 | N [kN] = −EAαΔT·L₁/L (ΔT en media viga) | −400 | −400 |
+| F-NT-04 | N (u = 0 solo en A); v(L/2) [mm] = −αΔT·L²/(8h) | 0; −3,125 | 0; −3,125 |
 

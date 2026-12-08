@@ -149,6 +149,14 @@ signo menos tipográfico y `m·10ⁿ` fuera de [1e-4, 1e7). `fmtX(v)` para posic
   o térmica.
 - Cargas distribuidas (uniforme, triangular, polinómica) con vector consistente y Gauss-Legendre de
   5 puntos. La carga térmica se pasa a momentos ficticios equivalentes `M_T = EI·α·ΔT/h` por elemento.
+- **N térmico** (dic-2026): con la temperatura lineal en la altura, la fibra del baricentro se alarga
+  ε_T = α·[T_inf + (T_sup − T_inf)·ȳ/h] (ȳ desde abajo, `fSecProps(s).yc`, h = `fGetH_at`). En el sistema
+  axial entra como deformación inicial (fuerzas ∓EA·ε_T en los nodos del elemento) y
+  N = EA·(du/dx − ε_T). Con u = 0 en un solo apoyo (o en ninguno) N = 0; el ruido ≤ 10⁻⁹ de la escala
+  axial se deja en 0. Totalmente restringida, σ(y) = −E·α·T(y) (casos F-NT-01…04). En secciones de varios
+  materiales se usa el α de la carga para toda la sección. Las reacciones horizontales H se dibujan en el
+  esquema (flecha debajo de la viga, con la cola del lado de donde empuja); `fReacScale()` (cargas, acciones
+  térmicas `fThermScale()` y reacciones) separa los resultados reales del ruido en fichas, esquema y ΣF.
 - Apoyos: restricciones v, u, θ rígidas o con resorte (`kV`, `kTheta`), con desplazamiento impuesto
   (`deltaV`, `deltaTheta`); en un resorte la fuerza es k·(δ − v).
 - Solver bandeado (`bandedSolve`, O(n·bw²)); sistema singular → "estructura inestable".
@@ -387,7 +395,7 @@ Las reacciones se muestran en valor absoluto con su sentido (texto o flecha en e
   `[magnitud, expresión evaluada en la app, referencia, tolerancia, valor de la app al armar la batería]`;
   las ayudas viven en `__Q` (no pisan nombres de la app). Torsión: se calcula después de un `setTimeout`,
   porque `tApplyProjectData` restituye los K en un `setTimeout(0)`; Flexión con `fSolve()` directo
-  (`fSolveUI` usa requestAnimationFrame). 177 comprobaciones (dic-2026: todas bien en Chromium y WebKit).
+  (`fSolveUI` usa requestAnimationFrame). 188 comprobaciones (dic-2026: todas bien en Chromium y WebKit).
 - La interfaz se prueba de forma automática en Chromium y en WebKit (WebKitGTK, el motor de Safari),
   en escritorio y a ancho de celular: carga de cada caso, cálculo sin errores, mismos resultados en
   ambos motores, enlace, Lectura en x, lámina PNG y PDF (con lectura del QR) y manual. Firefox y los

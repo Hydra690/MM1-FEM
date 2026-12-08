@@ -1,0 +1,66 @@
+{
+ "_fuente": "Gradiente y temperatura media con u libre: simplemente apoyada (u = 0 solo en A), rect. 20 × 40 cm, T_sup = 0, T_inf = 40 °C, α = 1·10⁻⁵/°C. Se alarga sin esfuerzo y se curva sin momento: v(L/2) = −κL²/8 con κ = αΔT/h",
+ "_esperado": "N = 0; M = 0; v(L/2) [mm] = −3,125",
+ "version": "4.0",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 5.0,
+   "secType": "rect",
+   "b": 0.2,
+   "h": 0.4,
+   "E": 25000000000.0
+  }
+ ],
+ "loads": [
+  {
+   "id": 1,
+   "tipo": "temp",
+   "xa": 0,
+   "xb": 5.0,
+   "T_inf": 40,
+   "T_sup": 0,
+   "alpha": 1e-05
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": false,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 5.0,
+   "restrictV": true,
+   "restrictU": false,
+   "restrictTheta": false,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "spid": 2,
+ "n": "20",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "GPa",
+  "fUnitSpan": "m",
+  "fUnitForce": "kN",
+  "fUnitDefl": "mm",
+  "fUnitStress": "MPa",
+  "fUnitDeltaV": "mm",
+  "fUnitDeltaR": "mrad"
+ }
+}
