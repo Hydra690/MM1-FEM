@@ -22,6 +22,7 @@ const LAM = (() => {
   const FR = { l: 20 * MM, t: 10 * MM, r: PW - 10 * MM, b: PH - 10 * MM };
   const LW = { fina: 0.25 * MM, media: 0.5 * MM, gruesa: 0.7 * MM };
   const QBOX = 40 * MM, ROT_H = 46 * MM, PAD = 12;
+  const HC_STD = 96;   // alto de cada diagrama en la lámina (px a 96 ppp ≈ 25 mm), el mismo en las dos hojas
   const FAM = { sans: 'Geist', mono: "'Geist Mono'", osi: 'osifont' };
   const r1 = v => Math.round(v * 10) / 10;
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -587,7 +588,7 @@ const LAM = (() => {
 
     // ---------- FIGURA: esquema + diagramas (con la paleta del destino) ----------
     // list: los diagramas de esta hoja (por defecto, todos); noSch: sin el esquema (hoja 2)
-    function figure(x, y, w, hAv, withPins, list, noSch) {
+    function figure(x, y, w, hAv, withPins, list, noSch, hcFix) {
       const o = [];
       const [pl, pr] = A.pad ? A.pad() : [60, 40];
       const span = [pl, w - pr];
@@ -607,7 +608,9 @@ const LAM = (() => {
         schK = (schH - take) / schH; schH -= take; hc = (room - schH) / nC;
       }
       const hcFree = hc;
-      hc = Math.max(64, Math.min(185, hc));
+      // todos los diagramas de la lámina del mismo alto: HC_STD (25 mm) si entran; si no, lo que entre
+      // (≥ 66 px; con menos se pasan a la hoja 2). En la hoja 2, el mismo alto que en la hoja 1 (hcFix).
+      hc = Math.max(64, Math.min(hcFix || HC_STD, hc));
       let cy = y;
       if (pieces.sch) {
         const ws = w * schK, n1 = nest(pieces.sch, x + (w - ws) / 2, cy, ws);
@@ -652,7 +655,7 @@ const LAM = (() => {
         cy += hc + GAP;
       });
       o.push(marks.join(''));
-      return { svg: o.join(''), h: cy - y, hc: nC ? hcFree : Infinity };
+      return { svg: o.join(''), h: cy - y, hc: nC ? hcFree : Infinity, hcUsed: hc };
     }
 
     // ---------- tablas de Barras ----------
@@ -747,7 +750,7 @@ const LAM = (() => {
       let ch1 = chs.slice(), fig = figure(X0, figTop, XW, figH, true, ch1);
       while (fig.hc < 66 && ch1.length > 1) { ch1 = ch1.slice(0, -1); fig = figure(X0, figTop, XW, figH, true, ch1); }
       p1.push(fig.svg); hcOut = fig.hc;
-      if (ch1.length < chs.length) overflow = { kind: 'charts', charts: chs.slice(ch1.length) };
+      if (ch1.length < chs.length) overflow = { kind: 'charts', charts: chs.slice(ch1.length), hc: fig.hcUsed };
     }
     if (pinList.length && !pinsOnP1 && k !== 'b') { overflow = overflow || { kind: 'pins' }; overflow.pins = true; }
     if (secs.length && !secsP1) { overflow = overflow || { kind: 'secs' }; overflow.secs = true; }
@@ -765,7 +768,7 @@ const LAM = (() => {
       if (overflow.pins) { const pt = pinTable(X0, y2, XW, pinList, false); p2.push(pt.svg); y2 += pt.h + 14; }
       if (overflow.secs) { const b = blockSecs(X0, y2, XW, secs, true); p2.push(b.svg); y2 += b.h + 10; }
       if (overflow.charts) {                                        // diagramas que no entraban en la hoja 1
-        const f2 = figure(X0, y2, XW, rot.top - 8 - y2, true, overflow.charts, true);
+        const f2 = figure(X0, y2, XW, rot.top - 8 - y2, true, overflow.charts, true, overflow.hc);
         p2.push(f2.svg); y2 += f2.h + 10; hcOut = Math.min(hcOut, f2.hc);
       }
       if (overflow.kind === 'tables') overflow.tabs.forEach(t => { const dt = dataTable(X0, y2, XW, t, rot.top - 8 - y2); p2.push(dt.svg); y2 += dt.h + 10; });
