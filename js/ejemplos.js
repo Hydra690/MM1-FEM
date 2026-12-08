@@ -13,6 +13,8 @@ const EJ_FU = { fUnitLen: 'cm', fUnitE: 'GPa', fUnitSpan: 'm', fUnitForce: 'kN',
 const EJ_TU = { tUnitTorque: 'kNm', tUnitG: 'GPa', tUnitStress: 'MPa' };
 const EJ_AU = { aUnitForce: 'kN', aUnitLen: 'm', aUnitDim: 'mm', aUnitE: 'GPa', aUnitStress: 'MPa' };
 const ejSup  = (id, x, v, u, th) => ({ id, x, restrictV: v, restrictU: u, restrictTheta: th, kV: null, kTheta: null, deltaV: 0, deltaTheta: 0 });
+// Tensor al techo (cable): E, A, L en SI; la app arma k = E·A/L
+const ejTen  = (id, x, E, A, L, extra = {}) => Object.assign(ejSup(id, x, true, false, false), { ten: Object.assign({ E, A, L, up: true, mode: 'tira', d0: 0, n: 0, paso: 0 }, extra) });
 const ejRect = (id, xa, xb) => ({ id, xa, xb, secType: 'rect', b: 0.2, h: 0.4, E: 25e9 });
 const ejFlex = (L, loads, supports, segs) => ({ module: 'flexion', segs: segs || [ejRect(1, 0, L)], loads, supports,
   sid: (segs || [1]).length, lid: loads.length, spid: supports.length, n: '10', units: EJ_FU });
@@ -239,11 +241,11 @@ const EJEMPLOS = [
     src: "Ejercitario Axial #10",
     data: {"module":"axial","sub":"barras","units":{"aUnitForce":"kgf","aUnitLen":"cm","aUnitDim":"cm","aUnitE":"kgf/cm2","aUnitStress":"kgf/cm2"},"ejes":{"segs":[],"loads":[],"eSid":0,"eLid":0,"bc":"FF","gaps":[],"gapA":0,"gapB":0,"springs":[],"ifType":[]},"barras":{"nodes":[{"id":1,"x":0,"y":0.9330127018922194},{"id":2,"x":0,"y":0.4330127018922194},{"id":3,"x":-0.25,"y":0},{"id":4,"x":0.25,"y":0},{"id":5,"x":-0.75,"y":0},{"id":6,"x":0.75,"y":0}],"bars":[{"id":1,"nA":1,"nB":2,"E":19613300000.0,"A":0.0003,"delta":0,"DT":611.1111111111111,"alpha":1.2e-05},{"id":2,"nA":2,"nB":3,"E":19613300000.0,"A":0.0003,"delta":0,"DT":0,"alpha":1.2e-05},{"id":3,"nA":2,"nB":4,"E":19613300000.0,"A":0.0003,"delta":0,"DT":0,"alpha":1.2e-05},{"id":4,"nA":5,"nB":3,"E":19613300000.0,"A":0.0003,"delta":0,"DT":0,"alpha":1.2e-05},{"id":5,"nA":6,"nB":4,"E":19613300000.0,"A":0.0003,"delta":0,"DT":0,"alpha":1.2e-05}],"supports":[{"id":1,"nodeId":1,"type":"pin"},{"id":2,"nodeId":3,"type":"rollerH"},{"id":3,"nodeId":4,"type":"rollerH"},{"id":4,"nodeId":5,"type":"pin"},{"id":5,"nodeId":6,"type":"pin"}],"loads":[],"bNid":6,"bBid":5,"bSpid":5,"bLid2":0}} },
   { id: 'f-rig', mod: 'flexion', tipo: 'res', title: 'Barra rígida colgada de dos tensores',
-    desc: 'Articulada en A · tensores en x = 1 m y x = 3 m (acero, A = 2 cm², L = 2 m → k = EA/L = 20 MN/m) · P = 30 kN en B · la barra rígida entra con EI muy grande (E = 200 000 GPa) y cada tensor como resorte',
+    desc: 'Articulada en A · tensores al techo en x = 1 m y x = 3 m (acero E = 200 GPa, A = 2 cm², L = 2 m; la app arma k = EA/L = 20 MN/m) · P = 30 kN en B · la barra rígida entra con EI muy grande (E = 200 000 GPa)',
     ref: 'θ = PL/k(a² + L²) = 0,45 mrad · F_1 = k·a·θ = 9 kN · F_2 = k·L·θ = 27 kN · R_A = −6 kN',
     src: 'Tipo de parcial: barra rígida con tirantes (resuelto a mano)',
     data: ejFlex(3, [{ id: 1, tipo: 'pun', x: 3, val: -30e3 }],
-      [ejSup(1, 0, true, true, false), Object.assign(ejSup(2, 1, true, false, false), { kV: 2e7 }), Object.assign(ejSup(3, 3, true, false, false), { kV: 2e7 })],
+      [ejSup(1, 0, true, true, false), ejTen(2, 1, 200e9, 2e-4, 2), ejTen(3, 3, 200e9, 2e-4, 2)],
       [{ id: 1, xa: 0, xb: 3, secType: 'rect', b: 0.3, h: 0.6, E: 2e14 }]) },
   { id: 'f-grad-res', mod: 'flexion', tipo: 'tem', title: 'Gradiente térmico con apoyo elástico central',
     desc: 'L = 6 m, apoyos en los extremos · resorte k = 5000 kN/m en el centro · T_sup = −10 °C, T_inf = +30 °C · α = 10⁻⁵ · 20 × 40 cm, E = 25 GPa',
