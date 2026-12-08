@@ -38,6 +38,15 @@ function fIntQ(a, b, L, w) {
   for (const [t,wt] of _FGL5) { const u=m+h*t; sum += wt*fQAt(u,L)*(w?w(u):1); }
   return sum*h;
 }
+// Puntos intermedios por elemento para dibujar M(x) y V(x) exactos (≈ 400 en toda la viga, de 1 a 12 por
+// elemento): solo donde hay carga repartida (para V, solo si no es uniforme: ahí V es recta)
+function _fChartSub(xa, xb, varOnly, nEl, L) {
+  const d = (xb - xa) * 1e-6, q0 = fQAt(xa + d, L), qm = fQAt((xa + xb) / 2, L), q1 = fQAt(xb - d, L);
+  if (!q0 && !qm && !q1) return 0;
+  const tol = 1e-9 * Math.max(Math.abs(q0), Math.abs(qm), Math.abs(q1));
+  if (varOnly && Math.abs(q0 - qm) <= tol && Math.abs(q1 - qm) <= tol) return 0;
+  return Math.max(1, Math.min(12, Math.round(400 / Math.max(1, nEl))));
+}
 // V y M exactos en cualquier x a partir de la última solución (equilibrio dentro del elemento)
 function _fElemOf(xN, x) { const n=xN.length-1; let e=0; while (e<n-1 && x>=xN[e+1]-1e-12) e++; return e; }
 function fVAtX(x) {
@@ -519,6 +528,9 @@ function fSolve(opts) {
     const V_data = [];
     xs_v.push((0).toFixed(5)); V_data.push(fForceFromSI(V_right[0]));
     for (let i = 1; i <= nEl; i++) {
+      // dentro de un elemento con carga variable, V(x) = V(x_e⁺) + ∫q es curva: puntos intermedios exactos
+      { const xa = xN[i-1], xb = xN[i], ns = _fChartSub(xa, xb, true, nEl, L);
+        for (let k = 1; k <= ns; k++) { const xx = xa + (xb - xa) * k / (ns + 1); xs_v.push(xx.toFixed(6)); V_data.push(fForceFromSI(V_right[i-1] + fIntQ(xa, xx, L))); } }
       const x = xN[i].toFixed(6);
       xs_v.push(x); V_data.push(fForceFromSI(V_left[i]));
       // Agregar salto en nodos intermedios (no en el último nodo — no hay viga más allá de x=L)
@@ -598,7 +610,11 @@ function fSolve(opts) {
   const xs_m = [], M_data = [];
   xs_m.push(xN[0].toFixed(6)); M_data.push(fMomentFromSI(M_R[0]));
   for (let e = 0; e < nEl; e++) {
-    M_ext.filter(p => p.e === e).forEach(p => { xs_m.push(p.x.toFixed(6)); M_data.push(fMomentFromSI(p.M)); });
+    // M exacto dentro del elemento (equilibrio): con carga repartida es curvo, así que se agregan puntos
+    // intermedios; antes se unían los nodos con rectas y con pocos elementos el diagrama era un polígono
+    const xa = xN[e], xb = xN[e+1], ns = _fChartSub(xa, xb, false, nEl, L), pts = M_ext.filter(p => p.e === e).map(p => [p.x, p.M]);
+    for (let k = 1; k <= ns; k++) { const xx = xa + (xb - xa) * k / (ns + 1); pts.push([xx, M_R[e] + V_right[e]*(xx - xa) + fIntQ(xa, xx, L, u => xx - u)]); }
+    pts.sort((p, q) => p[0] - q[0]).forEach(([xx, M]) => { xs_m.push(xx.toFixed(6)); M_data.push(fMomentFromSI(M)); });
     xs_m.push(xN[e+1].toFixed(6)); M_data.push(fMomentFromSI(M_L[e+1]));
     if (e + 1 < nEl && Math.abs(nodeNetM[e+1]) > 1e-9) { xs_m.push(xN[e+1].toFixed(6)); M_data.push(fMomentFromSI(M_R[e+1])); }
   }

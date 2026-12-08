@@ -156,6 +156,8 @@ signo menos tipográfico y `m·10ⁿ` fuera de [1e-4, 1e7). `fmtX(v)` para posic
   nodos más las fuerzas nodales; M(x) = M(xₑ⁺) + V(xₑ⁺)·(x − xₑ) + ∫(x − u)·q du dentro de cada
   elemento, con salto en cada nodo por pares aplicados o momentos de reacción. Es exacto para
   cualquier malla y no necesita corrección térmica. `fMAtX(x)` y `fVAtX(x)` leen M y V en cualquier x.
+  Los diagramas de M y V agregan puntos exactos dentro de cada elemento cargado (`_fChartSub`: ≈ 400 en
+  toda la viga, 1 a 12 por elemento; V solo con carga no uniforme), así que no dependen de la malla.
 - **Subsolver axial** (dentro de `fSolve`): si hay cargas `axial` o apoyos con u = 0 se resuelve en paralelo
   un sistema de barra (1 GDL por nodo) para N(x); σ = N/A ± M·c/I.
 - Grado de hiperestaticidad del estado: restricciones de v y θ − 2, más restricciones de u − 1 si hay

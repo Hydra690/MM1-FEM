@@ -1346,7 +1346,7 @@ const F_MALLA = mallaCrear({
   meshNote: 'Entre los nodos obligatorios, los elementos se reparten según la longitud (≈ elementos/segmento × segmentos). Cada elemento es una viga de Euler-Bernoulli con EI constante (cúbica de Hermite): v y θ son incógnitas en sus nodos; V y M salen del equilibrio, exactos en cualquier x. Tocá un elemento del esquema, de un gráfico o de la tabla.',
   convNote: 'Resuelve la misma viga con mallas cada vez más finas y muestra cuánto cambian |v| máx (dentro de cada elemento, con su cúbica de Hermite), |M| máx y la reacción del primer apoyo. La referencia es la malla más fina.',
   exactNote: 'Los resultados no dependen de la malla: con EI constante en cada tramo, el elemento de viga da v y θ exactos en los nodos, y V y M salen del equilibrio. Afinar la malla cambia v(x) entre nodos (la cúbica del elemento se acerca a la elástica real), una q(x) que no es un polinomio o una viga con E distinto a tracción y a compresión.',
-  convHint: 'M y las reacciones no cambian con la malla salvo con E_t ≠ E_c (EI secante por elemento) o una q(x) que no es un polinomio; v máx sí, porque entre nodos v es la cúbica del elemento. Si al duplicar n el error baja 16 veces, la convergencia es de orden 4.',
+  convHint: 'M, V y las reacciones no cambian con la malla salvo con E_t ≠ E_c (EI secante por elemento) o una q(x) que no es un polinomio; v máx sí, porque entre nodos v es la cúbica del elemento. Si al duplicar n el error baja 16 veces, la convergencia es de orden 4.',
   elem: e => {
     const d = fLastSolveData, g = _fDiscSeg(e), le = d.xN[e + 1] - d.xN[e], EI = d.EIe[e];
     const sm = g.s ? fSegSummary(g.s) : { name: '', det: '' };
