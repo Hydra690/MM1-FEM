@@ -167,3 +167,21 @@ aparece N. Totalmente restringida (empotrada en los dos extremos con u = 0): σ(
 | F-NT-03 | N [kN] = −EAαΔT·L₁/L (ΔT en media viga) | −400 | −400 |
 | F-NT-04 | N (u = 0 solo en A); v(L/2) [mm] = −αΔT·L²/(8h) | 0; −3,125 | 0; −3,125 |
 
+
+## Tensor con tornillo, cable que se afloja y resorte con holgura (08-dic)
+
+Voladizo del Ejercitario Deflexión 2022 #2 (400 cm, 6 × 20 cm, E 2,1·10⁶ kgf/cm²; tensor en x = 300 cm, L 300 cm,
+A 0,15 cm², E 5·10⁶ kgf/cm², δ₀ = α·ΔT·L = 0,15 cm, paso 0,1 cm/vuelta; P = 1000 kgf). A mano con las flexibilidades
+del voladizo f_ij = a²(3b − a)/6EI: N = k(P·f_BD − δ₀)/(1 + k·f_BB), k = EA/L = 2500 kgf/cm. Resorte con holgura: voladizo
+3 m, 20 × 40 cm, E 25 GPa, k = 2000 kN/m, Δ = 2 mm.
+
+| Caso | Magnitud | Exacto | App |
+|---|---|---|---|
+| F-TEN-01 | v_D [cm] con n = +26,99 (el ejercitario da 2, sube) | 1,99979 | 1,99979 |
+| F-TEN-01 | N tensor [kgf] | 2824,56 | 2824,56 |
+| F-TEN-02 | n = −20, cable: N; v_D [cm] = −PL³/3EI; le sobran [cm] | 0; −2,53968; 0,54286 | 0; −2,53968; 0,54286 |
+| F-TEN-03 | n = −20, barra: N [kgf]; v_D [cm] | −368,93; −3,13261 | −368,93; −3,13261 |
+| F-TEN-04 | puntal al piso, n = +10: N [kgf]; v_D [cm] | −514,56; −1,71271 | −514,56; −1,71271 |
+| F-GAP-01 | R_B [kN] = (PL³/3EI − Δ)/(L³/3EI + 1/k); v_B [mm] | 5,67164; −4,83582 | 5,67164; −4,83582 |
+| F-GAP-02 | P = 1 kN: R_B; v_B [mm]; faltan [mm] | 0; −0,3375; 1,6625 | 0; −0,3375; 1,6625 |
+| F-GAP-03 | espejo (resorte arriba): R_B [kN] | −5,67164 | −5,67164 |

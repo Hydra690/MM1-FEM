@@ -1,0 +1,57 @@
+{
+ "_fuente": "Espejo de F-GAP-01: P = 20 kN hacia arriba y el resorte arriba («toca si sube»)",
+ "_esperado": "R_B [kN] = −5.671642",
+ "version": "4.0",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 3,
+   "secType": "rect",
+   "b": 0.2,
+   "h": 0.4,
+   "E": 25000000000.0
+  }
+ ],
+ "loads": [
+  {
+   "id": 1,
+   "tipo": "pun",
+   "x": 3,
+   "val": 20000.0
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 3,
+   "restrictV": true,
+   "restrictU": false,
+   "restrictTheta": false,
+   "kV": 2000000.0,
+   "kTheta": null,
+   "deltaV": 0,
+   "deltaTheta": 0,
+   "gap": {
+    "d": 0.002,
+    "side": "sube"
+   }
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "spid": 2,
+ "n": "20"
+}

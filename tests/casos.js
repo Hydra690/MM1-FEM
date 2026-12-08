@@ -209,6 +209,33 @@ const CASOS_EXTRA = [
   { id: 'F-NT-04', src: 'bateria/F-NT-04.json', checks: [
     ['máx |N| [kN] (u libre en B)', 'Math.max(...Array.from(fLastSolveData.N_elem_arr).map(Math.abs))/1e3', 0, ABS(1e-12)],
     ['v(L/2) [mm] = −αΔT·L²/(8h)', '__Q.fV(2.5)*1e3', -3.125, 1e-9] ] },
+  // Tensor con tornillo, cable que se afloja y resorte con holgura (dic-2026): a mano con flexibilidades del voladizo
+  //   f_ij = a²(3b − a)/6EI; N = k(P·f_BD − δ₀)/(1 + k·f_BB) para el tensor al techo
+  { id: 'F-TEN-01', src: 'bateria/F-TEN-01.json', checks: [
+    ['v_D [cm] = 2 (respuesta del ejercitario, sube)', '__Q.fV(4)*100', 2, 1e-3],
+    ['v_D [cm] a mano con n = 26,99', '__Q.fV(4)*100', 1.9997938819540755, 1e-6],
+    ['N tensor [kgf]', '__Q.fR(3)/__KGF', 2824.5631067961162, 1e-6],
+    ['R_A [kgf] = P − N', '__Q.fR(0)/__KGF', -1824.5631067961162, 1e-6] ] },
+  { id: 'F-TEN-02', src: 'bateria/F-TEN-02.json', checks: [
+    ['N tensor [kgf] (cable flojo)', '__Q.fR(3)/__KGF', 0, ABS(1e-9)],
+    ['cable flojo', 'fLastSolveData.contact[0].slack ? 1 : 0', 1, ABS(0)],
+    ['v_D [cm] = −PL³/3EI', '__Q.fV(4)*100', -2.5396825396825395, 1e-6],
+    ['le sobran [cm] = δ₀ − P·f_BD', 'fLastSolveData.contact[0].spare*100', 0.5428571428571427, 1e-6] ] },
+  { id: 'F-TEN-03', src: 'bateria/F-TEN-03.json', checks: [
+    ['N barra [kgf] (comprimida)', '__Q.fR(3)/__KGF', -368.9320388349513, 1e-6],
+    ['v_D [cm]', '__Q.fV(4)*100', -3.1326090306672825, 1e-6] ] },
+  { id: 'F-TEN-04', src: 'bateria/F-TEN-04.json', checks: [
+    ['N puntal [kgf] = −R (compresión)', '-__Q.fR(3)/__KGF', -514.5631067961166, 1e-6],
+    ['v_D [cm]', '__Q.fV(4)*100', -1.7127061180459235, 1e-6] ] },
+  { id: 'F-GAP-01', src: 'bateria/F-GAP-01.json', checks: [
+    ['R_B [kN] = (PL³/3EI − Δ)/(L³/3EI + 1/k)', '__Q.fR(3)/1e3', 5.671641791044775, 1e-6],
+    ['v_B [mm]', '__Q.fV(3)*1e3', -4.835820895522387, 1e-6] ] },
+  { id: 'F-GAP-02', src: 'bateria/F-GAP-02.json', checks: [
+    ['R_B [kN] (no toca)', '__Q.fR(3)/1e3', 0, ABS(1e-9)],
+    ['v_B [mm] = PL³/3EI', '__Q.fV(3)*1e3', -0.3375, 1e-6],
+    ['faltan [mm] = Δ − v', 'fLastSolveData.contact[0].spare*1e3', 1.6625, 1e-6] ] },
+  { id: 'F-GAP-03', src: 'bateria/F-GAP-03.json', checks: [
+    ['R_B [kN] (resorte arriba)', '__Q.fR(3)/1e3', -5.671641791044775, 1e-6] ] },
   // Temperatura en Barras (dic-2026): Ejercitario Axial #10 y #16-86 resueltos a mano; dilatación libre
   { id: 'A-BT-01', src: 'bateria/A-BT-01.json', checks: [
     ['σ_1 [kg/cm²] con ΔT_1 = 611,1 °C (= −σ_adm)', '__Q.bSig(0)/__KCM2', -800, 1e-6],
@@ -253,6 +280,7 @@ const CASOS_EJEMPLOS = [
       ['f-per', 'F-PER-01'], ['f-ax', 'F-AX-02'], ['t-esc2', 'T-AV-02'], ['t-lin', 'T-AV-05'], ['t-cono', 'T-AV-03'], ['t-cable', 'T-AV-01'],
       ['a-eje', 'A-EJE-01'], ['a-holT', 'A-HOL-01'], ['a-res', 'A-RES-01'], ['a-bar3', 'A-BAR-03'], ['a-mont', 'A-BAR-09'], ['a-bt', 'A-BT-01']]
      .map(([id, b]) => ({ id, checks: BAT(b) })),
+  { id: 'f-holg', checks: [['R_B [kN] = (PL³/3EI − Δ)/(L³/3EI + 1/k)', '__Q.fR(3)/1e3', 5.671641791044775, 1e-6], ['v_B [mm]', '__Q.fV(3)*1e3', -4.835820895522387, 1e-6]] },
   { id: 'f-rig', checks: [['F en el tensor 1 [kN] = k·a·θ', '__Q.fR(1)/1e3', 9, 1e-4], ['F en el tensor 2 [kN] = k·L·θ', '__Q.fR(3)/1e3', 27, 1e-4],
     ['R_A [kN] (hacia abajo)', '__Q.fR(0)/1e3', -6, 1e-4], ['v_B [mm] = −L·θ', '__Q.fV(3)*1e3', -1.35, 1e-4]] },
   { id: 'f-grad-res', checks: [['R del resorte [kN] = δ/(L³/48EI + 1/k)', '__Q.fR(3)/1e3', 12.203390, 1e-6], ['M centro [kN·m] = −RL/4', '__Q.fM(3,"L")/1e3', -18.305085, 1e-6],

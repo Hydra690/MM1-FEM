@@ -240,9 +240,30 @@ function fSchemeSVG(W, selX, span, noMesh) {
     else if (k.base === 'guia') g = S.guide(X, yb, side, C.beam);
     else if (k.base === 'art') g = S.art(X, yTop, C.beam);
     else if (k.base === 'mov') g = S.mov(X, yTop, C.beam);
+    else if (k.base === 'resV' && s.ten) {
+      const ct = solved && (res.contact || []).find(c => c.id === s.id), loose = !!(ct && ct.slack), dash = loose ? 'stroke-dasharray="5 4"' : '';
+      if (s.ten.up !== false) {          // al techo: barra hasta arriba con el techo rayado
+        const yC = Math.max(2, top - 2);
+        o.push(S.line(X, yb - BH, X, yC + 3, C.beam, 2.6, dash) + S.line(X - 16, yC, X + 16, yC, C.beam, 1.5));
+        for (let xx = X - 12; xx <= X + 16; xx += 7) o.push(S.line(xx, yC, xx - 5, yC - 5, C.beam, 1));
+        lab.add([X - 17, yC - 6, X + 17, yb - BH]);
+        g = { svg: '', box: [X - 4, yTop, X + 4, yTop + 4] };
+      } else {                           // al piso: puntal hasta el suelo
+        o.push(S.line(X, yTop, X, yTop + 36, C.beam, 2.6, dash));
+        g = { svg: S.ground(X - 16, X + 16, yTop + 36, C.beam), box: [X - 17, yTop, X + 17, yTop + 43] };
+      }
+      const kt = 'k = ' + v4(fSpringKVFromSI(s.kV)) + ' ' + fSpringKVLabel(), d0 = Math.abs(+s.deltaV || 0) > 0 ? 'δ₀ = ' + v4(fDeltaVFromSI(-(+s.deltaV) * (s.ten.up === false ? -1 : 1))) + ' ' + fDeltaVLabel() : '';
+      const yk = s.ten.up !== false ? yb - BH - 22 : yTop + 26, lft = side > 0;   // del lado de adentro de la viga
+      const cand = dy => lft ? [[X - 10, yk + dy, 'end'], [X + 10, yk + dy, 'start']] : [[X + 10, yk + dy, 'start'], [X - 10, yk + dy, 'end']];
+      if (compact || !d0) { lab.place(kt, C.spring, [...cand(0), ...cand(-14), ...cand(14)], 400); if (d0) lab.place(d0, C.spring, [...cand(14), ...cand(-14), ...cand(28)], 400); }
+      else lab.place(kt + ' · ' + d0, C.spring, [...cand(0), ...cand(-14), ...cand(14)], 400);
+      if (loose) lab.place(s.ten.mode === 'tira' ? 'flojo' : 'despegado', C.hot, [...cand(28), ...cand(-28)].map(c => [c[0], c[1], c[2]]), 300);
+    }
     else if (k.base === 'resV') {
-      g = S.springV(X, yTop, C.spring, C.beam);
-      lab.place('k_v = ' + v4(fSpringKVFromSI(s.kV)) + ' ' + fSpringKVLabel(), C.spring, [[X - 20, yTop + 30, 'end'], [X + 20, yTop + 30, 'start'], [X - 20, yTop + 44, 'end'], [X + 20, yTop + 44, 'start']], 400);
+      const gp = s.gap ? 6 : 0;
+      g = S.springV(X, yTop + gp, C.spring, C.beam);
+      if (gp) { o.push(S.line(X - 9, yTop + gp, X + 9, yTop + gp, C.spring, 1.6)); lab.place('Δ = ' + v4(fDeltaVFromSI(+s.gap.d || 0)) + ' ' + fDeltaVLabel(), C.spring, [[X - 20, yTop + 12, 'end'], [X + 20, yTop + 12, 'start']], 400); }
+      lab.place('k_v = ' + v4(fSpringKVFromSI(s.kV)) + ' ' + fSpringKVLabel(), C.spring, [[X - 20, yTop + 30 + gp, 'end'], [X + 20, yTop + 30 + gp, 'start'], [X - 20, yTop + 44 + gp, 'end'], [X + 20, yTop + 44 + gp, 'start']], 400);
     }
     if (g) { o.push(g.svg); lab.add(g.box); }
     yBottom.set(s.id, g ? g.box[3] : yTop + 20);
@@ -849,6 +870,16 @@ function fApplyProjectData(data) {
   coerceNums(fSegs, ['xa', 'xb', 'b', 'h', 'd', 't', 'bf', 'tf', 'hw', 'tw', 'E', 'E2', 'Ec']);
   coerceNums(fLoads, ['x', 'xa', 'xb', 'val', 'va', 'vb', 'T_inf', 'T_sup', 'alpha']);
   coerceNums(fSupports, ['x', 'kV', 'kTheta', 'deltaV', 'deltaTheta']);
+  fSupports.forEach(sp => {   // tensor y holgura: números y opciones conocidas; k y δ salen de los datos
+    if (sp.ten && typeof sp.ten === 'object') {
+      ['E', 'A', 'L', 'd0', 'n', 'paso'].forEach(k => { sp.ten[k] = +sp.ten[k] || 0; });
+      sp.ten.up = sp.ten.up !== false;
+      if (!['tira', 'empuja', 'ambas'].includes(sp.ten.mode)) sp.ten.mode = 'ambas';
+      fTenSync(sp);
+    } else delete sp.ten;
+    if (sp.gap && typeof sp.gap === 'object') { sp.gap.d = Math.max(0, +sp.gap.d || 0); sp.gap.side = sp.gap.side === 'sube' ? 'sube' : 'baja'; }
+    else delete sp.gap;
+  });
   fSid  = data.sid  || fSegs.reduce((m,s) => Math.max(m,s.id||0), 0);
   fLid  = data.lid  || fLoads.reduce((m,l) => Math.max(m,l.id||0), 0);
   fSpId = data.spid || fSupports.reduce((m,s) => Math.max(m,s.id||0), 0);
@@ -1093,11 +1124,19 @@ function fRenderSummary(r) {
       tiles.push({ l: `H<sub>${n}</sub>`, v, u: FU, n: Rx > 0 ? '→' : '←' });
       rows.push([`H<sub>${n}</sub>`, `${v} ${FU} ${Rx > 0 ? '→' : '←'}`, X(+s.x)]);
     }
-    if (k.rigidV || k.springV) {
+    const ct = (fLastSolveData && fLastSolveData.contact || []).find(c => c.id === s.id);
+    if (s.ten && k.springV) {
+      const N = ct && ct.slack ? 0 : (Math.abs(Rv) < scaleR * 1e-9 ? 0 : Rv * (s.ten.up === false ? -1 : 1)), nv = fmtSI(fForceFromSI(N));
+      const sig = fmtSI(fStressFromSI(N / (+s.ten.A || 1))), est = ct && ct.slack ? (s.ten.mode === 'tira' ? 'flojo · no trabaja' : 'despegado · no trabaja') : N > 0 ? 'tracción' : N < 0 ? 'compresión' : '';
+      tiles.push({ l: `N ${s.ten.up === false ? 'puntal' : 'tensor'} ${n}`, v: nv, u: FU, n: est + (N ? ` · σ = ${sig} ${SU}` : '') });
+      rows.push([`N<sub>${n}</sub>`, `${nv} ${FU}`, X(+s.x) + ` · ${s.ten.up === false ? 'puntal' : 'tensor'}` + (est ? ' · ' + est : '') + (N ? ` · σ = N/A = ${sig} ${SU}` : '')]);
+      if (ct && ct.slack) rows.push([`juego ${n}`, `${fmtSI(fDeltaVFromSI(Math.abs(ct.spare)))} ${fDeltaVLabel()}`, 'lo que le sobra al ' + (s.ten.mode === 'tira' ? 'cable flojo' : 'puntal despegado')]);
+    } else if (k.rigidV || k.springV) {
       const v = fmtSI(fForceFromSI(Math.abs(Rv) < scaleR * 1e-9 ? 0 : Math.abs(Rv)));   // ruido (p. ej. solo pares) → 0
       const note = (Math.abs(Rv) < scaleR * 1e-9 ? '' : Rv > 0 ? '↑' : 'hacia abajo') + (k.springV ? (Rv ? ' · resorte' : 'resorte') : '');
       tiles.push({ l: `R<sub>${n}</sub>`, v, u: FU, n: note.trim() });
       rows.push([`R<sub>${n}</sub>`, `${v} ${FU} ${Math.abs(Rv) < scaleR * 1e-9 ? '' : Rv > 0 ? '↑' : '↓'}`, X(+s.x) + (k.springV ? ' · resorte' : '')]);
+      if (s.gap && ct) rows.push([`contacto ${n}`, ct.slack ? 'abierto' : 'cerrado', ct.slack ? `faltan ${fmtSI(fDeltaVFromSI(Math.abs(ct.spare)))} ${fDeltaVLabel()} para tocar el resorte` : `la viga cerró la holgura de ${fmtSI(fDeltaVFromSI(+s.gap.d || 0))} ${fDeltaVLabel()}`]);
     }
     if (k.rigidT || k.springT) {
       const v = fmtSI(fMomentFromSI(Math.abs(Rm) < scaleR * 1e-9 ? 0 : Math.abs(Rm))), rot = Math.abs(Rm) < scaleR * 1e-9 ? '' : Rm > 0 ? '↺' : '↻';

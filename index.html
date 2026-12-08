@@ -935,6 +935,8 @@
       <ul class="steps">
         <li><span class="snum">k</span><span><strong>v: resorte</strong> o <strong>θ: resorte</strong> convierten la restricción en un apoyo elástico de rigidez k.</span></li>
         <li><span class="snum">δ</span><span><strong>+ δ impuesto</strong> agrega un asentamiento o un giro impuesto del apoyo (o de la base del resorte).</span></li>
+        <li><span class="snum">Δ</span><span>En un resorte, <strong>+ holgura</strong> deja un juego Δ: la viga se mueve Δ antes de tocarlo y el resorte solo empuja (<strong>toca si la viga baja</strong> o <strong>toca si sube</strong>). Si el juego no se cierra, el cartel de estado lo avisa y dice cuánto falta.</span></li>
+        <li><span class="snum">N</span><span><strong>v: tensor</strong> pone una barra al techo (<strong>↑ sube al techo</strong>) o al piso (<strong>↓ baja al piso</strong>, puntal) definida con E, A y L: k = E·A/L. <strong>+ δ₀ inicial</strong> es el alargamiento libre (+ más largo): un error de montaje o la dilatación α·ΔT·L, que se calcula a mano. <strong>+ tornillo</strong> pide n vueltas y el paso (lo que cambia el largo en una vuelta): n &gt; 0 aprieta (acorta), n &lt; 0 afloja. Con <strong>solo tira (cable)</strong> o <strong>solo empuja (apoyado)</strong>, si el resultado diera N del signo que no puede tomar, la app lo saca, vuelve a calcular y avisa cuánto le sobra; <strong>tira y empuja (barra)</strong> nunca se saca. El resumen muestra N y σ = N/A.</span></li>
       </ul>
       <h3>Cargas</h3>
       <table>

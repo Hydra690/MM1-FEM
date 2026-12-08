@@ -111,8 +111,11 @@ function fValidate(L) {
   for (let i = 0; i < fSupports.length; i++) {
     const sp = fSupports[i], p = `Apoyo ${i + 1}`;
     const e = vPoint(sp.x, L, p, fx) || vFields(sp, [['kV', 'la rigidez del resorte vertical', 'pos'], ['kTheta', 'la rigidez del resorte de giro', 'pos']], p)
-           || vFinite(sp, ['deltaV', 'deltaTheta'], p);
+           || vFinite(sp, ['deltaV', 'deltaTheta'], p)
+           || (sp.ten ? vFields(sp.ten, [['E', 'el E del tensor', 'pos'], ['A', 'el área del tensor', 'pos'], ['L', 'el largo del tensor', 'pos']], p) || vFinite(sp.ten, ['d0', 'n', 'paso'], p) : '')
+           || (sp.gap ? vFinite(sp.gap, ['d'], p) : '');
     if (e) return e;
+    if (sp.gap && +sp.gap.d < 0) return `${p}: la holgura va positiva (o 0).`;
   }
   for (let i = 0; i < fLoads.length; i++) {
     const l = fLoads[i], p = `Carga ${i + 1}`;
@@ -140,6 +143,7 @@ function fValidate(L) {
 // opts.headless: resuelve sin tocar la pantalla ni fLastSolveData y devuelve los resultados (o null con el
 // mensaje en fHeadlessErr); opts.n: elementos por segmento (estudio de convergencia y malla fina).
 let fHeadlessErr = '';
+const _fSlack = new Set();   // apoyos unilaterales sueltos en esta pasada (cable flojo, holgura abierta)
 function fSolve(opts) {
   const H = !!(opts && opts.headless);
   const _err = m => { if (H) fHeadlessErr = m; else fShowErr(m); };
@@ -151,6 +155,8 @@ function fSolve(opts) {
   if (!L||L<=0)          { _err('Longitud inválida.'); return; }
   if (!fSegs.length)     { _err('Definí al menos un segmento.'); return; }
   if (!fSupports.length) { _err('Agregá al menos un apoyo.'); return; }
+  fSupports.forEach(fTenSync);   // k y corrimiento de la base de cada tensor (E·A/L, δ₀, tornillo)
+  _fSlack.clear();
   // Desplazamiento impuesto en un apoyo (asentamiento, giro, tensor acortado): también carga la viga
   const hasImposed = fSupports.some(sp => Math.abs(+sp.deltaV || 0) > 1e-14 || Math.abs(+sp.deltaTheta || 0) > 1e-14);
   if (!fLoads.length && !hasImposed) { _err('Agregá al menos una carga o un desplazamiento impuesto en un apoyo.'); return; }
@@ -415,8 +421,8 @@ function fSolve(opts) {
       const ni = nodeAt(Math.max(0, Math.min(L, +sup.x || 0)));
       // Resorte: su base puede estar corrida δ (asentamiento, tensor acortado, holgura ya cerrada):
       // la fuerza del resorte es k·(δ − v).
-      if (sup.restrictV) {
-        if (sup.kV != null) rawSprings.push({ dof: 2*ni,   k: sup.kV,     d0: +(sup.deltaV     || 0) });  // SI (N/m)
+      if (sup.restrictV && !_fSlack.has(sup.id)) {
+        if (sup.kV != null) rawSprings.push({ dof: 2*ni,   k: sup.kV,     d0: fSupD0(sup) });  // SI (N/m); con holgura o tensor
         else                rawPrescribed.push({ dof: 2*ni,     val: +(sup.deltaV     || 0) });
       }
       if (sup.restrictTheta) {
@@ -595,7 +601,27 @@ function fSolve(opts) {
     }
     return { bw, bw2, KB, F, qVis, rawPrescribed, rawSprings, prescribedBCs, fixedDofs, u_vec, v_nodes, th_nodes, reactions, nodeNetV, V_left, V_right, xs_v, V_data, V_nodes, nodeNetM, M_L, M_R, M_ext, Vscale };
   };
-  let P = _femPass(); if (!P) return;
+  // ── apoyos unilaterales (cable que solo tira, puntal apoyado, resorte con holgura): se sacan los que
+  // quedarían con la reacción del signo prohibido y se vuelven a poner los que la viga alcanza; se repite
+  const _uni = fSupports.filter(sp => fSupSign(sp) !== 0);
+  const _cNode = sp => nodeAt(Math.max(0, Math.min(L, +sp.x || 0)));
+  const _cR = (sp, Pp) => sp.kV * (fSupD0(sp) - Pp.u_vec[2 * _cNode(sp)]);
+  const _cStep = Pp => {
+    let ch = false;
+    _uni.forEach(sp => {
+      const r = fSupSign(sp) * _cR(sp, Pp), tol = sp.kV * 1e-12 * (Math.abs(fSupD0(sp)) + Math.abs(Pp.u_vec[2 * _cNode(sp)]) + 1e-6);
+      if (!_fSlack.has(sp.id) && r < -tol) { _fSlack.add(sp.id); ch = true; }
+      else if (_fSlack.has(sp.id) && r > tol) { _fSlack.delete(sp.id); ch = true; }
+    });
+    return ch;
+  };
+  const _slackFail = () => {
+    if (_fSlack.size) { const nm = fSupportNames(); _err(`Con ${[..._fSlack].map(i => nm.get(i)).join(', ')} sin trabajar (cable flojo u holgura abierta) la viga queda sin apoyo suficiente: es un mecanismo. Revisá el tornillo, la holgura o las cargas.`); }
+  };
+  let P = _femPass(); if (!P) { _slackFail(); return; }
+  const _R0 = new Map(_uni.map(sp => [sp.id, _cR(sp, P)]));   // con todos puestos (para el aviso)
+  let cIter = 0;
+  while (_uni.length && _cStep(P)) { if (++cIter > 40) break; P = _femPass(); if (!P) { _slackFail(); return; } }
   // ── E_t ≠ E_c: EI de cada elemento según el signo (y, con N, el valor) de M; se itera hasta que no cambia ──
   let bimIter = 0, bimConv = true;
   if (fSegs.some(BM.on)) {
@@ -620,7 +646,12 @@ function fSolve(opts) {
       if (dmax < 1e-11) { bimConv = true; break; }
     }
   }
-  const { bw, bw2, KB, F, qVis, rawPrescribed, rawSprings, prescribedBCs, fixedDofs, u_vec, v_nodes, th_nodes, reactions, nodeNetV, V_left, V_right, xs_v, V_data, V_nodes, nodeNetM, M_L, M_R, M_ext, Vscale } = P;
+  while (_uni.length && _cStep(P)) { if (++cIter > 40) break; P = _femPass(); if (!P) { _slackFail(); return; } }
+  const contact = _uni.map(sp => {
+    const slack = _fSlack.has(sp.id), v = P.u_vec[2 * _cNode(sp)];
+    return { id: sp.id, slack, spare: slack ? fSupSign(sp) * (v - fSupD0(sp)) : 0, R0: _R0.get(sp.id) || 0 };
+  });
+    const { bw, bw2, KB, F, qVis, rawPrescribed, rawSprings, prescribedBCs, fixedDofs, u_vec, v_nodes, th_nodes, reactions, nodeNetV, V_left, V_right, xs_v, V_data, V_nodes, nodeNetM, M_L, M_R, M_ext, Vscale } = P;
 
   // Un valor por nudo (el lado de mayor |M|) para tablas, σ y exportación; los dos lados quedan en M_L / M_R
   const M_nodes = new Float64Array(nEl + 1);
@@ -777,11 +808,12 @@ function fSolve(opts) {
   const NMax        = Math.max(...Array.from(N_elem_arr).map(Math.abs));
 
   // Store results
-  const _data = { v_nodes, th_nodes, M_nodes, M_L, M_R, M_ext, V_nodes, M_elem, EIe, le, nEl, L, reactions, axialReactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, sigExt, tau_max_elem, xN: Float64Array.from(xN), xMMax, bimIter, bimConv };
+  const _data = { v_nodes, th_nodes, M_nodes, M_L, M_R, M_ext, V_nodes, M_elem, EIe, le, nEl, L, reactions, axialReactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, sigExt, tau_max_elem, xN: Float64Array.from(xN), xMMax, bimIter, bimConv, contact };
   if (H) { _fSecCache = null; return _data; }
   fLastSolveData = _data;
   if (!bimConv) _err('Advertencia: con E de tracción distinto al de compresión el cálculo no terminó de converger (60 pasos). Revisá los resultados o probá con más elementos.');
   fSolvedSnap = fSnapState();
+  fUpdateEstado();   // tensores flojos u holguras abiertas: aviso en el cartel de estado
 
   // Show results
   document.getElementById('fEmptyState').style.display = 'none';

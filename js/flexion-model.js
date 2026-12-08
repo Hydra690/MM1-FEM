@@ -334,10 +334,106 @@ function fSetSettlement(id, dof, val) {
   drawBeamDiagram();
 }
 
+// ── TENSOR O PUNTAL Y HOLGURA EN UN APOYO VERTICAL ─────────────
+// s.ten = { E, A, L, up, mode, d0, n, paso } (SI): barra que va al techo (up) o al piso, con k = E·A/L.
+// Su largo libre cambia en δ₀ − n·paso (n > 0 aprieta: el tensor se acorta). Más largo al techo = la base
+// del resorte baja; más largo al piso = sube. mode: 'tira' (cable), 'empuja' (apoyado), 'ambas' (barra).
+// s.gap = { d, side } holgura de un resorte: la viga se mueve d antes de tocarlo ('baja': el resorte está
+// abajo y solo empuja; 'sube': está arriba y solo tira hacia abajo).
+function fTenSync(s) {
+  const t = s && s.ten; if (!t) return;
+  const E = +t.E, A = +t.A, Lt = +t.L;
+  if (E > 0 && A > 0 && Lt > 0) s.kV = E * A / Lt;
+  s.deltaV = (t.up === false ? 1 : -1) * ((+t.d0 || 0) - (+t.n || 0) * (+t.paso || 0));
+  s.restrictV = true;
+}
+// Corrimiento de la base del resorte (con la holgura) y signo permitido de su reacción R (+ hacia arriba):
+// 1 = solo R ≥ 0, −1 = solo R ≤ 0, 0 = cualquiera
+function fSupD0(s) {
+  let d = +s.deltaV || 0;
+  if (s.gap && !s.ten && s.kV != null) d += (s.gap.side === 'sube' ? 1 : -1) * (+s.gap.d || 0);
+  return d;
+}
+function fSupSign(s) {
+  if (!s.restrictV || s.kV == null) return 0;
+  if (s.ten) { const m = s.ten.mode || 'ambas'; if (m === 'ambas') return 0; const t = s.ten.up === false ? -1 : 1; return m === 'tira' ? t : -t; }
+  if (s.gap) return s.gap.side === 'sube' ? -1 : 1;
+  return 0;
+}
+function fAreaToSI(v)   { const f = _fLenFactor[fUnitLen] || 1; return (parseFloat(v) || 0) * f * f; }
+function fAreaFromSI(v) { const f = _fLenFactor[fUnitLen] || 1; return v / (f * f); }
+const fShowTen = new Map();   // apoyo → partes abiertas del tensor ('d0', 'torn'); solo interfaz
+function fSetVMode(id, mode) {   // 'rig' | 'res' | 'ten' (se vuelve a tocar el botón encendido → rígido)
+  const s = fSupports.find(q => q.id === id); if (!s) return;
+  fPushUndo();
+  const cur = s.ten ? 'ten' : s.kV != null ? 'res' : 'rig';
+  if (mode === cur) mode = 'rig';
+  if (mode === 'ten') {
+    s.ten = s.ten || { E: 200e9, A: 1e-4, L: 1, up: true, mode: 'tira', d0: 0, n: 0, paso: 0 };
+    delete s.gap; s.deltaV = 0; fTenSync(s);
+  } else if (mode === 'res') {
+    if (s.ten) { delete s.ten; s.deltaV = 0; }
+    if (s.kV == null) s.kV = 1e6;
+  } else {
+    if (s.ten) s.deltaV = 0;
+    delete s.ten; delete s.gap; s.kV = null;
+  }
+  fRenderSupports(); drawBeamDiagram();
+}
+function fSetTen(id, key, val) {
+  const s = fSupports.find(q => q.id === id); if (!s || !s.ten) return;
+  const raw = parseSci ? parseSci(val) : parseFloat(val), v = +raw;
+  const conv = { E: fEToSI, A: fAreaToSI, L: fSpanToSI, d0: fDeltaVToSI, paso: fDeltaVToSI, n: x => +x };
+  const pos = key === 'E' || key === 'A' || key === 'L';
+  if (!isFinite(v) || (pos && v <= 0) || (key === 'paso' && v < 0)) {
+    fShowErr(pos ? 'E, A y L del tensor deben ser mayores que 0.' : key === 'paso' ? 'El paso va positivo: el sentido lo da el signo de n.' : 'Valor inválido.');
+    setTimeout(() => fShowErr(''), 5000); fRenderSupports(); return;
+  }
+  fTrackEdit();
+  s.ten[key] = conv[key](v);
+  fTenSync(s); fRenderSupports(); drawBeamDiagram();
+}
+function fSetTenOpt(id, key, val) {
+  const s = fSupports.find(q => q.id === id); if (!s || !s.ten) return;
+  fPushUndo();
+  if (key === 'up') { s.ten.up = !!val; s.ten.mode = val ? 'tira' : 'ambas'; }
+  if (key === 'mode') s.ten.mode = val;
+  fTenSync(s); fRenderSupports(); drawBeamDiagram();
+}
+function fTenOpen(id, part) { const set = fShowTen.get(id) || new Set(); set.add(part); fShowTen.set(id, set); fRenderSupports(); }
+function fTenClose(id, part) {
+  const s = fSupports.find(q => q.id === id); if (!s || !s.ten) return;
+  fPushUndo();
+  if (part === 'd0') s.ten.d0 = 0; else { s.ten.n = 0; s.ten.paso = 0; }
+  const set = fShowTen.get(id); if (set) set.delete(part);
+  fTenSync(s); fRenderSupports(); drawBeamDiagram();
+}
+function fGapToggle(id) {
+  const s = fSupports.find(q => q.id === id); if (!s || s.kV == null || s.ten) return;
+  fPushUndo();
+  if (s.gap) delete s.gap; else s.gap = { d: 0, side: 'baja' };
+  fRenderSupports(); drawBeamDiagram();
+}
+function fSetGap(id, key, val) {
+  const s = fSupports.find(q => q.id === id); if (!s || !s.gap) return;
+  if (key === 'side') { fPushUndo(); s.gap.side = val === 'sube' ? 'sube' : 'baja'; }
+  else {
+    const v = parseFloat(val);
+    if (!isFinite(v) || v < 0) { fShowErr('La holgura va positiva (o 0): el lado lo dan «toca si baja» / «toca si sube».'); setTimeout(() => fShowErr(''), 5000); fRenderSupports(); return; }
+    fTrackEdit(); s.gap.d = fDeltaVToSI(v);
+  }
+  fRenderSupports(); drawBeamDiagram();
+}
+
 function fSupLabel(s) {
   const sv = s.restrictV, su = s.restrictU || false, st = s.restrictTheta;
   const kv = s.kV != null, kt = s.kTheta != null;
   if (!sv && !su && !st) return { icon:'○', name:'Libre', genus:'—', react:'—' };
+  if (sv && s.ten) {
+    const md = { tira: 'solo tira', empuja: 'solo empuja', ambas: 'tira y empuja' }[s.ten.mode] || '';
+    return { icon:'│', name: s.ten.up === false ? 'Puntal' : 'Tensor', genus:'elástico', react: (s.ten.up === false ? 'baja al piso' : 'sube al techo') + ' · ' + md + (su ? ' · Rx' : '') + (st ? (kt ? ' · Mr (resorte)' : ' · Mr') : '') };
+  }
+  if (sv && kv && s.gap) return { icon:'⌇', name:'Resorte con holgura', genus:'elástico', react: 'Ry · ' + (s.gap.side === 'sube' ? 'solo tira' : 'solo empuja') + (su ? ' · Rx' : '') + (st ? (kt ? ' · Mr (resorte)' : ' · Mr') : '') };
   // Fully rigid cases (no springs)
   if (sv && su && st && !kv && !kt) return { icon:'▰', name:'Empotramiento',  genus:'3° gén.', react:'Rx + Ry + Mr' };
   if (sv && su && !st && !kv)       return { icon:'△', name:'Articulado fijo', genus:'2° gén.', react:'Rx + Ry'      };
@@ -380,19 +476,28 @@ function fRenderSupports() {
         ${chip(s.restrictU, 'u = 0', `fToggleSupDof(${s.id},'u')`, 'Restringe el desplazamiento horizontal (axial)')}
         ${chip(s.restrictTheta, 'θ = 0', `fToggleSupDof(${s.id},'t')`, 'Restringe el giro')}
       </div>`;
-    const showD = fShowDelta.has(s.id) || (s.restrictV && (+s.deltaV || 0) !== 0) || (s.restrictTheta && (+s.deltaTheta || 0) !== 0);
+    const showD = fShowDelta.has(s.id) || (s.restrictV && !s.ten && (+s.deltaV || 0) !== 0) || (s.restrictTheta && (+s.deltaTheta || 0) !== 0);
     if (s.restrictV || s.restrictTheta) {
       body += `<div class="ri-chips">
-        ${s.restrictV ? chip(s.kV != null, 'v: resorte', `fToggleSpring(${s.id},'v',${s.kV == null})`, 'Apoyo elástico vertical: la reacción es k·(δ − v)').replace('class="chip', 'class="chip spring') : ''}
+        ${s.restrictV ? chip(s.kV != null && !s.ten, 'v: resorte', `fSetVMode(${s.id},'res')`, 'Apoyo elástico vertical: la reacción es k·(δ − v)').replace('class="chip', 'class="chip spring') : ''}
+        ${s.restrictV ? chip(!!s.ten, 'v: tensor', `fSetVMode(${s.id},'ten')`, 'Tensor o puntal: una barra al techo o al piso, con k = E·A/L').replace('class="chip', 'class="chip spring') : ''}
         ${s.restrictTheta ? chip(s.kTheta != null, 'θ: resorte', `fToggleSpring(${s.id},'t',${s.kTheta == null})`, 'Resorte de giro: el momento es k·(δ − θ)').replace('class="chip', 'class="chip spring') : ''}
-        ${showD ? '' : `<button type="button" class="sec-add" onclick="fShowDelta.add(${s.id});fRenderSupports()" title="Asentamiento o giro impuesto al apoyo (o a la base del resorte)">+ δ impuesto</button>`}
+        ${showD || (s.ten && !s.restrictTheta) ? '' : `<button type="button" class="sec-add" onclick="fShowDelta.add(${s.id});fRenderSupports()" title="Asentamiento o giro impuesto al apoyo (o a la base del resorte)">+ δ impuesto</button>`}
       </div>`;
     }
     if (s.restrictV) {
-      if (s.kV != null) body += fRiF('k<sub>v</sub>', fRiNum(fSpringKVFromSI(s.kV).toFixed(3), `fSetSpringK(${s.id},'v',this.value)`, 'min="0.001" class="spring"'), fSpringKVLabel());
+      if (s.ten) body += fTenRowHTML(s);
+      else if (s.kV != null) {
+        body += fRiF('k<sub>v</sub>', fRiNum(fSpringKVFromSI(s.kV).toFixed(3), `fSetSpringK(${s.id},'v',this.value)`, 'min="0.001" class="spring"'), fSpringKVLabel());
+        if (s.gap) {
+          body += fRiF('Δ', fRiNum(fDeltaVFmt(+s.gap.d || 0), `fSetGap(${s.id},'d',this.value)`, 'min="0"'), fDeltaVLabel(), 'Holgura: lo que se mueve la viga antes de tocar el resorte');
+          body += `<div class="ri-chips">${chip(s.gap.side !== 'sube', 'toca si la viga baja', `fSetGap(${s.id},'side','baja')`, 'El resorte está abajo: solo empuja hacia arriba')}${chip(s.gap.side === 'sube', 'toca si sube', `fSetGap(${s.id},'side','sube')`, 'El resorte está arriba: solo empuja hacia abajo')}<button type="button" class="sec-add" onclick="fGapToggle(${s.id})">quitar holgura</button></div>`;
+          body += '<p class="ri-note">Hasta moverse Δ el resorte no trabaja; después empuja k·(|v| − Δ) y nunca tira. Si la holgura no se cierra, el resultado lo avisa.</p>';
+        } else body += `<div class="ri-chips"><button type="button" class="sec-add" onclick="fGapToggle(${s.id})" title="La viga se mueve Δ antes de tocar el resorte; el resorte solo empuja">+ holgura</button></div>`;
+      }
       // Asentamiento (apoyo rígido) o desplazamiento de la base del resorte (tensor acortado,
       // holgura que se cierra, error de montaje): la fuerza del resorte es k·(δ − v).
-      if (showD) body += fRiF('δ<sub>v</sub>', fRiNum(fDeltaVFmt(s.deltaV || 0), `fSetSettlement(${s.id},'v',this.value)`), fDeltaVLabel(),
+      if (showD && !s.ten) body += fRiF('δ<sub>v</sub>', fRiNum(fDeltaVFmt(s.deltaV || 0), `fSetSettlement(${s.id},'v',this.value)`), fDeltaVLabel(),
                    s.kV != null ? 'Desplazamiento de la base del resorte (+ hacia arriba). Holgura que se cierra: negativo.' : 'Asentamiento del apoyo (+ hacia arriba)');
     }
     if (s.restrictTheta) {
@@ -409,6 +514,39 @@ function fRenderSupports() {
   fUpdateEstado();
 }
 
+
+// Fila del tensor (dentro de la del apoyo): sentido, comportamiento, E, A, L, k y, si se abren, δ₀ y tornillo
+function fTenRowHTML(s) {
+  const t = s.ten, id = s.id, open = fShowTen.get(id) || new Set();
+  const chip = (on, txt, js, title) => `<button type="button" class="chip${on ? ' on' : ''}" aria-pressed="${on}" onclick="${js}"${title ? ` title="${title}"` : ''}>${txt}</button>`;
+  const up = t.up !== false, m = t.mode || 'ambas';
+  const fmt = v => { const a = Math.abs(v); return a === 0 ? '0' : (a >= 1e12 || a < 1e-6) ? v.toExponential(4).replace(/\.?0+e/, 'e') : +v.toPrecision(8) + ''; };
+  let h = `<div class="ri-chips">${chip(up, '↑ sube al techo', `fSetTenOpt(${id},'up',true)`, 'Tensor colgado del techo')}${chip(!up, '↓ baja al piso', `fSetTenOpt(${id},'up',false)`, 'Puntal o barra al piso')}</div>`;
+  h += `<div class="ri-chips">${chip(m === 'tira', 'solo tira (cable)', `fSetTenOpt(${id},'mode','tira')`, 'Si queda comprimido, se afloja: N = 0')}${chip(m === 'empuja', 'solo empuja (apoyado)', `fSetTenOpt(${id},'mode','empuja')`, 'Apoyado sin unir: si quedara traccionado, se despega')}${chip(m === 'ambas', 'tira y empuja (barra)', `fSetTenOpt(${id},'mode','ambas')`, 'Barra unida en los dos extremos')}</div>`;
+  h += fRiF('E', fRiTxt(fmt(fEFromSI(+t.E)), `fSetTen(${id},'E',this.value)`), fELabel());
+  h += fRiF('A', fRiTxt(fmt(fAreaFromSI(+t.A)), `fSetTen(${id},'A',this.value)`), fUnitLen + '²');
+  h += fRiF('L', fRiTxt(fmt(fSpanFromSI(+t.L)), `fSetTen(${id},'L',this.value)`), fUnitSpan, 'Largo del tensor');
+  h += fRiF('k', `<input type="text" value="${fmt(fSpringKVFromSI(+s.kV))}" disabled>`, fSpringKVLabel(), 'k = E·A / L');
+  const hasD0 = open.has('d0') || Math.abs(+t.d0 || 0) > 0, hasT = open.has('torn') || Math.abs(+t.n || 0) > 0 || Math.abs(+t.paso || 0) > 0;
+  const adds = (hasD0 ? '' : `<button type="button" class="sec-add" onclick="fTenOpen(${id},'d0')" title="Montaje (más largo o más corto) o dilatación α·ΔT·L, calculada a mano">+ δ₀ inicial</button>`) +
+               (hasT ? '' : `<button type="button" class="sec-add" onclick="fTenOpen(${id},'torn')" title="Vueltas del tornillo del tensor">+ tornillo</button>`);
+  if (adds) h += `<div class="ri-chips">${adds}</div>`;
+  if (hasD0) {
+    h += fRiF('δ<sub>0</sub>', fRiNum(fDeltaVFmt(+t.d0 || 0), `fSetTen(${id},'d0',this.value)`), fDeltaVLabel(), 'Alargamiento inicial: + más largo, − más corto');
+    h += `<p class="ri-note">Alargamiento inicial, + si el tensor es más largo de lo que hace falta: error de montaje o dilatación (α·ΔT·L, la calculás vos). <button type="button" class="sec-add" onclick="fTenClose(${id},'d0')">quitar</button></p>`;
+  }
+  if (hasT) {
+    h += fRiF('n', fRiNum(+(+t.n || 0).toPrecision(8), `fSetTen(${id},'n',this.value)`), 'vueltas', '+ aprieta (el tensor se acorta) · − afloja (se alarga)');
+    h += fRiF('paso', fRiNum(fDeltaVFmt(+t.paso || 0), `fSetTen(${id},'paso',this.value)`, 'min="0"'), fDeltaVLabel() + '/vuelta', 'Lo que cambia el largo del tensor en una vuelta');
+    h += `<p class="ri-note"><b>n &gt; 0 aprieta</b> (se acorta) · <b>n &lt; 0 afloja</b> (se alarga). El paso es lo que cambia el largo en una vuelta (cm/vuelta). Si el dato fuera el paso de la rosca de un torniquete con rosca derecha en un extremo e izquierda en el otro, cada vuelta cambia el largo 2 × ese paso. <button type="button" class="sec-add" onclick="fTenClose(${id},'torn')">quitar</button></p>`;
+  }
+  if (hasD0 || hasT) {
+    const dn = -(+t.n || 0) * (+t.paso || 0), tot = (+t.d0 || 0) + dn;
+    h += `<p class="ri-note">${hasT ? `tornillo: ${dn <= 0 ? 'se acorta' : 'se alarga'} <b>${fDeltaVFmt(Math.abs(dn))} ${fDeltaVLabel()}</b> · ` : ''}δ<sub>0</sub> total = <b>${fDeltaVFmt(tot)} ${fDeltaVLabel()}</b></p>`;
+  }
+  return h;
+}
+
 // ── ESTADO DEL MODELO (cartel arriba del panel de datos) ────────
 // Grado de hiperestaticidad de la viga recta sin rótulas internas:
 //   flexión: incógnitas v y θ (rígidas o elásticas) − 2 ecuaciones (ΣFy, ΣM);
@@ -419,12 +557,12 @@ function fEstado() {
   if (!fSupports.length) return { cls: 'bad', txt: 'Sin apoyos: la viga es un mecanismo' };
   const L = fGetL();
   const rows = [];
-  let nb = 0, nu = 0, nSpring = 0, settle = false;
+  let nb = 0, nu = 0, nSpring = 0, nTen = 0, settle = false;
   fSupports.forEach(s => {
     if (s.restrictV)     { rows.push([1, (+s.x) - L / 2]); nb++; }
     if (s.restrictTheta) { rows.push([0, 1]); nb++; }
     if (s.restrictU) nu++;
-    if (s.kV != null || s.kTheta != null) nSpring++;
+    if (s.ten) nTen++; else if (s.kV != null || s.kTheta != null) nSpring++;
     if ((s.restrictV && Math.abs(+s.deltaV || 0) > 0) || (s.restrictTheta && Math.abs(+s.deltaTheta || 0) > 0)) settle = true;
   });
   let rank = 0;
@@ -444,12 +582,32 @@ function fEstado() {
   const deg = (nb - 2) + (nu > 0 ? nu - 1 : 0);
   const parts = [deg === 0 ? 'Isostática' : `Hiperestática (grado ${deg})`];
   if (nSpring) parts.push(nSpring === 1 ? '1 apoyo elástico' : `${nSpring} apoyos elásticos`);
-  if (settle) parts.push('con desplazamientos impuestos');
+  if (nTen) parts.push(nTen === 1 ? '1 tensor' : `${nTen} tensores`);
+  if (settle && fSupports.some(sp => !sp.ten && ((sp.restrictV && Math.abs(+sp.deltaV || 0) > 0) || (sp.restrictTheta && Math.abs(+sp.deltaTheta || 0) > 0)))) parts.push('con desplazamientos impuestos');
   if (fLoads.some(l => l.tipo === 'temp')) parts.push('con temperatura');
-  if (!fLoads.length) return { cls: 'warn', txt: parts.join(' · ') + ' · sin cargas' };
+  if (!fLoads.length && !settle) return { cls: 'warn', txt: parts.join(' · ') + ' · sin cargas' };
+  const ct = fContactNote();
+  if (ct) return { cls: 'warn', txt: parts.join(' · ') + ' · ' + ct };
   return { cls: 'ok', txt: parts.join(' · ') };
 }
 
+// Tensores flojos u holguras que no se cerraron en el último cálculo (si los datos no cambiaron desde entonces)
+function fContactNote() {
+  const d = fLastSolveData;
+  if (!d || !d.contact || !d.contact.some(c => c.slack) || typeof fSolvedSnap === 'undefined' || fSnapState() !== fSolvedSnap) return '';
+  const names = fSupportNames();
+  return d.contact.filter(c => c.slack).map(c => {
+    const s = fSupports.find(q => q.id === c.id); if (!s) return '';
+    const n = names.get(c.id), sp = `${fmtSI(fDeltaVFromSI(Math.abs(c.spare)))} ${fDeltaVLabel()}`;
+    if (s.ten) {
+      const N0 = c.R0 * (s.ten.up === false ? -1 : 1);
+      const what = s.ten.mode === 'tira' ? `${s.ten.up === false ? 'el tensor' : 'el cable'} ${n} quedaría comprimido (N = ${fmtSI(fForceFromSI(N0))} ${fForceLabel()} con él puesto): un cable no empuja, se calculó flojo (N = 0)`
+                                         : `el puntal ${n} quedaría traccionado (N = ${fmtSI(fForceFromSI(N0))} ${fForceLabel()}): apoyado no tira, se calculó despegado (N = 0)`;
+      return `${what}; le sobran ${sp}`;
+    }
+    return `la holgura del resorte ${n} no se cierra: faltan ${sp} para tocarlo`;
+  }).filter(Boolean).join(' · ');
+}
 function fUpdateEstado() {
   const el = document.getElementById('fEstado');
   if (!el) return;

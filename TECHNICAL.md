@@ -159,6 +159,13 @@ signo menos tipográfico y `m·10ⁿ` fuera de [1e-4, 1e7). `fmtX(v)` para posic
   térmicas `fThermScale()` y reacciones) separa los resultados reales del ruido en fichas, esquema y ΣF.
 - Apoyos: restricciones v, u, θ rígidas o con resorte (`kV`, `kTheta`), con desplazamiento impuesto
   (`deltaV`, `deltaTheta`); en un resorte la fuerza es k·(δ − v).
+- Tensor o puntal en un apoyo vertical (`s.ten = { E, A, L, up, mode, d0, n, paso }`, SI): `fTenSync` arma
+  `kV = E·A/L` y `deltaV = ∓(d0 − n·paso)` (al techo, más largo = la base baja). `mode`: `tira` (cable),
+  `empuja` (apoyado) o `ambas` (barra). Holgura de un resorte (`s.gap = { d, side }`): la base se corre d
+  (`fSupD0`) y el resorte solo empuja. Los unilaterales (`fSupSign` ≠ 0) se resuelven por conjunto activo en
+  `fSolve`: se sacan los de reacción prohibida (`_fSlack`) y se reponen los que la viga alcanza, hasta que no
+  cambia nada; `fLastSolveData.contact` guarda flojo/abierto, lo que sobra y R con todos puestos (`R0`) para el
+  aviso del cartel de estado (`fContactNote`). Casos F-TEN-01…04 y F-GAP-01…03.
 - Solver bandeado (`bandedSolve`, O(n·bw²)); sistema singular → "estructura inestable".
 - **Esfuerzos internos por estática**, no por derivar la curvatura hermítica: V integrando q entre
   nodos más las fuerzas nodales; M(x) = M(xₑ⁺) + V(xₑ⁺)·(x − xₑ) + ∫(x − u)·q du dentro de cada

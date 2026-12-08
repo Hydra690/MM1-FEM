@@ -1,0 +1,57 @@
+{
+ "_fuente": "Voladizo 3 m, 20 × 40 cm, E 25 GPa, P = 20 kN en la punta; resorte k = 2000 kN/m abajo con holgura Δ = 2 mm (se cierra)",
+ "_esperado": "R_B [kN] = (PL³/3EI − Δ)/(L³/3EI + 1/k) = 5.671642; v [mm] = 4.835821",
+ "version": "4.0",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 3,
+   "secType": "rect",
+   "b": 0.2,
+   "h": 0.4,
+   "E": 25000000000.0
+  }
+ ],
+ "loads": [
+  {
+   "id": 1,
+   "tipo": "pun",
+   "x": 3,
+   "val": -20000.0
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 3,
+   "restrictV": true,
+   "restrictU": false,
+   "restrictTheta": false,
+   "kV": 2000000.0,
+   "kTheta": null,
+   "deltaV": 0,
+   "deltaTheta": 0,
+   "gap": {
+    "d": 0.002,
+    "side": "baja"
+   }
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "spid": 2,
+ "n": "20"
+}

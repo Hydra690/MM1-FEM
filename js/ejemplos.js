@@ -145,10 +145,14 @@ const EJEMPLOS = [
     src: "Ejercitario Deflexión (semana 9) #7 (#4 en la edición 2022)",
     data: {"module":"flexion","segs":[{"id":1,"xa":0,"xb":1.25,"secType":"rect","b":0.15,"h":0.2,"E":78453200000.0}],"loads":[{"tipo":"dis","xa":0,"xb":1.25,"val":-88259.84999999999,"id":1},{"tipo":"mom","x":1.25,"val":-8825.985,"id":2}],"supports":[{"id":1,"x":0,"restrictV":true,"restrictU":true,"restrictTheta":true,"kV":null,"kTheta":null,"deltaV":0.0,"deltaTheta":0},{"id":2,"x":1.25,"restrictV":true,"restrictU":false,"restrictTheta":false,"kV":5084929.629629629,"kTheta":null,"deltaV":-0.002,"deltaTheta":0}],"sid":1,"lid":2,"spid":2,"n":"500","units":{"fUnitLen":"cm","fUnitE":"GPa","fUnitSpan":"m","fUnitForce":"kN","fUnitDefl":"mm","fUnitStress":"MPa","fUnitDeltaV":"mm","fUnitDeltaR":"mrad"}} },
   { id: 'f-torn', bat: 'F-HIP-05', mod: 'flexion', tipo: 'res', title: "Tensor con tornillo: flecha impuesta en el extremo",
-    desc: "Empotrada en A, L = 4 m · tensor en x = 3 m (k = 2500 kgf/cm) acortado con el tornillo · P = 1000 kgf en D · 6 × 20 cm",
-    ref: "Con n = 26,99 vueltas (δ = 2,549 cm) el extremo D sube 2 cm",
+    desc: "Empotrada en A, L = 4 m, 6 × 20 cm · tensor al techo en x = 3 m: E = 5·10⁶ kgf/cm², A = 0,15 cm², L = 300 cm, δ₀ = α·ΔT·L = 0,15 cm, n = +26,99 vueltas de 0,1 cm · P = 1000 kgf en D",
+    ref: "Con n = 26,99 vueltas (aprieta 2,699 cm) el extremo D sube 2 cm · N = 2825 kgf",
     src: "Ejercitario Deflexión (semana 9) #5 (#2 en la edición 2022)",
-    data: {"module":"flexion","segs":[{"id":1,"xa":0,"xb":4.0,"secType":"rect","b":0.06,"h":0.2,"E":205939650000.0}],"loads":[{"tipo":"pun","x":4.0,"val":-9806.65,"id":1}],"supports":[{"id":1,"x":0,"restrictV":true,"restrictU":true,"restrictTheta":true,"kV":null,"kTheta":null,"deltaV":0.0,"deltaTheta":0},{"id":2,"x":3.0,"restrictV":true,"restrictU":false,"restrictTheta":false,"kV":2451662.5,"kTheta":null,"deltaV":0.02549,"deltaTheta":0}],"sid":1,"lid":1,"spid":2,"n":"500","units":{"fUnitLen":"cm","fUnitE":"GPa","fUnitSpan":"m","fUnitForce":"kN","fUnitDefl":"mm","fUnitStress":"MPa","fUnitDeltaV":"mm","fUnitDeltaR":"mrad"}} },
+    data: {"module":"flexion","segs":[{"id":1,"xa":0,"xb":4,"secType":"rect","b":0.06,"h":0.2,"E":205939650000.0}],"loads":[{"id":1,"tipo":"pun","x":4,"val":-9806.65}],"supports":[{"id":1,"x":0,"restrictV":true,"restrictU":true,"restrictTheta":true,"kV":null,"kTheta":null,"deltaV":0,"deltaTheta":0},{"id":2,"x":3,"restrictV":true,"restrictU":false,"restrictTheta":false,"kV":null,"kTheta":null,"deltaV":0,"deltaTheta":0,"ten":{"E":490332500000.0,"A":1.5e-05,"L":3,"up":true,"mode":"tira","d0":0.0015,"n":26.99,"paso":0.001}}],"sid":1,"lid":1,"spid":2,"n":"40","units":{"fUnitLen":"cm","fUnitE":"kgcm2","fUnitSpan":"cm","fUnitForce":"kgf","fUnitDefl":"mm","fUnitStress":"kgcm2","fUnitDeltaV":"cm","fUnitDeltaR":"mrad"}} },
+  { id: 'f-holg', mod: 'flexion', tipo: 'res', title: "Voladizo con resorte y holgura",
+    desc: "L = 3 m · P = 20 kN en la punta · resorte k = 2000 kN/m debajo de la punta, a Δ = 2 mm · 20 × 40 cm, E = 25 GPa",
+    ref: "La holgura se cierra: R_B = (PL³/3EI − Δ)/(L³/3EI + 1/k) = 5,672 kN · v = 4,836 mm",
+    data: {"module":"flexion","segs":[{"id":1,"xa":0,"xb":3,"secType":"rect","b":0.2,"h":0.4,"E":25000000000.0}],"loads":[{"id":1,"tipo":"pun","x":3,"val":-20000.0}],"supports":[{"id":1,"x":0,"restrictV":true,"restrictU":true,"restrictTheta":true,"kV":null,"kTheta":null,"deltaV":0,"deltaTheta":0},{"id":2,"x":3,"restrictV":true,"restrictU":false,"restrictTheta":false,"kV":2000000.0,"kTheta":null,"deltaV":0,"deltaTheta":0,"gap":{"d":0.002,"side":"baja"}}],"sid":1,"lid":1,"spid":2,"n":"20","units":{"fUnitLen":"cm","fUnitE":"GPa","fUnitSpan":"m","fUnitForce":"kN","fUnitDefl":"mm","fUnitStress":"MPa","fUnitDeltaV":"mm","fUnitDeltaR":"mrad"}} },
   { id: 'f-ase', bat: 'F-ASE-01', mod: 'flexion', tipo: 'res', title: "Biempotrada · asentamiento de un apoyo",
     desc: "L = 6 m · B baja 10 mm · sin cargas · 20 × 40 cm, E = 25 GPa",
     ref: "V = 12EIΔ/L³ = 14,815 kN · M = 6EIΔ/L² = 44,444 kN·m",
@@ -307,6 +311,11 @@ function exThumb(c) {
     if (comp) o.push(`<line x1="${X0}" y1="${yb + 1.4}" x2="${X1}" y2="${yb + 1.4}" stroke="${tq}" stroke-width="1.6"/>`);
     d.supports.forEach(s => {
       const x = sx(s.x);
+      if (s.ten) {   // tensor al techo o puntal al piso
+        if (s.ten.up !== false) o.push(`<line x1="${f(x)}" y1="${yb - 2}" x2="${f(x)}" y2="${yb - 24}" stroke="${ink}" stroke-width="1.8"/><line x1="${f(x - 8)}" y1="${yb - 24}" x2="${f(x + 8)}" y2="${yb - 24}" stroke="${ink}" stroke-width="1.3"/>`);
+        else { o.push(`<line x1="${f(x)}" y1="${yb + 2}" x2="${f(x)}" y2="${yb + 20}" stroke="${ink}" stroke-width="1.8"/>`); ground(x, yb + 20); }
+        return;
+      }
       if (+s.kV > 0) { zig(x, yb + 2, x, yb + 20); ground(x, yb + 20); return; }
       if (s.restrictTheta && +s.kTheta > 0) { o.push(`<path d="M${f(x)},${yb + 2} L${f(x - 6)},${yb + 12} L${f(x + 6)},${yb + 12}Z" fill="none" stroke="${ink}" stroke-width="1.3"/><path d="M${f(x + 3)},${yb - 6} a5,5 0 1 1 -6,0" fill="none" stroke="${ink}" stroke-width="1.2"/>`); return; }
       if (s.restrictTheta) wall(x, yb, 26, s.x < L / 2 ? -1 : 1);

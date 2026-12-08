@@ -277,7 +277,7 @@ const LAM = (() => {
         const names = fSupportNames(), KIND = { emp: 'empotramiento', guia: 'guía', art: 'articulado', mov: 'móvil', resV: 'apoyo elástico', libre: 'libre' };
         [...fSupports].sort((a, b) => (+a.x) - (+b.x)).forEach(s => {
           const kd = fSupportKind(s);
-          rows.push({ s: names.get(s.id), v: KIND[kd.base] || kd.base, n: `x = ${sp(s.x)} ${U}` + (kd.springV ? ` · k ${fmtSI(fSpringKVFromSI(+s.kV))} ${fForceLabel()}/m` : '') + (kd.springT ? ` · k_θ ${fmtSI(fSpringKTFromSI(+s.kTheta))} ${fMomentLabel()}/rad` : '') });
+          rows.push({ s: names.get(s.id), v: s.ten ? (s.ten.up === false ? 'puntal' : 'tensor') + ` (E·A/L${(+s.deltaV || 0) ? ', δ₀ ' + fmtSI(fDeltaVFromSI(-(+s.deltaV) * (s.ten.up === false ? -1 : 1))) + ' ' + fDeltaVLabel() : ''})` : s.gap && kd.springV ? `resorte con holgura ${fmtSI(fDeltaVFromSI(+s.gap.d || 0))} ${fDeltaVLabel()}` : KIND[kd.base] || kd.base, n: `x = ${sp(s.x)} ${U}` + (kd.springV ? ` · k ${fmtSI(fSpringKVFromSI(+s.kV))} ${fForceLabel()}/m` : '') + (kd.springT ? ` · k_θ ${fmtSI(fSpringKTFromSI(+s.kTheta))} ${fMomentLabel()}/rad` : '') });
         });
         rows.push({ h: 'CARGAS' });
         if (!fLoads.length) rows.push({ s: '—', v: 'sin cargas', n: '' });

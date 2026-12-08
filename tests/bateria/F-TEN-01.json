@@ -1,0 +1,73 @@
+{
+ "_fuente": "Ejercitario Deflexión 2022 #2: voladizo 400 cm, 6 × 20 cm, E 2,1·10⁶ kgf/cm²; tensor al techo en x = 300 cm, L 300 cm, A 0,15 cm², E 5·10⁶ kgf/cm², δ₀ = α·ΔT·L = 0,15 cm, tornillo n = +26,99 (aprieta) de paso 0,1 cm/vuelta; P = 1000 kgf en D. Respuesta del ejercitario: con 26,99 vueltas D sube 2 cm",
+ "_esperado": "v_D [cm] = 2 (sube); N [kgf] = k(P·f_BD − δ₀)/(1 + k·f_BB) = 2824.5631",
+ "version": "4.0",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 4,
+   "secType": "rect",
+   "b": 0.06,
+   "h": 0.2,
+   "E": 205939650000.0
+  }
+ ],
+ "loads": [
+  {
+   "id": 1,
+   "tipo": "pun",
+   "x": 4,
+   "val": -9806.65
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 3,
+   "restrictV": true,
+   "restrictU": false,
+   "restrictTheta": false,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0,
+   "deltaTheta": 0,
+   "ten": {
+    "E": 490332500000.0,
+    "A": 1.5e-05,
+    "L": 3,
+    "up": true,
+    "mode": "tira",
+    "d0": 0.0015,
+    "n": 26.99,
+    "paso": 0.001
+   }
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "spid": 2,
+ "n": "40",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "kgcm2",
+  "fUnitSpan": "cm",
+  "fUnitForce": "kgf",
+  "fUnitDefl": "mm",
+  "fUnitStress": "kgcm2",
+  "fUnitDeltaV": "cm",
+  "fUnitDeltaR": "mrad"
+ }
+}

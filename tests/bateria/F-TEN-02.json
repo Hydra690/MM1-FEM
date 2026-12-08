@@ -1,0 +1,73 @@
+{
+ "_fuente": "Mismo caso con n = −20 (afloja): el cable (solo tira) quedaría comprimido y se afloja",
+ "_esperado": "N = 0; v_D [cm] = PL³/3EI = 2.539683; le sobran δ₀ − v_B = 2,15 − P·f_BD = 0.542857 cm",
+ "version": "4.0",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 4,
+   "secType": "rect",
+   "b": 0.06,
+   "h": 0.2,
+   "E": 205939650000.0
+  }
+ ],
+ "loads": [
+  {
+   "id": 1,
+   "tipo": "pun",
+   "x": 4,
+   "val": -9806.65
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 3,
+   "restrictV": true,
+   "restrictU": false,
+   "restrictTheta": false,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0,
+   "deltaTheta": 0,
+   "ten": {
+    "E": 490332500000.0,
+    "A": 1.5e-05,
+    "L": 3,
+    "up": true,
+    "mode": "tira",
+    "d0": 0.0015,
+    "n": -20,
+    "paso": 0.001
+   }
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "spid": 2,
+ "n": "40",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "kgcm2",
+  "fUnitSpan": "cm",
+  "fUnitForce": "kgf",
+  "fUnitDefl": "mm",
+  "fUnitStress": "kgcm2",
+  "fUnitDeltaV": "cm",
+  "fUnitDeltaR": "mrad"
+ }
+}
