@@ -422,7 +422,7 @@ function fSolve(opts) {
       // Resorte: su base puede estar corrida δ (asentamiento, tensor acortado, holgura ya cerrada):
       // la fuerza del resorte es k·(δ − v).
       if (sup.restrictV && !_fSlack.has(sup.id)) {
-        if (sup.kV != null) rawSprings.push({ dof: 2*ni,   k: sup.kV,     d0: fSupD0(sup) });  // SI (N/m); con holgura o tensor
+        if (sup.kV != null) rawSprings.push({ dof: 2*ni,   k: sup.kV,     d0: fSupD0(sup), sid: sup.id });  // SI (N/m); con holgura o tensor
         else                rawPrescribed.push({ dof: 2*ni,     val: +(sup.deltaV     || 0) });
       }
       if (sup.restrictTheta) {
@@ -523,8 +523,13 @@ function fSolve(opts) {
     });
     // Spring reactions: the spring opposes displacement → R = -k * u
     // (sign convention: +v = upward; downward deflection u < 0 → spring pushes up → R > 0)
-    rawSprings.forEach(({ dof, k, d0 }) => {
-      reactions[dof] = k * ((d0 || 0) - u_vec[dof]);
+    // Varios resortes en un mismo nudo (p. ej. tensor y resorte en el mismo x) se suman; supR guarda la de cada apoyo
+    const supR = {}, _sprDofs = new Set(), _fixSet = new Set(fixedDofs);
+    rawSprings.forEach(({ dof, k, d0, sid }) => {
+      const R = k * ((d0 || 0) - u_vec[dof]);
+      if (sid != null && dof % 2 === 0) supR[sid] = R;
+      if (_fixSet.has(dof)) { reactions[dof] = R; return; }   // (caso raro: rígido y resorte en el mismo DOF, como antes)
+      reactions[dof] = (_sprDofs.has(dof) ? reactions[dof] : 0) + R; _sprDofs.add(dof);
     });
 
     // ── SHEAR FORCE: equilibrio estático (sin oscilaciones FEM) ──
@@ -535,7 +540,7 @@ function fSolve(opts) {
       if (dof % 2 === 0) nodeNetV[dof / 2] += reactions[dof] || 0;
     });
     // Include spring vertical reactions in shear equilibrium
-    rawSprings.forEach(({ dof }) => {
+    _sprDofs.forEach(dof => {
       if (dof % 2 === 0) nodeNetV[dof / 2] += reactions[dof] || 0;
     });
     fLoads.forEach(l => {
@@ -578,7 +583,7 @@ function fSolve(opts) {
     // corrección: el equilibrio da directamente el momento real (el que produce tensiones).
     const nodeNetM = new Float64Array(nEl + 1);
     fixedDofs.forEach(dof => { if (dof % 2 === 1) nodeNetM[(dof - 1) / 2] += reactions[dof] || 0; });
-    rawSprings.forEach(({ dof }) => { if (dof % 2 === 1) nodeNetM[(dof - 1) / 2] += reactions[dof] || 0; });
+    _sprDofs.forEach(dof => { if (dof % 2 === 1) nodeNetM[(dof - 1) / 2] += reactions[dof] || 0; });
     fLoads.forEach(l => { if (l.tipo === 'mom') nodeNetM[nodeAt(Math.max(0, Math.min(L, +l.x || 0)))] += (+l.val || 0); });
     const M_L = new Float64Array(nEl + 1), M_R = new Float64Array(nEl + 1);
     const M_ext = [];   // máximos/mínimos locales dentro de un elemento (donde V = 0)
@@ -599,7 +604,7 @@ function fSolve(opts) {
         M_ext.push({ x: xr, M: M_R[e] + Va*(xr - xa) + fIntQ(xa, xr, L, u => xr - u), e });
       }
     }
-    return { bw, bw2, KB, F, qVis, rawPrescribed, rawSprings, prescribedBCs, fixedDofs, u_vec, v_nodes, th_nodes, reactions, nodeNetV, V_left, V_right, xs_v, V_data, V_nodes, nodeNetM, M_L, M_R, M_ext, Vscale };
+    return { bw, bw2, KB, F, qVis, rawPrescribed, rawSprings, prescribedBCs, fixedDofs, u_vec, v_nodes, th_nodes, reactions, supR, nodeNetV, V_left, V_right, xs_v, V_data, V_nodes, nodeNetM, M_L, M_R, M_ext, Vscale };
   };
   // ── apoyos unilaterales (cable que solo tira, puntal apoyado, resorte con holgura): se sacan los que
   // quedarían con la reacción del signo prohibido y se vuelven a poner los que la viga alcanza; se repite
@@ -651,7 +656,7 @@ function fSolve(opts) {
     const slack = _fSlack.has(sp.id), v = P.u_vec[2 * _cNode(sp)];
     return { id: sp.id, slack, spare: slack ? fSupSign(sp) * (v - fSupD0(sp)) : 0, R0: _R0.get(sp.id) || 0 };
   });
-    const { bw, bw2, KB, F, qVis, rawPrescribed, rawSprings, prescribedBCs, fixedDofs, u_vec, v_nodes, th_nodes, reactions, nodeNetV, V_left, V_right, xs_v, V_data, V_nodes, nodeNetM, M_L, M_R, M_ext, Vscale } = P;
+    const { bw, bw2, KB, F, qVis, rawPrescribed, rawSprings, prescribedBCs, fixedDofs, u_vec, v_nodes, th_nodes, reactions, supR, nodeNetV, V_left, V_right, xs_v, V_data, V_nodes, nodeNetM, M_L, M_R, M_ext, Vscale } = P;
 
   // Un valor por nudo (el lado de mayor |M|) para tablas, σ y exportación; los dos lados quedan en M_L / M_R
   const M_nodes = new Float64Array(nEl + 1);
@@ -808,7 +813,7 @@ function fSolve(opts) {
   const NMax        = Math.max(...Array.from(N_elem_arr).map(Math.abs));
 
   // Store results
-  const _data = { v_nodes, th_nodes, M_nodes, M_L, M_R, M_ext, V_nodes, M_elem, EIe, le, nEl, L, reactions, axialReactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, sigExt, tau_max_elem, xN: Float64Array.from(xN), xMMax, bimIter, bimConv, contact };
+  const _data = { v_nodes, th_nodes, M_nodes, M_L, M_R, M_ext, V_nodes, M_elem, EIe, le, nEl, L, reactions, axialReactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, sigExt, tau_max_elem, xN: Float64Array.from(xN), xMMax, bimIter, bimConv, contact, supR };
   if (H) { _fSecCache = null; return _data; }
   fLastSolveData = _data;
   if (!bimConv) _err('Advertencia: con E de tracción distinto al de compresión el cálculo no terminó de converger (60 pasos). Revisá los resultados o probá con más elementos.');

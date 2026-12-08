@@ -18,7 +18,7 @@ Referencias: respuesta del enunciado o de la resolución, corregida con la soluc
 | F-GRA-04 | σ máx [kgf/cm²] | 90 | 90 | 0.000 % |
 | F-GRA-04 | τ máx [kgf/cm²] | 2.25 | 2.25 | 0.000 % |
 | F-HIP-05 | δ_D [cm] con n = 26,99 (hacia arriba) | 2 | 1.99979 | 0.010 % |
-| F-HIP-07 | F en el tensor [kgf] | 843.07 | 843.123 | 0.006 % |
+| F-HIP-07 | F en el tensor [kgf] (k total 5185 kgf/cm: reproduce la respuesta, pero no sale de los datos del enunciado 2022; ver F-TEN-05) | 843.07 | 843.123 | 0.006 % |
 | F-HIP-07 | σ máx [kgf/cm²] | 687.74 | 687.739 | 0.000 % |
 | F-HIP-EX | R_B [kgf] | 9375.55 | 9375.55 | 0.000 % |
 | F-HIP-EX | M_A [kgf·cm] | 129427 | 129427 | 0.000 % |
@@ -185,3 +185,5 @@ del voladizo f_ij = a²(3b − a)/6EI: N = k(P·f_BD − δ₀)/(1 + k·f_BB), k
 | F-GAP-01 | R_B [kN] = (PL³/3EI − Δ)/(L³/3EI + 1/k); v_B [mm] | 5,67164; −4,83582 | 5,67164; −4,83582 |
 | F-GAP-02 | P = 1 kN: R_B; v_B [mm]; faltan [mm] | 0; −0,3375; 1,6625 | 0; −0,3375; 1,6625 |
 | F-GAP-03 | espejo (resorte arriba): R_B [kN] | −5,67164 | −5,67164 |
+| F-TEN-05 | Deflexión 2022 #4 con los datos del enunciado (tensor y resorte de 10⁵ kg/m en paralelo después de 0,20 cm): N tensor; resorte [kgf] | 980,286; 140,041 | 980,286; 140,041 |
+| F-TEN-05 | v_B [cm]; M_A [kgf·cm]; σ máx [kgf/cm²] (doble integración) | −0,340041; −653 084,1; 653,084 | −0,340041; −653 084,1; 653,084 |

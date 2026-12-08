@@ -236,6 +236,15 @@ const CASOS_EXTRA = [
     ['faltan [mm] = Δ − v', 'fLastSolveData.contact[0].spare*1e3', 1.6625, 1e-6] ] },
   { id: 'F-GAP-03', src: 'bateria/F-GAP-03.json', checks: [
     ['R_B [kN] (resorte arriba)', '__Q.fR(3)/1e3', -5.671641791044775, 1e-6] ] },
+  // Ejercitario Deflexión 2022 #4 con los datos del enunciado: tensor (atraviesa la viga) y resorte en paralelo
+  // después de 0,20 cm. Doble integración: R = (qL⁴/8EI + M₀L²/2EI − Δ)/(L³/3EI + 1/(k_t + k_r))
+  { id: 'F-TEN-05', src: 'bateria/F-TEN-05.json', checks: [
+    ['N tensor [kgf] = k_t·(|v_B| − Δ)', '(fLastSolveData.supR[2])/__KGF', 980.2863761829653, 1e-6],
+    ['resorte [kgf] = k_r·(|v_B| − Δ)', '(fLastSolveData.supR[3])/__KGF', 140.04091088328076, 1e-6],
+    ['R_B total [kgf]', '__Q.fR(1.25)/__KGF', 1120.327287066246, 1e-6],
+    ['v_B [cm]', '__Q.fV(1.25)*100', -0.34004091088328076, 1e-6],
+    ['M_A [kgf·cm] = −qL²/2 − M₀ + R·L', '__Q.fM(0,"R")/__KGCM', -653084.0891167192, 1e-6],
+    ['σ máx [kgf/cm²] = |M_A|/W', '__Q.fSigMax()/__KCM2', 653.0840891167193, 1e-6] ] },
   // Temperatura en Barras (dic-2026): Ejercitario Axial #10 y #16-86 resueltos a mano; dilatación libre
   { id: 'A-BT-01', src: 'bateria/A-BT-01.json', checks: [
     ['σ_1 [kg/cm²] con ΔT_1 = 611,1 °C (= −σ_adm)', '__Q.bSig(0)/__KCM2', -800, 1e-6],
@@ -275,7 +284,7 @@ const CASOS_EJEMPLOS = [
   { id: 'a-hol', checks: [['|R_B| [kN] = (Pa − Δ·EA)/L', 'Math.abs(eLastSolveData.reacB)/1e3', 21.726, 1e-4], ['|R_A| [kN]', 'Math.abs(eLastSolveData.reacA)/1e3', 78.274, 1e-4]] },
   { id: 'a-arm', checks: [['N barra 1 [kN] = −P/(2 sen θ)', '__Q.bN(0)/1e3', -25, 1e-4], ['N barra 2 [kN]', '__Q.bN(1)/1e3', -25, 1e-4], ['σ [MPa]', '__Q.bSig(0)/1e6', -50, 1e-4], ['R_y en A [kN]', '__Q.bR(1).Ry/1e3', 15, 1e-4], ['|R_x| en A [kN]', 'Math.abs(__Q.bR(1).Rx)/1e3', 20, 1e-4]] },
   // Un ejemplo por tipo de ejercicio (inventario dic-2026): los de la batería reutilizan sus comprobaciones
-  ...[['f-def', 'F-DEF-01'], ['f-tri', 'F-FC-04'], ['f-par', 'F-FC-02'], ['f-hipex', 'F-HIP-EX'], ['f-giro', 'F-FC-03'], ['f-tensor', 'F-HIP-07'],
+  ...[['f-def', 'F-DEF-01'], ['f-tri', 'F-FC-04'], ['f-par', 'F-FC-02'], ['f-hipex', 'F-HIP-EX'], ['f-giro', 'F-FC-03'], ['f-tensor', 'F-TEN-05'],
       ['f-torn', 'F-HIP-05'], ['f-ase', 'F-ASE-01'], ['f-gra', 'F-GRA-04'], ['f-nt', 'F-NT-01'], ['f-nt4', 'F-NT-04'], ['f-bim', 'F-BIM-01'],
       ['f-per', 'F-PER-01'], ['f-ax', 'F-AX-02'], ['t-esc2', 'T-AV-02'], ['t-lin', 'T-AV-05'], ['t-cono', 'T-AV-03'], ['t-cable', 'T-AV-01'],
       ['a-eje', 'A-EJE-01'], ['a-holT', 'A-HOL-01'], ['a-res', 'A-RES-01'], ['a-bar3', 'A-BAR-03'], ['a-mont', 'A-BAR-09'], ['a-bt', 'A-BT-01']]

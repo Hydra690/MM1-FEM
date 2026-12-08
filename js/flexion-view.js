@@ -341,7 +341,7 @@ function fSchemeSVG(W, selX, span, noMesh) {
   // ── reacciones (después de calcular) ──
   if (solved) {
     supInfo.forEach(({ s, X, k, n, side }) => {
-      const ni = fNodeNear(+s.x), Rv = res.reactions[2 * ni] || 0, Rm = res.reactions[2 * ni + 1] || 0;
+      const ni = fNodeNear(+s.x), sR = res.supR || {}, Rv = k.springV && sR[s.id] != null ? sR[s.id] : k.springV && (res.contact || []).some(c => c.id === s.id && c.slack) ? 0 : res.reactions[2 * ni] || 0, Rm = res.reactions[2 * ni + 1] || 0;
       const scale = fReacScale();
       const right = (+s.x) > L / 2;
       if ((k.rigidV || k.springV) && Math.abs(Rv) > scale * 1e-9) {
@@ -1118,7 +1118,7 @@ function fRenderSummary(r) {
   // reacciones por apoyo
   sorted.forEach(s => {
     const n = names.get(s.id), ni = fNodeNear(+s.x), k = fSupportKind(s);
-    const Rv = reactions[2 * ni] || 0, Rm = reactions[2 * ni + 1] || 0, Rx = axialReactions[ni] || 0;
+    const sR = (fLastSolveData && fLastSolveData.supR) || {}, Rv = k.springV && sR[s.id] != null ? sR[s.id] : (k.springV && (fLastSolveData.contact || []).some(c => c.id === s.id && c.slack) ? 0 : reactions[2 * ni] || 0), Rm = reactions[2 * ni + 1] || 0, Rx = axialReactions[ni] || 0;
     if (s.restrictU && Math.abs(Rx) > scaleR * 1e-9) {
       const v = fmtSI(fForceFromSI(Math.abs(Rx)));
       tiles.push({ l: `H<sub>${n}</sub>`, v, u: FU, n: Rx > 0 ? '→' : '←' });
