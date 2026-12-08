@@ -76,7 +76,7 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
   const chart = new DGChart(document.getElementById(id), {
     type:'line',
     data:{datasets:[{data:labels.map((x,i)=>({x:+x,y:data[i]})),borderColor:color,backgroundColor:color+'14',fill:true,tension:stepped?0:tension,pointRadius:0,pointHoverRadius:4,pointHitRadius:12,borderWidth:1.5,stepped:stepped||false}]},
-    options:{responsive:true,maintainAspectRatio:false,animation:{duration:280},interaction:{mode:'nearest',intersect:false},layout:{padLeft:F_PAD_L},
+    options:{responsive:true,maintainAspectRatio:false,animation:{duration:280},interaction:{mode:'nearest',intersect:false},layout:{padLeft:fChartPad[0],padRight:fChartPad[1]},
       onClick:(evt,elements,ci)=>{
         // Wrapped so a redraw error can't bubble through the Chart.js CDN bundle
         // (where the browser would mask it as an opaque "Script error.").
@@ -111,6 +111,14 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
 // alineados. Símbolos y ubicador de rótulos: DGSym (draw.js). Diseño: tableros
 // "Flexión completa", "Apoyo elástico", "Gradiente térmico" y "Resortes" del lienzo.
 const F_PAD_L = 60, F_PAD_R = 14;
+// Una fuerza axial en un extremo se dibuja afuera de la viga (empuja o tira desde el lado de afuera): en el
+// extremo derecho hace falta más margen. Lo usan los diagramas (al calcular) y el esquema, para alinear las x.
+function fPad() {
+  const L = fGetL() || 1;
+  const der = fLoads.some(l => l.tipo === 'axial' && +l.val && +l.x >= L * (1 - 1e-6));
+  return [F_PAD_L, der ? 52 : F_PAD_R];
+}
+let fChartPad = [F_PAD_L, F_PAD_R];   // márgenes con que se armaron los diagramas del último cálculo
 let fSchemeOverlaps = 0;   // rótulos pisados en el último esquema (para las pruebas)
 
 // Clasifica un apoyo según sus restricciones y resortes
@@ -134,7 +142,7 @@ function fSupportNames() {
 
 function fSchemeSVG(W, selX, span) {
   const L = fGetL() || 1;
-  const X0 = span ? span[0] : F_PAD_L, X1 = span ? span[1] : W - F_PAD_R;
+  const PAD = fPad(), X0 = span ? span[0] : PAD[0], X1 = span ? span[1] : W - PAD[1];
   const sx = x => X0 + (X1 - X0) * (+x) / L;
   const C = { ink: TH.c('txt'), ink2: TH.c('txt2'), ink3: TH.c('txt3'), beam: TH.c('beam'), beamfill: TH.c('beamfill'),
               load: TH.c('teal'), spring: TH.c('acc'), hot: TH.c('orange'), cold: TH.c('cold'), halo: TH.c('bg2'), acc: TH.c('acc') };
@@ -259,8 +267,18 @@ function fSchemeSVG(W, selX, span) {
     } else if (l.tipo === 'axial') {
       const X = sx(l.x), val = +l.val || 0, dir = val >= 0 ? 1 : -1;
       if (!val) return;
-      late.push(S.arrow(X - dir * 30, yb, X, yb, C.load, 2.2, 8)); lab.add([Math.min(X, X - dir * 30) - 2, yb - 5, Math.max(X, X - dir * 30) + 2, yb + 5]);
-      lab.place('N = ' + v4(fForceFromSI(val)) + ' ' + FU, C.load, [[X - dir * 34, yb - 10, dir > 0 ? 'end' : 'start'], [X, yb - 12, 'middle'], [X - dir * 34, yb + 22, dir > 0 ? 'end' : 'start']]);
+      const txt = 'N = ' + v4(fForceFromSI(val)) + ' ' + FU;
+      // en un extremo, la flecha va afuera de la viga: empuja (compresión) o tira (tracción) desde ese lado
+      const ext = +l.x >= L * (1 - 1e-6) ? 1 : +l.x <= L * 1e-6 ? -1 : 0;
+      if (ext) {
+        const xo = X + ext * 34, xa = dir === ext ? X + ext * 2 : xo, xb = dir === ext ? xo : X + ext * 2;
+        late.push(S.arrow(xa, yb, xb, yb, C.load, 2.2, 8)); lab.add([Math.min(xa, xb) - 2, yb - 5, Math.max(xa, xb) + 2, yb + 5]);
+        const an = ext > 0 ? 'end' : 'start';
+        qLabels.push(() => lab.place(txt, C.load, [[xo, yb - 12, an], [xo, yb + 22, an], [X - ext * 6, yb - 14, an], [X - ext * 6, yb + 26, an]]));   // después de las flechas de P
+      } else {
+        late.push(S.arrow(X - dir * 30, yb, X, yb, C.load, 2.2, 8)); lab.add([Math.min(X, X - dir * 30) - 2, yb - 5, Math.max(X, X - dir * 30) + 2, yb + 5]);
+        qLabels.push(() => lab.place(txt, C.load, [[X - dir * 34, yb - 10, dir > 0 ? 'end' : 'start'], [X, yb - 12, 'middle'], [X - dir * 34, yb + 22, dir > 0 ? 'end' : 'start']]));
+      }
     }
   });
   qLabels.forEach(f => f());
@@ -367,7 +385,7 @@ function drawBeamDiagram() {
     const ref = [...document.querySelectorAll('#fCharts .cc:not(.off) .dg-host')].find(e => e.offsetParent), hb = host.getBoundingClientRect();
     if (ref && ref.offsetParent) {
       const rr = ref.getBoundingClientRect();
-      if (rr.width > 100) span = [rr.left - hb.left + F_PAD_L, rr.right - hb.left - F_PAD_R];
+      if (rr.width > 100) span = [rr.left - hb.left + fChartPad[0], rr.right - hb.left - fChartPad[1]];
       if (span && (span[0] < 20 || span[1] > W - 4)) span = null;
     }
     const { svg } = fSchemeSVG(W, selXm, span);
@@ -445,9 +463,11 @@ function drawFlexSection(xPos) {
     yRef = bd.yMin; H_tot = props.H_tot || Math.max(bd.yMax - bd.yMin, 0.05); B_tot = Math.max(bd.xMax - bd.xMin, 0.02);
   } else if (isDrawn) { yRef = DA.y0; H_tot = DA.H; B_tot = DA.W; }
   else { H_tot = seg.h || 0.10; B_tot = seg.b || 0.05; }
-  const ycG = isComposite || isDrawn ? props.yc_global : props.yc;          // centroide (eje neutro de flexión), y global
-  const nAt = yg => isComposite || isDrawn ? fNatY(seg, yg) : 1;
-  const sigAt = (yg, nOverride) => (nOverride !== undefined ? nOverride : nAt(yg)) * (sigma_N - (I > 0 ? M * (yg - ycG) / I : 0));
+  // E distinto a tracción y a compresión: estado de la sección con N y M (σ lineal a cada lado de ε = 0)
+  const BIM = BM.on(seg) ? { st: BM.state(seg, N_SI, M) } : null;
+  const ycG = BIM ? (BIM.st.yz !== null ? BIM.st.yz : props.yc) : isComposite || isDrawn ? props.yc_global : props.yc;   // eje neutro (y global)
+  const nAt = yg => isComposite || isDrawn ? fNatY(seg, yg) : BIM ? (BIM.st.eps(yg) >= 0 ? 1 : seg.Ec / seg.E) : 1;
+  const sigAt = (yg, nOverride) => BIM ? BIM.st.sig(yg) : (nOverride !== undefined ? nOverride : nAt(yg)) * (sigma_N - (I > 0 ? M * (yg - ycG) / I : 0));
   const sigSide = (yg, n, sd) => n * ((props.A > 0 ? SD[sd].N / props.A : 0) - (I > 0 ? SD[sd].M * (yg - ycG) / I : 0));
 
   // puntos de σ: fibras extremas y, en una compuesta, los dos lados de cada unión
@@ -458,6 +478,8 @@ function drawFlexSection(xPos) {
   } else if (isDrawn) {
     // por franja y por material: con barras dentro del hormigón hay dos rectas a la misma altura
     DA.strips.forEach(st => DA.mats.forEach(m => { if (st.w[m] > 1e-12 * DA.W) { const n = DA.nOf(m); sigPts.push([st.y0, sigAt(st.y0, n)], [st.y1, sigAt(st.y1, n)]); } }));
+  } else if (BIM && BIM.st.yz !== null) {
+    sigPts.push([0, sigAt(0)], [BIM.st.yz, 0], [BIM.st.yz, 0], [H_tot, sigAt(H_tot)]);   // quiebre en ε = 0
   } else {
     sigPts.push([yRef, sigAt(yRef)], [yRef + H_tot, sigAt(yRef + H_tot)]);
   }
@@ -483,7 +505,8 @@ function drawFlexSection(xPos) {
   if (isDrawn) {
     const ord = DA.scan.y.map((y, i) => i).sort((p, q) => DA.scan.y[p] - DA.scan.y[q]);
     scan = { y_arr: ord.map(i => DA.scan.y[i]), QoB_arr: ord.map(i => DA.scan.QoB[i]) }; scanI = DA.I;
-  } else { scan = isComposite ? fCompositeShearScan(seg) : fSimpleShearScan(seg); scanI = isComposite ? scan.I_tr : scan.I; }
+  } else if (BIM) { scan = BM.scan(seg, M >= 0 ? 1 : -1); scanI = scan.I; }   // sección transformada (base E_t) con el signo de M
+  else { scan = isComposite ? fCompositeShearScan(seg) : fSimpleShearScan(seg); scanI = isComposite ? scan.I_tr : scan.I; }
   // en la unión exacta de dos capas el barrido da b ambiguo (Q/b = 0): se toma el promedio de los vecinos
   const qob = (scan.QoB_arr || []).map((q, i, A) => (q === 0 && i > 0 && i < A.length - 1 && A[i - 1] > 0 && A[i + 1] > 0) ? (A[i - 1] + A[i + 1]) / 2 : q);
   const tauOf = i => scanI > 0 ? Math.abs(V) * qob[i] / scanI : 0;
@@ -573,7 +596,7 @@ function drawFlexSection(xPos) {
   const sx0 = zS + zSig / 2, sR = zSig / 2 - 44;
   const sX = v => sx0 + v / sigMax * sR;
   o.push(`<line x1="${f1(xL - 6)}" y1="${f1(yEN)}" x2="${f1(sx0 + sR + 10)}" y2="${f1(yEN)}" stroke="${C.acc}" stroke-width="1" stroke-dasharray="6 4" opacity=".8"/>`);
-  o.push(Tx(xR + 6, yEN - 4, N_SI !== 0 ? 'ȳ' : 'EN', { size: 11, fill: C.acc }));   // con N el eje neutro se corre: la línea es el centroide
+  o.push(Tx(xR + 6, yEN - 4, N_SI !== 0 && !BIM ? 'ȳ' : 'EN', { size: 11, fill: C.acc }));   // con N el eje neutro se corre: la línea es el centroide
   o.push(`<line x1="${f1(sx0)}" y1="${f1(yBot + 8)}" x2="${f1(sx0)}" y2="${f1(yBot - secH - 8)}" stroke="${C.ax}" stroke-width="1.2"/>`);
   o.push(Tx(sx0, top - 18, 'σ [' + fStressLabel() + ']', { anchor: 'middle', fill: C.sig }));
   o.push(Tx(sx0 - 6, yBot + 34, mob ? '−' : '− compr.', { size: 10.5, anchor: 'end' }) + Tx(sx0 + 6, yBot + 34, mob ? '+ tracción' : '+ tracc.', { size: 10.5 }));
@@ -677,6 +700,12 @@ function drawFlexSection(xPos) {
   if (N_SI !== 0 || (jump && jumpN)) parts.push(`N = <b>${two('N', jump && jumpN, fForceFromSI)} ${fForceLabel()}</b>`);
   if (jump) parts.push(`<span class="stp-jump">salto en x (izquierda / derecha): se dibuja el lado ${side === 'L' ? 'izquierdo' : 'derecho'}, el de mayor |M|</span>`);
   const star = isComposite || (isDrawn && nMat > 1);
+  if (BIM) {
+    const p1 = BM.pure(seg, M >= 0 ? 1 : -1);
+    parts.push(`E<sub>t</sub> = ${nz(fmtSI(fEFromSI(seg.E)))} · E<sub>c</sub> = ${nz(fmtSI(fEFromSI(seg.Ec)))} ${fELabel()}`,
+      BIM.st.yz !== null ? `eje neutro (ε = 0) a ${fmtSI(BIM.st.yz * 100)} ${lenU} desde abajo` : 'toda la sección ' + (BIM.st.eps(H_tot / 2) >= 0 ? 'traccionada' : 'comprimida'),
+      `I* = ${fmtSI(p1.EI / seg.E * 1e8)} ${lenU}⁴ (E ref. E<sub>t</sub>, flexión simple con M ${M >= 0 ? '>' : '<'} 0${N_SI !== 0 ? '; τ con esa sección' : ''})`, `ȳ = ${fmtSI(props.yc * 100)} ${lenU} (centroide)`);
+  } else
   parts.push(`I${star ? '*' : ''} = ${fmtSI(I * 1e8)} ${lenU}⁴` + (star ? ` (E ref. ${nz(fmtSI(fEFromSI(props.E_ref || 1)))} ${fELabel()})` : ''), `A${star ? '*' : ''} = ${fmtSI(props.A * 1e4)} ${lenU}²`, `ȳ = ${fmtSI((ycG - yRef) * 100)} ${lenU} desde abajo`);
   if (joints.length) parts.push('σ en la unión: ' + joints.join(' · ') + ' ' + fStressLabel());
   if (sigInner) parts.push(`σ máx ${fs(sigInner.v)} ${fStressLabel()}${sigInner.name ? ' en ' + sigInner.name.toLowerCase() : ''} a ${nz(fmtSI((sigInner.y - yRef) * 100))} ${lenU} de abajo`);
@@ -797,7 +826,7 @@ function fApplyProjectData(data) {
   fSegs.forEach(sg => { if (sg.secType === 'drawn') sg.contours = fSanitizeContours(sg.contours); });
   fLoads.length = 0;    safeObjArray(data, 'loads').forEach(l  => fLoads.push(l));
   fSupports.length = 0; safeObjArray(data, 'supports').forEach(sp => fSupports.push(sp));
-  coerceNums(fSegs, ['xa', 'xb', 'b', 'h', 'd', 't', 'bf', 'tf', 'hw', 'tw', 'E', 'E2']);
+  coerceNums(fSegs, ['xa', 'xb', 'b', 'h', 'd', 't', 'bf', 'tf', 'hw', 'tw', 'E', 'E2', 'Ec']);
   coerceNums(fLoads, ['x', 'xa', 'xb', 'val', 'va', 'vb', 'T_inf', 'T_sup', 'alpha']);
   coerceNums(fSupports, ['x', 'kV', 'kTheta', 'deltaV', 'deltaTheta']);
   fSid  = data.sid  || fSegs.reduce((m,s) => Math.max(m,s.id||0), 0);
@@ -1001,13 +1030,13 @@ function fRenderSummary(r) {
       rows.push([`H<sub>${n}</sub>`, `${v} ${FU} ${Rx > 0 ? '→' : '←'}`, X(+s.x)]);
     }
     if (k.rigidV || k.springV) {
-      const v = fmtSI(fForceFromSI(Math.abs(Rv)));
+      const v = fmtSI(fForceFromSI(Math.abs(Rv) < scaleR * 1e-9 ? 0 : Math.abs(Rv)));   // ruido (p. ej. solo pares) → 0
       const note = (Math.abs(Rv) < scaleR * 1e-9 ? '' : Rv > 0 ? '↑' : 'hacia abajo') + (k.springV ? (Rv ? ' · resorte' : 'resorte') : '');
       tiles.push({ l: `R<sub>${n}</sub>`, v, u: FU, n: note.trim() });
       rows.push([`R<sub>${n}</sub>`, `${v} ${FU} ${Math.abs(Rv) < scaleR * 1e-9 ? '' : Rv > 0 ? '↑' : '↓'}`, X(+s.x) + (k.springV ? ' · resorte' : '')]);
     }
     if (k.rigidT || k.springT) {
-      const v = fmtSI(fMomentFromSI(Math.abs(Rm))), rot = Math.abs(Rm) < scaleR * 1e-9 ? '' : Rm > 0 ? '↺' : '↻';
+      const v = fmtSI(fMomentFromSI(Math.abs(Rm) < scaleR * 1e-9 ? 0 : Math.abs(Rm))), rot = Math.abs(Rm) < scaleR * 1e-9 ? '' : Rm > 0 ? '↺' : '↻';
       tiles.push({ l: `M<sub>${n}</sub>`, v, u: MU, n: (rot + ' ' + (k.springT ? 'resorte de giro' : k.base === 'emp' ? 'en el empotramiento' : '')).trim() });
       rows.push([`M<sub>${n}</sub>`, `${v} ${MU} ${rot}`, X(+s.x) + (k.springT ? ' · resorte de giro' : '')]);
     }
@@ -1140,11 +1169,13 @@ function fRenderSummary(r) {
     return `<span class="${good ? 'eq-ok' : 'eq-bad'}" title="${tip}">${lbl} = ${fmtSI(good ? 0 : conv(res), 4, good ? dec : null)} ${u} ${good ? '✓' : '⚠'}</span>`;
   };
   const eq = [];
-  if (Fscale > 0) eq.push(eqItem('ΣF<sub>y</sub>', Fy, Fscale, fForceFromSI, FU));
+  // escala de ΣFy: fuerzas y también pares/L (con solo pares, las reacciones verticales son ruido ~10⁻¹⁰)
+  const FyS = Fscale + Mscale / Math.max(L, 1e-9);
+  if (Fscale > 0) eq.push(eqItem('ΣF<sub>y</sub>', Fy, FyS, fForceFromSI, FU));
   eq.push(eqItem('ΣM<sub>(x = 0)</sub>', Mo, Mscale + Fscale * L, fMomentFromSI, MU));
   if (FxS > 0) eq.push(eqItem('ΣF<sub>x</sub>', Fx, FxS, fForceFromSI, FU));
   if (!fLoads.length || Fscale + Mscale === 0) eq.push('<span>sin cargas mecánicas: reacciones solo por temperatura o desplazamientos impuestos</span>');
-  const relErr = Fscale > 0 ? Math.abs(Fy) / Fscale : 0;
+  const relErr = FyS > 0 ? Math.abs(Fy) / FyS : 0;
   if (relErr > 0.05) fShowErr(`Advertencia: error de equilibrio = ${(relErr * 100).toFixed(1)} %. Verificá los apoyos y el modelo (los resultados se muestran igual, pero pueden indicar un modelo incorrecto).`);
 
   document.getElementById('fMrow').innerHTML = tiles.map(t =>

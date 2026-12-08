@@ -106,3 +106,21 @@ flexión y que el esfuerzo axial por temperatura se calcula en Axial · Ejes.
 | F-AX-01 | N en [0; 3] / [3; 6] [kN] (u = 0 en A) | 50 / 0 | 50 / 0 |
 | F-AX-01 | σ máx [MPa] = N/A, en x = 0 … 3 m | 0,625 | 0,625 |
 | F-AX-02 | N en [0; 2] / [2; 6] [kN] (u = 0 en A y B) | 40 / −20 | 40 / −20 |
+
+## Flexión con E distinto a tracción y a compresión (07-dic)
+
+El eje neutro sale de ∫E·(y − y_n) dA = 0 y la rigidez depende del signo de M; con N, ε(y) = a − κ·y por
+zonas. Las referencias de F-BIM-02 y F-BIM-04 vienen de un programa independiente en Python (mismo modelo,
+otra integración); F-BIM-01 y F-BIM-03 son ejercicios de la cátedra.
+
+| Caso | Magnitud | Referencia | App |
+|---|---|---|---|
+| F-BIM-01 | σ_t / σ_c [kg/cm²] (Ejercitario #3, ménsula con par en la punta) | 1186,53 / −968,80 | 1186,53 / −968,80 |
+| F-BIM-01 | flecha en la punta [mm] = ML²/2EI⁺ | 57,526 | 57,526 |
+| F-BIM-02 | M_A [kN·m] (biempotrada, T, q = 20 kN/m; con un solo E: −26,667) | −28,178 | −28,178 |
+| F-BIM-02 | σ_t / σ_c en x = 0 [MPa] | 12,710 / −52,853 | 12,710 / −52,853 |
+| F-BIM-03 | R_B [kgf] (examen 2021_02, empotrada-apoyada con T_sup = 60 °C) | 126,135 | 126,135 |
+| F-BIM-03 | σ_t / σ_c [kgf/cm²] (gabarito σ2 / σ1) | 137,551 / −445,716 | 137,551 / −445,716 |
+| F-BIM-04 | σ_t / σ_c en la raíz [MPa] (ménsula, N = −200 kN y P = −20 kN) | 3,3511 / −11,2301 | 3,3511 / −11,2301 |
+| F-BIM-04 | flecha en la punta [mm] | 2,4006 | 2,4006 |
+

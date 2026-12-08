@@ -1,0 +1,53 @@
+{
+ "_fuente": "Ejercitario Viga de dos materiales #3 (E_t = 1,5·E_c), como voladizo de 2 m con un par en la punta (M constante = +2,4·10⁶ kg·cm)",
+ "_esperado": "σ_t [kg/cm²] = 1186.5306; σ_c [kg/cm²] = −968.7982; flecha en la punta [mm] = 57.526416 (M·L²/2EI, EI = b(E_t c_t³ + E_c c_c³)/3)",
+ "version": "4.0",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 2.0,
+   "secType": "rect",
+   "b": 0.15,
+   "h": 0.3,
+   "E": 30000000000.0,
+   "Ec": 20000000000.0
+  }
+ ],
+ "loads": [
+  {
+   "id": 1,
+   "tipo": "mom",
+   "x": 2.0,
+   "val": 235359.6
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "spid": 1,
+ "n": "4",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "kgcm2",
+  "fUnitSpan": "m",
+  "fUnitForce": "kgf",
+  "fUnitDefl": "mm",
+  "fUnitStress": "kgcm2",
+  "fUnitDeltaV": "mm",
+  "fUnitDeltaR": "mrad"
+ }
+}

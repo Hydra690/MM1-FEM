@@ -1,0 +1,59 @@
+{
+ "_fuente": "Voladizo de 2 m, rect 20×40 cm, E_t = 10 GPa, E_c = 25 GPa, compresión N = −200 kN y P = 20 kN hacia abajo en la punta: parte de la sección queda traccionada (flexión compuesta). Referencia: estado de la sección por franjas e integración de κ (ref.py)",
+ "_esperado": "σ en la raíz [MPa]: +3.35113 arriba, −11.23008 abajo; flecha en la punta [mm] = 2.400572; giro en la punta [mrad] = 1.746017",
+ "version": "4.0",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 2.0,
+   "secType": "rect",
+   "b": 0.2,
+   "h": 0.4,
+   "E": 10000000000.0,
+   "Ec": 25000000000.0
+  }
+ ],
+ "loads": [
+  {
+   "id": 1,
+   "tipo": "axial",
+   "x": 2.0,
+   "val": -200000.0
+  },
+  {
+   "id": 2,
+   "tipo": "pun",
+   "x": 2.0,
+   "val": -20000.0
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  }
+ ],
+ "sid": 1,
+ "lid": 2,
+ "spid": 1,
+ "n": "40",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "GPa",
+  "fUnitSpan": "m",
+  "fUnitForce": "kN",
+  "fUnitDefl": "mm",
+  "fUnitStress": "MPa",
+  "fUnitDeltaV": "mm",
+  "fUnitDeltaR": "mrad"
+ }
+}

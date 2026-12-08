@@ -34,6 +34,8 @@ __Q.fMmax = function () { const d = fLastSolveData; let v = 0, x = 0;
   (d.M_ext || []).forEach(p => { if (Math.abs(p.M) > v) { v = Math.abs(p.M); x = p.x; } });
   return { v, x }; }
 __Q.fMext = function () { const e = (fLastSolveData.M_ext || []).slice().sort((a, b) => Math.abs(b.M) - Math.abs(a.M))[0]; return e || { M: NaN, x: NaN }; }
+__Q.fSigT = function () { return Math.max(...fLastSolveData.sigExt.pos); }
+__Q.fSigC = function () { return Math.min(...fLastSolveData.sigExt.neg); }
 __Q.fSigMax = function () { const s = fLastSolveData.sigExt; return Math.max(...s.pos, ...s.neg.map(v => -v)); }
 __Q.fTauMax = function () { return Math.max(...fLastSolveData.tau_max_elem); }
 // Axial · Ejes (eLastSolveData) y Barras (bLastSolveData)
@@ -163,6 +165,28 @@ const CASOS_EXTRA = [
   { id: 'F-AX-02', src: 'bateria/F-AX-02.json', checks: [
     ['N en [0; 2] [kN] = P·b/L', 'fLastSolveData.N_elem_arr[0]/1e3', 40, 1e-6],
     ['N en [2; 6] [kN] = −P·a/L', 'fLastSolveData.N_elem_arr[fLastSolveData.nEl-1]/1e3', -20, 1e-6] ] },
+  // E de tracción distinto al de compresión (dic-2026); referencias: fórmula cerrada, gabarito 5T 2021_02 e integración independiente
+  { id: 'F-BIM-01', src: 'bateria/F-BIM-01.json', checks: [
+    ['σ_t [kg/cm²] (Ejercitario #3)', '__Q.fSigT()/__KCM2', 1186.5306, 1e-6],
+    ['σ_c [kg/cm²]', '__Q.fSigC()/__KCM2', -968.7982, 1e-6],
+    ['flecha en la punta [mm] = ML²/2EI', 'Math.abs(__Q.fV(2))*1e3', 57.526416, 1e-6],
+    ['giro en la punta [mrad] = ML/EI', 'Math.abs(__Q.fTh(2))*1e3', 57.526416, 1e-6] ] },
+  { id: 'F-BIM-02', src: 'bateria/F-BIM-02.json', checks: [
+    ['M_A [kN·m] (lineal −26,667)', '__Q.fM(0,"R")/1e3', -28.178296, 1e-4],
+    ['M centro [kN·m]', '__Q.fM(2,"L")/1e3', 11.821704, 1e-4],
+    ['v máx [mm]', '__Q.fVmax().v*1e3', 1.969767, 1e-4],
+    ['σ_t en x = 0 [MPa] (arriba)', '__Q.fSigT()/1e6', 12.70989, 1e-4],
+    ['σ_c en x = 0 [MPa] (abajo)', '__Q.fSigC()/1e6', -52.85277, 1e-4] ] },
+  { id: 'F-BIM-03', src: 'bateria/F-BIM-03.json', checks: [
+    ['R_B [kgf] (gabarito 126,135)', 'Math.abs(__Q.fR(2))/__KGF', 126.13496, 1e-5],
+    ['M_A [kgf·cm]', 'Math.abs(__Q.fMr(0))/__KGCM', 25226.99, 1e-5],
+    ['σ_t [kgf/cm²] (gabarito σ2)', '__Q.fSigT()/__KCM2', 137.5509, 1e-5],
+    ['σ_c [kgf/cm²] (gabarito σ1)', '__Q.fSigC()/__KCM2', -445.7158, 1e-5] ] },
+  { id: 'F-BIM-04', src: 'bateria/F-BIM-04.json', checks: [
+    ['σ_t en la raíz [MPa] (con N)', '__Q.fSigT()/1e6', 3.35113, 2e-5],
+    ['σ_c en la raíz [MPa]', '__Q.fSigC()/1e6', -11.23008, 2e-5],
+    ['flecha en la punta [mm]', 'Math.abs(__Q.fV(2))*1e3', 2.400572, 1e-4],
+    ['giro en la punta [mrad]', 'Math.abs(__Q.fTh(2))*1e3', 1.746017, 1e-4] ] },
 ];
 
 // ── Ejemplos resueltos de la galería (js/ejemplos.js), con su fórmula cerrada ──

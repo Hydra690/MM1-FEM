@@ -29,7 +29,7 @@ Note: the manual screenshots are `assets/manual/*.jpg` (lazy-loaded), and the A4
 
 ## Architecture
 
-Single-page app, three switchable modules (Torsión / Flexión / Axial), loaded via plain `<script>` tags in `index.html`. Script load order matters: `theme.js` (in `<head>`) → `draw.js` → `shared.js` → `torsion.js` → `seccion-geom.js` → `seccion-plantillas.js` → `flexion-model.js` → `flexion-solve.js` → `flexion-view.js` → `axial.js` → `lamina.js` → `ejemplos.js` → `seccion.js` → `main.js`.
+Single-page app, three switchable modules (Torsión / Flexión / Axial), loaded via plain `<script>` tags in `index.html`. Script load order matters: `theme.js` (in `<head>`) → `draw.js` → `shared.js` → `torsion.js` → `seccion-geom.js` → `seccion-plantillas.js` → `flexion-bimod.js` → `flexion-model.js` → `flexion-solve.js` → `flexion-view.js` → `axial.js` → `lamina.js` → `ejemplos.js` → `seccion.js` → `main.js`.
 
 ```
 index.html         Layout for all three modules, all DOM. ~900 lines.
@@ -49,6 +49,7 @@ js/shared.js       Cross-module utilities: parseSci, evalExpr, luSolve, bandedSo
                    sciField, downloadText/toCSV, lsSave/Load, share-link, createUndoManager, exportResultsPNG.
 js/torsion.js      Torsion FEM module. Global state: segs[], loads[], charts{}, lastSolveData.
 js/flexion-model.js Flexion state/undo/units/supports/segments/sections/loads. State: fSegs[], fLoads[], fSupports[].
+js/flexion-bimod.js BM: sections with E_t ≠ E_c (simple types with s.Ec > 0): BM.on, BM.pure(s,sgn) (neutral axis, EI by sign of M), BM.state(s,N,M) (ε = a − κy, σ at the fibres), BM.scan (Q*/b on the transformed section, E ref. E_t). No DOM; `module.exports` for node tests.
 js/flexion-solve.js Flexion FEM solver: fElemK, fSolveUI, fSolve.
 js/flexion-view.js  Flexion charts, canvas diagrams, section viewer, fInit, save/load/share/export.
 js/axial.js        Axial FEM module — two sub-modules (Ejes 1D, Barras 2D truss). State prefixed e*/b*.
@@ -126,7 +127,7 @@ All result diagrams are `DGChart` (js/draw.js) drawn into `<div class="dg-host">
 
 ### Flexion beam schematic (SVG)
 
-`drawBeamDiagram()` (flexion-view.js) draws `#fBeam` with `fSchemeSVG(W, selX, span)`: beam, segment changes, supports by kind (`fSupportKind`: emp / guia / art / mov / resV, plus a k_θ spiral at the node with the pin, roller or zigzag hanging from it), distributed loads as an intensity band with arrows (dis / tri / pol), point loads, couples (270° arc), axial loads, temperature lines (one per face, cut at supports), reactions after solving (`R_A`, `M_A`, letters A, B, C… by x) and dimension lines between key points. Symbols and the label placer (`Labeler`: occupied boxes + candidate positions + halo; `overlaps()` counts labels that still overlap, exposed as `fSchemeOverlaps` for tests) live in `DGSym` (draw.js), ported from the design generators. The x scale is measured from the plot area of `#fcM` so the schematic lines up with the diagrams (charts use `layout.padLeft = F_PAD_L`). Below 600 px wide, reaction values go on two lines. Never store drawing data on `fSupports`/`fLoads` objects: they are saved to files and share links.
+`drawBeamDiagram()` (flexion-view.js) draws `#fBeam` with `fSchemeSVG(W, selX, span)`: beam, segment changes, supports by kind (`fSupportKind`: emp / guia / art / mov / resV, plus a k_θ spiral at the node with the pin, roller or zigzag hanging from it), distributed loads as an intensity band with arrows (dis / tri / pol), point loads, couples (270° arc), axial loads (at a beam end the arrow goes outside the beam, pushing or pulling; their labels are placed after the P arrows), temperature lines (one per face, cut at supports), reactions after solving (`R_A`, `M_A`, letters A, B, C… by x) and dimension lines between key points. Symbols and the label placer (`Labeler`: occupied boxes + candidate positions + halo; `overlaps()` counts labels that still overlap, exposed as `fSchemeOverlaps` for tests) live in `DGSym` (draw.js), ported from the design generators. The x scale is measured from the plot area of `#fcM` so the schematic lines up with the diagrams (charts use `fChartPad`, set to `fPad()` when solving: `[F_PAD_L, F_PAD_R]`, or a 52 px right margin with an axial load at x = L; the sheet uses the same). Below 600 px wide, reaction values go on two lines. Never store drawing data on `fSupports`/`fLoads` objects: they are saved to files and share links.
 
 ### Number format
 

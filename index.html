@@ -719,6 +719,7 @@
 <script src="js/torsion.js"></script>
 <script src="js/seccion-geom.js"></script>
 <script src="js/seccion-plantillas.js"></script>
+<script src="js/flexion-bimod.js"></script>
 <script src="js/flexion-model.js"></script>
 <script src="js/flexion-solve.js"></script>
 <script src="js/flexion-view.js"></script>
@@ -891,6 +892,9 @@
         <tr><td>Compuesta</td><td>Sección armada con varias capas (rectángulo, círculo, I, T), cada una con su centro y su E. La fila muestra una miniatura a escala, con la línea del baricentro, y una tabla de capas: dimensiones, E y de qué altura a qué altura va cada una. Tocando una capa se abre su editor (tipo, dimensiones, centro x<sub>c</sub>, y<sub>c</sub>, E y <strong>Quitar capa</strong>). <strong>+ Rect.</strong>, <strong>+ Circ.</strong>, … agregan una capa encima; <strong>Auto-acomodar</strong> las apila tocándose y centradas. Se trabaja con la sección transformada: n = E / E<sub>ref</sub>, con E<sub>ref</sub> el de la capa 1, y el pie da I*, ȳ y E·I*.</td></tr>
         <tr><td>Dibujada ✎</td><td>Cualquier sección (perfiles, hormigón armado, secciones armadas, varias piezas), dibujada como en AutoCAD en un editor aparte con <strong>Editar sección</strong>. Ver <a href="#ms-f3" onclick="return mnav(this)">Flexión · sección dibujada</a>.</td></tr>
       </table>
+      <h3>E distinto a tracción y a compresión</h3>
+      <p>En las secciones simples (Rect., Cajón, Circ., Tubo, I, T, T inv.) el enlace <strong>E distinto a tracción y a compresión</strong>, debajo de los datos del segmento, separa el módulo en E<sub>t</sub> (tracción) y E<sub>c</sub> (compresión). El eje neutro deja de pasar por el baricentro: sale de ∫E·(y − y<sub>n</sub>) dA = 0, y la rigidez cambia con el signo del momento, así que la fila muestra dos valores, E·I con M+ y con M−. La viga se resuelve iterando: en cada elemento se usa la rigidez que corresponde a su momento (la secante de la energía si M cambia de signo dentro del elemento) hasta que deja de cambiar. Las cargas térmicas usan esa misma rigidez.</p>
+      <p>Con fuerza axial N, la deformación es ε(y) = ε<sub>0</sub> − κ·y y cada zona (traccionada o comprimida) toma su E; el visor dibuja σ(y) con el quiebre en el eje neutro. τ se calcula como V·Q*/(I*·b) sobre la sección transformada (E de referencia E<sub>t</sub>) de flexión simple con el signo de M. Dos límites: solo un apoyo puede tener u = 0 (con dos, N depende de la flexión y no se resuelve), y con N el τ no tiene en cuenta el corrimiento del eje neutro. <strong>Usar un solo E</strong> vuelve al caso común.</p>
       <div class="screen" style="max-width:300px"><img src="assets/manual/flexion-compuesta.jpg" width="560" height="620" loading="lazy" alt="Fila de un segmento con sección compuesta de dos capas"><div class="screen-cap">Sección compuesta de dos hormigones: miniatura, tabla de capas y el pie con I*, ȳ y E·I*</div></div>
       <h3>Apoyos</h3>
       <p>Con <strong>+ Apoyo</strong> agregás un apoyo en cualquier x y elegís qué restringe: <code>v = 0</code> (vertical), <code>u = 0</code> (horizontal) y <code>θ = 0</code> (giro). El nombre se pone solo: <strong>Apoyo móvil</strong> (v), <strong>Articulado fijo</strong> (v y u), <strong>Empotramiento</strong> (los tres), <strong>Deslizadera</strong> (solo θ).</p>

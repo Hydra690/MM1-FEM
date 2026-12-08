@@ -269,6 +269,8 @@ const LAM = (() => {
         fSegs.forEach((s, i) => {
           let I = NaN; try { I = fSecProps(s).Ix; } catch (e) {}
           const tr = s.secType === 'composite' || s.secType === 'drawn', Er = tr ? fERef(s) : +s.E || 0;
+          if (BM.on(s)) { const pp = BM.pure(s, 1), pn = BM.pure(s, -1);   // E distinto a tracción y a compresión
+            rows.push({ s: 'S' + (i + 1), v: `${NAME[s.secType] || s.secType} · ${sp(s.xa)} → ${sp(s.xb)} ${U}`, n: `E<sub>t</sub> ${fmtX(fEFromSI(+s.E))} · E<sub>c</sub> ${fmtX(fEFromSI(+s.Ec))} ${fELabel()} · E·I ${fmtSI(fForceFromSI(pp.EI))} (M+) / ${fmtSI(fForceFromSI(pn.EI))} (M−) ${fForceLabel()}·m²` }); return; }
           rows.push({ s: 'S' + (i + 1), v: `${NAME[s.secType] || s.secType} · ${sp(s.xa)} → ${sp(s.xb)} ${U}`, n: `E${tr ? ' ref.' : ''} ${fmtX(fEFromSI(Er))} ${fELabel()}` + (isFinite(I) ? ` · I${tr ? '*' : ''} ${fmtSI(I * 1e8)} cm⁴` : '') });
         });
         rows.push({ h: 'APOYOS' });
@@ -286,7 +288,7 @@ const LAM = (() => {
       res: () => maxvRows('fTMaxV'),
       nota: 'Convención: <i>V</i> (+) sube en la cara izquierda; <i>M</i> (+) tracciona abajo y se dibuja hacia abajo; <i>θ</i> (+) antihorario; <i>v</i> (+) hacia arriba.',
       charts: () => chartsFrom('#fCharts', [['V', 'fcV2'], ['M', 'fcM'], ['th', 'fcTheta'], ['v', 'fcV'], ['q', 'fcQ'], ['N', 'fcN'], ['tau', 'fcTau'], ['sig', 'fcSig']], fShow),
-      pad: () => [F_PAD_L, F_PAD_R],
+      pad: () => fChartPad,   // los del último cálculo (más margen con una axial en el extremo derecho)
       scheme: (W, span) => { const o = fSchemeSVG(W, null, span); return o && o.svg; },
     },
     e: {

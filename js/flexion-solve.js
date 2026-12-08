@@ -212,325 +212,11 @@ function fSolve() {
   // nNodes = nEl+1; DOFs = 2 per node: [v0,θ0, v1,θ1, ..., vN,θN]
   const nDof = 2 * (nEl + 1);
 
-  // Banded stiffness matrix: Euler-Bernoulli 2 DOF/node → half-bandwidth bw=3
-  // KB[i][bw + j - i] = K[i][j] for |j-i| <= bw
-  const bw = 3, bw2 = 2 * bw;
-  const KB = Array.from({length: nDof}, () => new Float64Array(bw2 + 1));
-  const F  = new Float64Array(nDof);
-  const EIe = new Float64Array(nEl);
-  const qVis = new Float64Array(nEl);
-
-  // Assemble stiffness into banded storage
-  for (let e=0;e<nEl;e++) {
-    const xm = xmE(e);
-    const EI = fGetEI_at(xm);
-    EIe[e] = EI;
-    const ke = fElemK(EI, leA[e]);
-    const dofs = [2*e, 2*e+1, 2*(e+1), 2*(e+1)+1];
-    for (let i=0;i<4;i++) {
-      const gi = dofs[i];
-      for (let j=0;j<4;j++) {
-        const off = dofs[j] - gi + bw;
-        if (off >= 0 && off <= bw2) KB[gi][off] += ke[i][j];
-      }
-    }
-  }
-
-  // Assemble load vector (distributed + polynomial — consistent load vector)
-  // For element e, consistent nodal loads: F = ∫N^T q dx
-  // For uniform q over element: Fe = q*le/2 * [1, le/6, 1, -le/6]
-  // For general q: use 5-point Gauss quadrature
-  for (let e=0;e<nEl;e++) {
-    const x1=xN[e], x2=xN[e+1], le=leA[e];
-    let f0=0,f1=0,f2=0,f3=0;
-    // Gauss-Legendre de 5 puntos: exacto para N_i (cúbicas) × q hasta grado 6
-    for (const [gp, gw] of _FGL5) {
-      const t  = (gp + 1) / 2;          // [0,1]
-      const xi = x1 + (x2 - x1) * t;
-      const q  = fQAt(xi, L);
-      const dxi = gw * (x2 - x1) / 2;
-      // Hermite shape functions N1=(1-3t²+2t³), N2=le*t(1-t)², N3=(3t²-2t³), N4=le*t²(t-1)
-      f0 += q*(1-3*t**2+2*t**3)*dxi;
-      f1 += q*le*t*(1-t)**2*dxi;
-      f2 += q*(3*t**2-2*t**3)*dxi;
-      f3 += q*le*t**2*(t-1)*dxi;
-      qVis[e] += q*dxi;
-    }
-    qVis[e] /= le;  // average q
-    const d=[2*e,2*e+1,2*(e+1),2*(e+1)+1];
-    F[d[0]]+=f0; F[d[1]]+=f1; F[d[2]]+=f2; F[d[3]]+=f3;
-  }
-
-  // Point loads — consistent nodal forces via Hermite shape functions.
-  // For P at local t∈[0,1] within element e:
-  //   F[v_i]  += P·(1-3t²+2t³),  F[θ_i] += P·le·t·(1-t)²
-  //   F[v_j]  += P·(3t²-2t³),    F[θ_j] += P·le·t²·(t-1)
-  // Moments are applied directly to the rotation DOF of the nearest node.
-  fLoads.forEach(l => {
-    if (l.tipo==='pun') F[2*nodeAt(Math.max(0, Math.min(L, +l.x || 0)))]   += (+l.val || 0);   // SI (N)
-    if (l.tipo==='mom') F[2*nodeAt(Math.max(0, Math.min(L, +l.x || 0)))+1] += (+l.val || 0);   // SI (N·m)
-  });
-
-  // Thermal gradient loads — equivalent nodal moments from Hermite shape functions
-  // κ_T = α·ΔT/h,  ΔT = T_inf − T_sup  (bottom − top)
-  // Physics: T_sup > T_inf → top fiber longer → beam curves UPWARD (hogging)
-  // With +v=downward FEM convention: upward deflection = negative v → negate κ_T
-  // Equivalent load vector per element: EI·κ_T·[0, +1, 0, -1]
-  fLoads.forEach(l => {
-    if (l.tipo !== 'temp') return;
-    const xa_t  = Math.max(0, +l.xa  || 0);
-    const xb_t  = Math.min(L, +l.xb  || L);
-    const alpha = Math.abs(+l.alpha   || 12e-6);
-    const dT    = (+l.T_inf || 0) - (+l.T_sup || 0);  // ΔT = T_bottom − T_top (sign: top hotter → dT < 0 → upward)
-    if (Math.abs(dT) < 1e-14) return;
-    for (let e = 0; e < nEl; e++) {
-      const xm = xmE(e);
-      if (xm < xa_t - 1e-9 || xm > xb_t + 1e-9) continue;
-      const h = fGetH_at(xm);
-      if (h <= 0) continue;
-      const kappa_T = alpha * dT / h;
-      F[2*e+1]       -= EIe[e] * kappa_T;  // left node moment
-      F[2*(e+1)+1]   += EIe[e] * kappa_T;  // right node moment
-    }
-  });
-
-  // Apply boundary conditions
-  // Supported DOF sets per BC type:
-  // SS: v(0)=0, v(L)=0
-  // FF: v(0)=0,θ(0)=0, v(L)=0,θ(L)=0
-  // FC: v(0)=0,θ(0)=0  (cantilever, free at B)
-  // SF: v(0)=0, v(L)=0,θ(L)=0
-  // SC: v(0)=0  (free at B — same as simply supported at A only, but unusual; treat as SS on left, free right)
-  // CF: v(L)=0,θ(L)=0  (cantilever from right)
-
-  // Construir prescribedBCs (DOFs rígidos con valor prescrito) y resortes desde fSupports
-  const rawPrescribed = []; // { dof, val } — DOF rígido con desplazamiento prescrito (0 = sin asentamiento)
-  const rawSprings = []; // [{dof, k_SI}]
-  fSupports.forEach(sup => {
-    const ni = nodeAt(Math.max(0, Math.min(L, +sup.x || 0)));
-    // Resorte: su base puede estar corrida δ (asentamiento, tensor acortado, holgura ya cerrada):
-    // la fuerza del resorte es k·(δ − v).
-    if (sup.restrictV) {
-      if (sup.kV != null) rawSprings.push({ dof: 2*ni,   k: sup.kV,     d0: +(sup.deltaV     || 0) });  // SI (N/m)
-      else                rawPrescribed.push({ dof: 2*ni,     val: +(sup.deltaV     || 0) });
-    }
-    if (sup.restrictTheta) {
-      if (sup.kTheta != null) rawSprings.push({ dof: 2*ni+1, k: sup.kTheta, d0: +(sup.deltaTheta || 0) });  // SI (N·m/rad)
-      else                    rawPrescribed.push({ dof: 2*ni+1, val: +(sup.deltaTheta || 0) });
-    }
-  });
-  // Deduplicate (same DOF twice → keep last)
-  const _bcMap = new Map();
-  rawPrescribed.forEach(p => _bcMap.set(p.dof, p.val));
-  const prescribedBCs = [..._bcMap.entries()].map(([dof, val]) => ({ dof, val }));
-  const fixedDofs = prescribedBCs.map(p => p.dof).sort((a, b) => a - b);
-  if (!fixedDofs.length && !rawSprings.length) {
-    fShowErr('Los apoyos no restringen ningún DOF. Activa al menos una restricción.');
+  // ── Axial (antes de la flexión: con E_t ≠ E_c la rigidez a flexión depende de N) ──
+  if (fSegs.some(BM.on) && fSupports.filter(sp => sp.restrictU).length > 1) {
+    fShowErr('Con E de tracción distinto al de compresión, u = 0 tiene que estar en un solo apoyo: el eje neutro no coincide con el eje de la viga y, con los dos extremos fijos en x, la flexión produce una fuerza axial que esta versión no calcula.');
     return;
   }
-
-  // Añadir rigidez de resortes a la diagonal (banded diagonal = index bw)
-  rawSprings.forEach(({ dof, k, d0 }) => { KB[dof][bw] += k; F[dof] += k * (d0 || 0); });
-
-  // BC application on a copy of the banded matrix
-  const KBf = KB.map(r => new Float64Array(r));
-  const Ff  = new Float64Array(F);
-  prescribedBCs.forEach(({ dof, val }) => {
-    const jMin = Math.max(0, dof - bw), jMax = Math.min(nDof - 1, dof + bw);
-    if (Math.abs(val) > 1e-15) {
-      for (let j = jMin; j <= jMax; j++) {
-        if (j !== dof) Ff[j] -= KBf[j][bw + dof - j] * val;
-      }
-    }
-    for (let k = 0; k <= bw2; k++) KBf[dof][k] = 0;
-    for (let j = jMin; j <= jMax; j++) KBf[j][bw + dof - j] = 0;
-    KBf[dof][bw] = 1;
-    Ff[dof] = val;
-  });
-
-  const u_vec = bandedSolve(bw, KBf, Ff);
-  if (!u_vec) {
-    if (fixedDofs.length < 2 && rawSprings.length === 0)
-      fShowErr('Estructura inestable: la viga necesita al menos 2 restricciones rígidas para eliminar los modos de cuerpo rígido (traslación y rotación).');
-    else if (fixedDofs.length === 0 && rawSprings.length > 0)
-      fShowErr('Estructura apoyada solo en resortes: la rigidez combinada es insuficiente. Aumentá las constantes de resorte o agregá un apoyo rígido.');
-    else
-      fShowErr('Estructura inestable o mal condicionada. Verificá que los apoyos estén dentro de la viga y no haya segmentos superpuestos.');
-    return;
-  }
-
-  // Post-solve sanity check: catch near-singular (extreme or NaN displacements)
-  const maxDefl = u_vec.reduce((m, v, i) => i%2===0 ? Math.max(m, Math.abs(v)) : m, 0);
-  if (!isFinite(maxDefl) || maxDefl > 1e5) {
-    fShowErr('Resultado inválido: deflexión extrema detectada (posible mecanismo). Verificá que la viga tenga restricciones suficientes en ambos extremos.');
-    return;
-  }
-
-  // ── RESULT RECOVERY via Hermite shape functions ─────────────
-  // DOF vector: u = [v0,θ0, v1,θ1, ..., vN,θN]
-  // Hermite shape functions (ξ = x/le ∈ [0,1]):
-  //   N1(ξ) =  1 - 3ξ² + 2ξ³       dN1/dξ = (-6ξ + 6ξ²)/le    d²N1/dξ² = (-6 + 12ξ)/le²
-  //   N2(ξ) =  le·ξ(1-ξ)²           dN2/dξ = (1-4ξ+3ξ²)        d²N2/dξ² = (-4+6ξ)/le
-  //   N3(ξ) =  3ξ² - 2ξ³            dN3/dξ = (6ξ - 6ξ²)/le     d²N3/dξ² = (6 - 12ξ)/le²
-  //   N4(ξ) =  le·ξ²(ξ-1)           dN4/dξ = (2ξ-3ξ²+1-1)... = le·ξ(2ξ-1) → (-2+6ξ)/le ... 
-  //
-  // Exact formulas:
-  //   v(ξ)  = N1·vi + N2·θi·le + N3·vj + N4·θj·le    [but N2,N4 absorb le already]
-  //   θ(ξ)  = dv/dx = (1/le)·dv/dξ
-  //   M(ξ)  = EI·d²v/dx² = (EI/le²)·d²v/dξ²
-  //   V     = dM/dx = (EI/le³)·d³v/dξ³  (constant per element for linear shape)
-  //
-  // d²v/dξ² = (-6+12ξ)·vi + (-4+6ξ)·le·θi + (6-12ξ)·vj + (-2+6ξ)·le·θj
-  //
-  // V = constant within element (Euler-Bernoulli):
-  // d³v/dξ³ = 12·vi + 6·le·θi - 12·vj + 6·le·θj  (coeff of ξ⁰)
-  //   → but standard derivation: dV/dx = -q(x), V constant only if q=0
-  //   For FEM with consistent load vector the element shear is recovered as:
-  //   V_left  = -(EI/le³)·[12·vi + 6·le·θi - 12·vj + 6·le·θj]  (reaction at left node, sign depends on convention)
-  //
-  // SIGN CONVENTION used here:
-  //   +v  = downward (positive load is downward)
-  //   +M  = sagging (bottom fiber in tension) — standard structural sign
-  //   +V  = beam-left upward / beam-right downward
-
-  // Extract nodal displacements
-  const v_nodes  = new Float64Array(nEl+1);  // deflection at nodes (m), positive down
-  const th_nodes = new Float64Array(nEl+1);  // rotation at nodes (rad), positive CCW
-
-  for (let i=0;i<=nEl;i++) {
-    v_nodes[i]  = u_vec[2*i];
-    th_nodes[i] = u_vec[2*i+1];
-  }
-
-  // Reactions: R_i = sum_j(K[i][j]*u[j]) - F[i] — use original banded KB
-  const reactions = {};
-  fixedDofs.forEach(i=>{
-    let r = 0;
-    const jMin = Math.max(0, i - bw), jMax = Math.min(nDof - 1, i + bw);
-    for (let j = jMin; j <= jMax; j++) r += KB[i][bw + j - i] * u_vec[j];
-    reactions[i] = r - F[i];
-  });
-  // Spring reactions: the spring opposes displacement → R = -k * u
-  // (sign convention: +v = upward; downward deflection u < 0 → spring pushes up → R > 0)
-  rawSprings.forEach(({ dof, k, d0 }) => {
-    reactions[dof] = k * ((d0 || 0) - u_vec[dof]);
-  });
-
-  // ── SHEAR FORCE: equilibrio estático (sin oscilaciones FEM) ──
-  // Convenio: +V = fuerza hacia arriba en cara izquierda del corte (convenio estándar).
-  // Convenio FEM: +v = arriba, carga hacia abajo = negativa, reacción hacia arriba = positiva.
-  const nodeNetV = new Float64Array(nEl + 1);
-  fixedDofs.forEach(dof => {
-    if (dof % 2 === 0) nodeNetV[dof / 2] += reactions[dof] || 0;
-  });
-  // Include spring vertical reactions in shear equilibrium
-  rawSprings.forEach(({ dof }) => {
-    if (dof % 2 === 0) nodeNetV[dof / 2] += reactions[dof] || 0;
-  });
-  fLoads.forEach(l => {
-    if (l.tipo === 'pun') {
-      nodeNetV[nodeAt(Math.max(0, Math.min(L, +l.x || 0)))] += (+l.val || 0);  // already SI (N)
-    }
-  });
-  // V justo antes (V_left) y justo después (V_right) de cada nodo
-  // Integración de izquierda a derecha: V_right[i] = V_left[i] + (fuerzas ↑ en nodo i)
-  // qVis[e] < 0 para carga distribuida hacia abajo → V decrece de izq a der ✓
-  const V_left  = new Float64Array(nEl + 1);
-  const V_right = new Float64Array(nEl + 1);
-  V_right[0] = nodeNetV[0];
-  for (let e = 0; e < nEl; e++) {
-    V_left[e+1]  = V_right[e] + fIntQ(xN[e], xN[e+1], L);
-    V_right[e+1] = V_left[e+1] + nodeNetV[e+1];
-  }
-  // Datos para el gráfico: un punto por nodo + puntos extra en discontinuidades
-  const xs_v   = [];
-  const V_data = [];
-  xs_v.push((0).toFixed(5)); V_data.push(fForceFromSI(V_right[0]));
-  for (let i = 1; i <= nEl; i++) {
-    const x = xN[i].toFixed(6);
-    xs_v.push(x); V_data.push(fForceFromSI(V_left[i]));
-    // Agregar salto en nodos intermedios (no en el último nodo — no hay viga más allá de x=L)
-    if (i < nEl && Math.abs(V_right[i] - V_left[i]) > 1e-4) {
-      xs_v.push(x); V_data.push(fForceFromSI(V_right[i]));
-    }
-  }
-  const V_nodes = V_left;
-
-  // ── MOMENTO FLECTOR: equilibrio estático (exacto, con saltos) ──
-  // Dentro de cada elemento: M(x) = M(x_e⁺) + V(x_e⁺)·(x − x_e) + ∫(x − u)·q(u) du.
-  // En cada nudo, un par aplicado o una reacción de momento (empotramiento o resorte rotacional)
-  // produce un salto ΔM = −M_nudo (antihorario +). Así M no arrastra el error q·lₑ²/12 de la
-  // curvatura de Hermite, los saltos no se promedian, y con gradiente térmico no hace falta
-  // corrección: el equilibrio da directamente el momento real (el que produce tensiones).
-  const nodeNetM = new Float64Array(nEl + 1);
-  fixedDofs.forEach(dof => { if (dof % 2 === 1) nodeNetM[(dof - 1) / 2] += reactions[dof] || 0; });
-  rawSprings.forEach(({ dof }) => { if (dof % 2 === 1) nodeNetM[(dof - 1) / 2] += reactions[dof] || 0; });
-  fLoads.forEach(l => { if (l.tipo === 'mom') nodeNetM[nodeAt(Math.max(0, Math.min(L, +l.x || 0)))] += (+l.val || 0); });
-  const M_L = new Float64Array(nEl + 1), M_R = new Float64Array(nEl + 1);
-  const M_ext = [];   // máximos/mínimos locales dentro de un elemento (donde V = 0)
-  const Vscale = Math.max(...Array.from(V_right).map(Math.abs), ...Array.from(V_left).map(Math.abs), 1e-30);
-  M_R[0] = -nodeNetM[0];
-  for (let e = 0; e < nEl; e++) {
-    const xa = xN[e], xb = xN[e+1];
-    M_L[e+1] = M_R[e] + V_right[e]*(xb - xa) + fIntQ(xa, xb, L, u => xb - u);
-    M_R[e+1] = M_L[e+1] - nodeNetM[e+1];
-    const Va = V_right[e], Vb = V_left[e+1];
-    if (Va*Vb < 0 && Math.abs(Va) > 1e-9*Vscale && Math.abs(Vb) > 1e-9*Vscale) {
-      let lo = xa, hi = xb;
-      for (let it = 0; it < 60; it++) {
-        const mid = 0.5*(lo + hi), Vm = Va + fIntQ(xa, mid, L);
-        if (Vm*Va > 0) lo = mid; else hi = mid;
-      }
-      const xr = 0.5*(lo + hi);
-      M_ext.push({ x: xr, M: M_R[e] + Va*(xr - xa) + fIntQ(xa, xr, L, u => xr - u), e });
-    }
-  }
-  // Un valor por nudo (el lado de mayor |M|) para tablas, σ y exportación; los dos lados quedan en M_L / M_R
-  const M_nodes = new Float64Array(nEl + 1);
-  for (let i = 0; i <= nEl; i++) {
-    const a = i > 0 ? M_L[i] : M_R[i], b = i < nEl ? M_R[i] : M_L[i];
-    M_nodes[i] = Math.abs(a) >= Math.abs(b) ? a : b;
-  }
-  const M_elem = new Float64Array(nEl);
-  for (let e = 0; e < nEl; e++) M_elem[e] = 0.5*(M_R[e] + M_L[e+1]);
-  // Serie para el gráfico: salto vertical en pares y reacciones de momento + extremos interiores
-  const xs_m = [], M_data = [];
-  xs_m.push(xN[0].toFixed(6)); M_data.push(fMomentFromSI(M_R[0]));
-  for (let e = 0; e < nEl; e++) {
-    M_ext.filter(p => p.e === e).forEach(p => { xs_m.push(p.x.toFixed(6)); M_data.push(fMomentFromSI(p.M)); });
-    xs_m.push(xN[e+1].toFixed(6)); M_data.push(fMomentFromSI(M_L[e+1]));
-    if (e + 1 < nEl && Math.abs(nodeNetM[e+1]) > 1e-9) { xs_m.push(xN[e+1].toFixed(6)); M_data.push(fMomentFromSI(M_R[e+1])); }
-  }
-  // |M| máx con su x (nudos, ambos lados, y extremos interiores)
-  let MMaxVal = 0, xMMax = 0, MMaxElem = 0;
-  const _mCand = (x, M, e) => { if (Math.abs(M) > Math.abs(MMaxVal)) { MMaxVal = M; xMMax = x; MMaxElem = e; } };
-  for (let i = 0; i <= nEl; i++) {
-    if (i < nEl) _mCand(xN[i], M_R[i], i);
-    if (i > 0)   _mCand(xN[i], M_L[i], i - 1);
-  }
-  M_ext.forEach(p => _mCand(p.x, p.M, p.e));
-
-  // ── ESFUERZO CORTANTE τ_max en cada elemento ────────────────
-  const tau_max_elem = new Float64Array(nEl);
-  for (let e = 0; e < nEl; e++) {
-    // Usar el cortante de mayor magnitud en el elemento
-    const V_max_abs_in_elem = Math.max(Math.abs(V_right[e]), Math.abs(V_left[e+1]));
-    const xm = xmE(e);
-    const s = fSegs.find(s => xm >= s.xa - 1e-9 && xm <= s.xb + 1e-9) || fSegs[fSegs.length - 1];
-    const props = fSecProps(s);
-    if (props.Ix > 0 && props.b_for_tau_max > 0) {
-      tau_max_elem[e] = (V_max_abs_in_elem * props.Qmax) / (props.Ix * props.b_for_tau_max);
-    } else {
-      tau_max_elem[e] = 0;
-    }
-  }
-
-  // Maxima
-  const vMax  = Math.max(...Array.from(v_nodes).map(Math.abs));
-  const thMax = Math.max(...Array.from(th_nodes).map(Math.abs));
-  const MMax  = Math.abs(MMaxVal);
-  const VMax  = Math.max(...Array.from(V_left).map(Math.abs), ...Array.from(V_right).map(Math.abs));
-
   // Pre-declare axial results (populated by axial solver below, before first use)
   let N_elem_arr = new Float64Array(nEl);
   let axialReactions = {};
@@ -590,6 +276,359 @@ function fSolve() {
     }
   }
 
+  // ── Un paso de cálculo lineal con la rigidez EIe de cada elemento (con E_t ≠ E_c se repite: EI secante) ──
+  const EIe = new Float64Array(nEl);
+  for (let e = 0; e < nEl; e++) EIe[e] = fGetEI_at(xmE(e));
+  const _femPass = () => {
+    // Banded stiffness matrix: Euler-Bernoulli 2 DOF/node → half-bandwidth bw=3
+    // KB[i][bw + j - i] = K[i][j] for |j-i| <= bw
+    const bw = 3, bw2 = 2 * bw;
+    const KB = Array.from({length: nDof}, () => new Float64Array(bw2 + 1));
+    const F  = new Float64Array(nDof);
+    const qVis = new Float64Array(nEl);
+
+    // Assemble stiffness into banded storage
+    for (let e=0;e<nEl;e++) {
+      const xm = xmE(e);
+      const EI = EIe[e];
+      const ke = fElemK(EI, leA[e]);
+      const dofs = [2*e, 2*e+1, 2*(e+1), 2*(e+1)+1];
+      for (let i=0;i<4;i++) {
+        const gi = dofs[i];
+        for (let j=0;j<4;j++) {
+          const off = dofs[j] - gi + bw;
+          if (off >= 0 && off <= bw2) KB[gi][off] += ke[i][j];
+        }
+      }
+    }
+
+    // Assemble load vector (distributed + polynomial — consistent load vector)
+    // For element e, consistent nodal loads: F = ∫N^T q dx
+    // For uniform q over element: Fe = q*le/2 * [1, le/6, 1, -le/6]
+    // For general q: use 5-point Gauss quadrature
+    for (let e=0;e<nEl;e++) {
+      const x1=xN[e], x2=xN[e+1], le=leA[e];
+      let f0=0,f1=0,f2=0,f3=0;
+      // Gauss-Legendre de 5 puntos: exacto para N_i (cúbicas) × q hasta grado 6
+      for (const [gp, gw] of _FGL5) {
+        const t  = (gp + 1) / 2;          // [0,1]
+        const xi = x1 + (x2 - x1) * t;
+        const q  = fQAt(xi, L);
+        const dxi = gw * (x2 - x1) / 2;
+        // Hermite shape functions N1=(1-3t²+2t³), N2=le*t(1-t)², N3=(3t²-2t³), N4=le*t²(t-1)
+        f0 += q*(1-3*t**2+2*t**3)*dxi;
+        f1 += q*le*t*(1-t)**2*dxi;
+        f2 += q*(3*t**2-2*t**3)*dxi;
+        f3 += q*le*t**2*(t-1)*dxi;
+        qVis[e] += q*dxi;
+      }
+      qVis[e] /= le;  // average q
+      const d=[2*e,2*e+1,2*(e+1),2*(e+1)+1];
+      F[d[0]]+=f0; F[d[1]]+=f1; F[d[2]]+=f2; F[d[3]]+=f3;
+    }
+
+    // Point loads — consistent nodal forces via Hermite shape functions.
+    // For P at local t∈[0,1] within element e:
+    //   F[v_i]  += P·(1-3t²+2t³),  F[θ_i] += P·le·t·(1-t)²
+    //   F[v_j]  += P·(3t²-2t³),    F[θ_j] += P·le·t²·(t-1)
+    // Moments are applied directly to the rotation DOF of the nearest node.
+    fLoads.forEach(l => {
+      if (l.tipo==='pun') F[2*nodeAt(Math.max(0, Math.min(L, +l.x || 0)))]   += (+l.val || 0);   // SI (N)
+      if (l.tipo==='mom') F[2*nodeAt(Math.max(0, Math.min(L, +l.x || 0)))+1] += (+l.val || 0);   // SI (N·m)
+    });
+
+    // Thermal gradient loads — equivalent nodal moments from Hermite shape functions
+    // κ_T = α·ΔT/h,  ΔT = T_inf − T_sup  (bottom − top)
+    // Physics: T_sup > T_inf → top fiber longer → beam curves UPWARD (hogging)
+    // With +v=downward FEM convention: upward deflection = negative v → negate κ_T
+    // Equivalent load vector per element: EI·κ_T·[0, +1, 0, -1]
+    fLoads.forEach(l => {
+      if (l.tipo !== 'temp') return;
+      const xa_t  = Math.max(0, +l.xa  || 0);
+      const xb_t  = Math.min(L, +l.xb  || L);
+      const alpha = Math.abs(+l.alpha   || 12e-6);
+      const dT    = (+l.T_inf || 0) - (+l.T_sup || 0);  // ΔT = T_bottom − T_top (sign: top hotter → dT < 0 → upward)
+      if (Math.abs(dT) < 1e-14) return;
+      for (let e = 0; e < nEl; e++) {
+        const xm = xmE(e);
+        if (xm < xa_t - 1e-9 || xm > xb_t + 1e-9) continue;
+        const h = fGetH_at(xm);
+        if (h <= 0) continue;
+        const kappa_T = alpha * dT / h;
+        F[2*e+1]       -= EIe[e] * kappa_T;  // left node moment
+        F[2*(e+1)+1]   += EIe[e] * kappa_T;  // right node moment
+      }
+    });
+
+    // Apply boundary conditions
+    // Supported DOF sets per BC type:
+    // SS: v(0)=0, v(L)=0
+    // FF: v(0)=0,θ(0)=0, v(L)=0,θ(L)=0
+    // FC: v(0)=0,θ(0)=0  (cantilever, free at B)
+    // SF: v(0)=0, v(L)=0,θ(L)=0
+    // SC: v(0)=0  (free at B — same as simply supported at A only, but unusual; treat as SS on left, free right)
+    // CF: v(L)=0,θ(L)=0  (cantilever from right)
+
+    // Construir prescribedBCs (DOFs rígidos con valor prescrito) y resortes desde fSupports
+    const rawPrescribed = []; // { dof, val } — DOF rígido con desplazamiento prescrito (0 = sin asentamiento)
+    const rawSprings = []; // [{dof, k_SI}]
+    fSupports.forEach(sup => {
+      const ni = nodeAt(Math.max(0, Math.min(L, +sup.x || 0)));
+      // Resorte: su base puede estar corrida δ (asentamiento, tensor acortado, holgura ya cerrada):
+      // la fuerza del resorte es k·(δ − v).
+      if (sup.restrictV) {
+        if (sup.kV != null) rawSprings.push({ dof: 2*ni,   k: sup.kV,     d0: +(sup.deltaV     || 0) });  // SI (N/m)
+        else                rawPrescribed.push({ dof: 2*ni,     val: +(sup.deltaV     || 0) });
+      }
+      if (sup.restrictTheta) {
+        if (sup.kTheta != null) rawSprings.push({ dof: 2*ni+1, k: sup.kTheta, d0: +(sup.deltaTheta || 0) });  // SI (N·m/rad)
+        else                    rawPrescribed.push({ dof: 2*ni+1, val: +(sup.deltaTheta || 0) });
+      }
+    });
+    // Deduplicate (same DOF twice → keep last)
+    const _bcMap = new Map();
+    rawPrescribed.forEach(p => _bcMap.set(p.dof, p.val));
+    const prescribedBCs = [..._bcMap.entries()].map(([dof, val]) => ({ dof, val }));
+    const fixedDofs = prescribedBCs.map(p => p.dof).sort((a, b) => a - b);
+    if (!fixedDofs.length && !rawSprings.length) {
+      fShowErr('Los apoyos no restringen ningún DOF. Activá al menos una restricción.');
+      return null;
+    }
+
+    // Añadir rigidez de resortes a la diagonal (banded diagonal = index bw)
+    rawSprings.forEach(({ dof, k, d0 }) => { KB[dof][bw] += k; F[dof] += k * (d0 || 0); });
+
+    // BC application on a copy of the banded matrix
+    const KBf = KB.map(r => new Float64Array(r));
+    const Ff  = new Float64Array(F);
+    prescribedBCs.forEach(({ dof, val }) => {
+      const jMin = Math.max(0, dof - bw), jMax = Math.min(nDof - 1, dof + bw);
+      if (Math.abs(val) > 1e-15) {
+        for (let j = jMin; j <= jMax; j++) {
+          if (j !== dof) Ff[j] -= KBf[j][bw + dof - j] * val;
+        }
+      }
+      for (let k = 0; k <= bw2; k++) KBf[dof][k] = 0;
+      for (let j = jMin; j <= jMax; j++) KBf[j][bw + dof - j] = 0;
+      KBf[dof][bw] = 1;
+      Ff[dof] = val;
+    });
+
+    const u_vec = bandedSolve(bw, KBf, Ff);
+    if (!u_vec) {
+      if (fixedDofs.length < 2 && rawSprings.length === 0)
+        fShowErr('Estructura inestable: la viga necesita al menos 2 restricciones rígidas para eliminar los modos de cuerpo rígido (traslación y rotación).');
+      else if (fixedDofs.length === 0 && rawSprings.length > 0)
+        fShowErr('Estructura apoyada solo en resortes: la rigidez combinada es insuficiente. Aumentá las constantes de resorte o agregá un apoyo rígido.');
+      else
+        fShowErr('Estructura inestable o mal condicionada. Verificá que los apoyos estén dentro de la viga y no haya segmentos superpuestos.');
+      return null;
+    }
+
+    // Post-solve sanity check: catch near-singular (extreme or NaN displacements)
+    const maxDefl = u_vec.reduce((m, v, i) => i%2===0 ? Math.max(m, Math.abs(v)) : m, 0);
+    if (!isFinite(maxDefl) || maxDefl > 1e5) {
+      fShowErr('Resultado inválido: deflexión extrema detectada (posible mecanismo). Verificá que la viga tenga restricciones suficientes en ambos extremos.');
+      return null;
+    }
+
+    // ── RESULT RECOVERY via Hermite shape functions ─────────────
+    // DOF vector: u = [v0,θ0, v1,θ1, ..., vN,θN]
+    // Hermite shape functions (ξ = x/le ∈ [0,1]):
+    //   N1(ξ) =  1 - 3ξ² + 2ξ³       dN1/dξ = (-6ξ + 6ξ²)/le    d²N1/dξ² = (-6 + 12ξ)/le²
+    //   N2(ξ) =  le·ξ(1-ξ)²           dN2/dξ = (1-4ξ+3ξ²)        d²N2/dξ² = (-4+6ξ)/le
+    //   N3(ξ) =  3ξ² - 2ξ³            dN3/dξ = (6ξ - 6ξ²)/le     d²N3/dξ² = (6 - 12ξ)/le²
+    //   N4(ξ) =  le·ξ²(ξ-1)           dN4/dξ = (2ξ-3ξ²+1-1)... = le·ξ(2ξ-1) → (-2+6ξ)/le ... 
+    //
+    // Exact formulas:
+    //   v(ξ)  = N1·vi + N2·θi·le + N3·vj + N4·θj·le    [but N2,N4 absorb le already]
+    //   θ(ξ)  = dv/dx = (1/le)·dv/dξ
+    //   M(ξ)  = EI·d²v/dx² = (EI/le²)·d²v/dξ²
+    //   V     = dM/dx = (EI/le³)·d³v/dξ³  (constant per element for linear shape)
+    //
+    // d²v/dξ² = (-6+12ξ)·vi + (-4+6ξ)·le·θi + (6-12ξ)·vj + (-2+6ξ)·le·θj
+    //
+    // V = constant within element (Euler-Bernoulli):
+    // d³v/dξ³ = 12·vi + 6·le·θi - 12·vj + 6·le·θj  (coeff of ξ⁰)
+    //   → but standard derivation: dV/dx = -q(x), V constant only if q=0
+    //   For FEM with consistent load vector the element shear is recovered as:
+    //   V_left  = -(EI/le³)·[12·vi + 6·le·θi - 12·vj + 6·le·θj]  (reaction at left node, sign depends on convention)
+    //
+    // SIGN CONVENTION used here:
+    //   +v  = downward (positive load is downward)
+    //   +M  = sagging (bottom fiber in tension) — standard structural sign
+    //   +V  = beam-left upward / beam-right downward
+
+    // Extract nodal displacements
+    const v_nodes  = new Float64Array(nEl+1);  // deflection at nodes (m), positive down
+    const th_nodes = new Float64Array(nEl+1);  // rotation at nodes (rad), positive CCW
+
+    for (let i=0;i<=nEl;i++) {
+      v_nodes[i]  = u_vec[2*i];
+      th_nodes[i] = u_vec[2*i+1];
+    }
+
+    // Reactions: R_i = sum_j(K[i][j]*u[j]) - F[i] — use original banded KB
+    const reactions = {};
+    fixedDofs.forEach(i=>{
+      let r = 0;
+      const jMin = Math.max(0, i - bw), jMax = Math.min(nDof - 1, i + bw);
+      for (let j = jMin; j <= jMax; j++) r += KB[i][bw + j - i] * u_vec[j];
+      reactions[i] = r - F[i];
+    });
+    // Spring reactions: the spring opposes displacement → R = -k * u
+    // (sign convention: +v = upward; downward deflection u < 0 → spring pushes up → R > 0)
+    rawSprings.forEach(({ dof, k, d0 }) => {
+      reactions[dof] = k * ((d0 || 0) - u_vec[dof]);
+    });
+
+    // ── SHEAR FORCE: equilibrio estático (sin oscilaciones FEM) ──
+    // Convenio: +V = fuerza hacia arriba en cara izquierda del corte (convenio estándar).
+    // Convenio FEM: +v = arriba, carga hacia abajo = negativa, reacción hacia arriba = positiva.
+    const nodeNetV = new Float64Array(nEl + 1);
+    fixedDofs.forEach(dof => {
+      if (dof % 2 === 0) nodeNetV[dof / 2] += reactions[dof] || 0;
+    });
+    // Include spring vertical reactions in shear equilibrium
+    rawSprings.forEach(({ dof }) => {
+      if (dof % 2 === 0) nodeNetV[dof / 2] += reactions[dof] || 0;
+    });
+    fLoads.forEach(l => {
+      if (l.tipo === 'pun') {
+        nodeNetV[nodeAt(Math.max(0, Math.min(L, +l.x || 0)))] += (+l.val || 0);  // already SI (N)
+      }
+    });
+    // V justo antes (V_left) y justo después (V_right) de cada nodo
+    // Integración de izquierda a derecha: V_right[i] = V_left[i] + (fuerzas ↑ en nodo i)
+    // qVis[e] < 0 para carga distribuida hacia abajo → V decrece de izq a der ✓
+    const V_left  = new Float64Array(nEl + 1);
+    const V_right = new Float64Array(nEl + 1);
+    V_right[0] = nodeNetV[0];
+    for (let e = 0; e < nEl; e++) {
+      V_left[e+1]  = V_right[e] + fIntQ(xN[e], xN[e+1], L);
+      V_right[e+1] = V_left[e+1] + nodeNetV[e+1];
+    }
+    // Datos para el gráfico: un punto por nodo + puntos extra en discontinuidades
+    const xs_v   = [];
+    const V_data = [];
+    xs_v.push((0).toFixed(5)); V_data.push(fForceFromSI(V_right[0]));
+    for (let i = 1; i <= nEl; i++) {
+      const x = xN[i].toFixed(6);
+      xs_v.push(x); V_data.push(fForceFromSI(V_left[i]));
+      // Agregar salto en nodos intermedios (no en el último nodo — no hay viga más allá de x=L)
+      if (i < nEl && Math.abs(V_right[i] - V_left[i]) > 1e-4) {
+        xs_v.push(x); V_data.push(fForceFromSI(V_right[i]));
+      }
+    }
+    const V_nodes = V_left;
+
+    // ── MOMENTO FLECTOR: equilibrio estático (exacto, con saltos) ──
+    // Dentro de cada elemento: M(x) = M(x_e⁺) + V(x_e⁺)·(x − x_e) + ∫(x − u)·q(u) du.
+    // En cada nudo, un par aplicado o una reacción de momento (empotramiento o resorte rotacional)
+    // produce un salto ΔM = −M_nudo (antihorario +). Así M no arrastra el error q·lₑ²/12 de la
+    // curvatura de Hermite, los saltos no se promedian, y con gradiente térmico no hace falta
+    // corrección: el equilibrio da directamente el momento real (el que produce tensiones).
+    const nodeNetM = new Float64Array(nEl + 1);
+    fixedDofs.forEach(dof => { if (dof % 2 === 1) nodeNetM[(dof - 1) / 2] += reactions[dof] || 0; });
+    rawSprings.forEach(({ dof }) => { if (dof % 2 === 1) nodeNetM[(dof - 1) / 2] += reactions[dof] || 0; });
+    fLoads.forEach(l => { if (l.tipo === 'mom') nodeNetM[nodeAt(Math.max(0, Math.min(L, +l.x || 0)))] += (+l.val || 0); });
+    const M_L = new Float64Array(nEl + 1), M_R = new Float64Array(nEl + 1);
+    const M_ext = [];   // máximos/mínimos locales dentro de un elemento (donde V = 0)
+    const Vscale = Math.max(...Array.from(V_right).map(Math.abs), ...Array.from(V_left).map(Math.abs), 1e-30);
+    M_R[0] = -nodeNetM[0];
+    for (let e = 0; e < nEl; e++) {
+      const xa = xN[e], xb = xN[e+1];
+      M_L[e+1] = M_R[e] + V_right[e]*(xb - xa) + fIntQ(xa, xb, L, u => xb - u);
+      M_R[e+1] = M_L[e+1] - nodeNetM[e+1];
+      const Va = V_right[e], Vb = V_left[e+1];
+      if (Va*Vb < 0 && Math.abs(Va) > 1e-9*Vscale && Math.abs(Vb) > 1e-9*Vscale) {
+        let lo = xa, hi = xb;
+        for (let it = 0; it < 60; it++) {
+          const mid = 0.5*(lo + hi), Vm = Va + fIntQ(xa, mid, L);
+          if (Vm*Va > 0) lo = mid; else hi = mid;
+        }
+        const xr = 0.5*(lo + hi);
+        M_ext.push({ x: xr, M: M_R[e] + Va*(xr - xa) + fIntQ(xa, xr, L, u => xr - u), e });
+      }
+    }
+    return { bw, bw2, KB, F, qVis, rawPrescribed, rawSprings, prescribedBCs, fixedDofs, u_vec, v_nodes, th_nodes, reactions, nodeNetV, V_left, V_right, xs_v, V_data, V_nodes, nodeNetM, M_L, M_R, M_ext, Vscale };
+  };
+  let P = _femPass(); if (!P) return;
+  // ── E_t ≠ E_c: EI de cada elemento según el signo (y, con N, el valor) de M; se itera hasta que no cambia ──
+  let bimIter = 0, bimConv = true;
+  if (fSegs.some(BM.on)) {
+    bimConv = false;
+    for (bimIter = 1; bimIter <= 60; bimIter++) {
+      let dmax = 0;
+      for (let e = 0; e < nEl; e++) {
+        const xa = xN[e], xb = xN[e + 1], sg = fSegs.find(q => (xa + xb) / 2 >= q.xa - 1e-9 && (xa + xb) / 2 <= q.xb + 1e-9) || fSegs[fSegs.length - 1];
+        if (!BM.on(sg)) continue;
+        // EI equivalente (energía): ∫M² dx / ∫M·κ(N, M) dx sobre el elemento (Gauss 5)
+        let num = 0, den = 0;
+        for (const [gp, gw] of _FGL5) {
+          const x = xa + (xb - xa) * (gp + 1) / 2, M = P.M_R[e] + P.V_right[e] * (x - xa) + fIntQ(xa, x, L, u => x - u);
+          num += gw * M * M; den += gw * M * BM.state(sg, N_elem_arr[e] || 0, M).k;
+        }
+        const ref = Math.max(Math.abs(P.M_R[e]), Math.abs(P.M_L[e + 1]));
+        const EIn = den > 0 && num > 1e-24 * Math.max(1, ref * ref) ? num / den : BM.pure(sg, (P.M_R[e] + P.M_L[e + 1]) >= 0 ? 1 : -1).EI;
+        dmax = Math.max(dmax, Math.abs(EIn - EIe[e]) / EIe[e]);
+        EIe[e] = EIn;
+      }
+      P = _femPass(); if (!P) return;
+      if (dmax < 1e-11) { bimConv = true; break; }
+    }
+  }
+  const { bw, bw2, KB, F, qVis, rawPrescribed, rawSprings, prescribedBCs, fixedDofs, u_vec, v_nodes, th_nodes, reactions, nodeNetV, V_left, V_right, xs_v, V_data, V_nodes, nodeNetM, M_L, M_R, M_ext, Vscale } = P;
+
+  // Un valor por nudo (el lado de mayor |M|) para tablas, σ y exportación; los dos lados quedan en M_L / M_R
+  const M_nodes = new Float64Array(nEl + 1);
+  for (let i = 0; i <= nEl; i++) {
+    const a = i > 0 ? M_L[i] : M_R[i], b = i < nEl ? M_R[i] : M_L[i];
+    M_nodes[i] = Math.abs(a) >= Math.abs(b) ? a : b;
+  }
+  const M_elem = new Float64Array(nEl);
+  for (let e = 0; e < nEl; e++) M_elem[e] = 0.5*(M_R[e] + M_L[e+1]);
+  // Serie para el gráfico: salto vertical en pares y reacciones de momento + extremos interiores
+  const xs_m = [], M_data = [];
+  xs_m.push(xN[0].toFixed(6)); M_data.push(fMomentFromSI(M_R[0]));
+  for (let e = 0; e < nEl; e++) {
+    M_ext.filter(p => p.e === e).forEach(p => { xs_m.push(p.x.toFixed(6)); M_data.push(fMomentFromSI(p.M)); });
+    xs_m.push(xN[e+1].toFixed(6)); M_data.push(fMomentFromSI(M_L[e+1]));
+    if (e + 1 < nEl && Math.abs(nodeNetM[e+1]) > 1e-9) { xs_m.push(xN[e+1].toFixed(6)); M_data.push(fMomentFromSI(M_R[e+1])); }
+  }
+  // |M| máx con su x (nudos, ambos lados, y extremos interiores)
+  let MMaxVal = 0, xMMax = 0, MMaxElem = 0;
+  const _mCand = (x, M, e) => { if (Math.abs(M) > Math.abs(MMaxVal)) { MMaxVal = M; xMMax = x; MMaxElem = e; } };
+  for (let i = 0; i <= nEl; i++) {
+    if (i < nEl) _mCand(xN[i], M_R[i], i);
+    if (i > 0)   _mCand(xN[i], M_L[i], i - 1);
+  }
+  M_ext.forEach(p => _mCand(p.x, p.M, p.e));
+
+  // ── ESFUERZO CORTANTE τ_max en cada elemento ────────────────
+  const tau_max_elem = new Float64Array(nEl);
+  for (let e = 0; e < nEl; e++) {
+    // Usar el cortante de mayor magnitud en el elemento
+    const V_max_abs_in_elem = Math.max(Math.abs(V_right[e]), Math.abs(V_left[e+1]));
+    const xm = xmE(e);
+    const s = fSegs.find(s => xm >= s.xa - 1e-9 && xm <= s.xb + 1e-9) || fSegs[fSegs.length - 1];
+    const props = fSecProps(s);
+    if (BM.on(s)) {              // E_t ≠ E_c: τ = V·Q*/(I*·b) en la sección transformada (base E_t), con el signo de M del elemento
+      const sc = BM.scan(s, (M_R[e] + M_L[e + 1]) >= 0 ? 1 : -1);
+      tau_max_elem[e] = sc.I > 0 ? V_max_abs_in_elem * sc.QoB_max / sc.I : 0;
+    } else if (props.Ix > 0 && props.b_for_tau_max > 0) {
+      tau_max_elem[e] = (V_max_abs_in_elem * props.Qmax) / (props.Ix * props.b_for_tau_max);
+    } else {
+      tau_max_elem[e] = 0;
+    }
+  }
+
+  // Maxima
+  const vMax  = Math.max(...Array.from(v_nodes).map(Math.abs));
+  const thMax = Math.max(...Array.from(th_nodes).map(Math.abs));
+  const MMax  = Math.abs(MMaxVal);
+  const VMax  = Math.max(...Array.from(V_left).map(Math.abs), ...Array.from(V_right).map(Math.abs));
+
   // σ por capa (secciones compuestas): la muestra fRenderCompPanel desde el visor de sección,
   // en la x de la lectura (flexion-view.js), con las mismas M, N y propiedades que el visor.
   let sigmaMax = 0;
@@ -621,7 +660,12 @@ function fSolve() {
     const c_top_ni = H_total_ni - props_ni.yc;
     const c_bot_ni = props_ni.yc;
     let sig_top_ni, sig_bot_ni;
-    if (s.secType === 'drawn' && props_ni.drawn) {
+    if (BM.on(s)) {
+      // E_t ≠ E_c: estado de la sección con N y M (el eje neutro se corre); σ es lineal a cada lado de ε = 0
+      const st = BM.state(s, N_ni, M_ni);
+      _sigFib.push({ x: xm, left: !!_sp.left, fibs: [{ s: st.top, f: 'fibra superior' }, { s: st.bot, f: 'fibra inferior' }] });
+      sig_top_ni = st.top; sig_bot_ni = st.bot;
+    } else if (s.secType === 'drawn' && props_ni.drawn) {
       // σ = n·(N/A* − M·(y − ȳ)/I*) en la fibra extrema de cada material (σ es lineal dentro de cada material)
       const a = props_ni.drawn, sN = a.A > 0 ? N_ni / a.A : 0;
       let bestAbs = 0, bestSig = 0;
@@ -687,7 +731,8 @@ function fSolve() {
   const NMax        = Math.max(...Array.from(N_elem_arr).map(Math.abs));
 
   // Store results
-  fLastSolveData = { v_nodes, th_nodes, M_nodes, M_L, M_R, M_ext, V_nodes, M_elem, EIe, le, nEl, L, reactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, sigExt, tau_max_elem, xN: Float64Array.from(xN), xMMax };
+  fLastSolveData = { v_nodes, th_nodes, M_nodes, M_L, M_R, M_ext, V_nodes, M_elem, EIe, le, nEl, L, reactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, sigExt, tau_max_elem, xN: Float64Array.from(xN), xMMax, bimIter, bimConv };
+  if (!bimConv) fShowErr('Advertencia: con E de tracción distinto al de compresión el cálculo no terminó de converger (60 pasos). Revisá los resultados o probá con más elementos.');
   fSolvedSnap = fSnapState();
 
   // Show results
@@ -707,6 +752,7 @@ function fSolve() {
   const decSig = disp_sigMax < 0.01 ? 6 : disp_sigMax < 1 ? 4 : 3;
 
   const decN = NMax > 0 ? (fForceFromSI(NMax) < 0.01 ? 6 : fForceFromSI(NMax) < 1 ? 4 : 2) : 2;
+  fChartPad = fPad();                 // margen derecho mayor con una axial en el extremo (esquema alineado)
   fMkChart('fcQ',    xs_e, disp_qVis, TH.c('teal'), fFpLLabel(),      false, 2, false, 0.35, true);
   fMkChart('fcV',    xs_n, disp_v,    TH.c('purple'), fDeflLabel(),     false, 4);
   fMkChart('fcTheta',xs_n, disp_th,   TH.c('green'), 'mrad',           false, 4);

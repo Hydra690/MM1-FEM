@@ -195,6 +195,19 @@ Agregar, quitar, cambiar el tipo o auto-acomodar capas guarda un paso de Deshace
 `fLayType`, `fLayArrange`; los campos usan `fTrackEdit`). `fInitComposite` asigna un `id` a las capas
 leídas de un archivo, que no lo traen (sin él no se podían editar ni quitar desde la interfaz).
 
+**E distinto a tracción y a compresión** (`flexion-bimod.js`, objeto `BM`; dic-2026). Solo secciones
+simples (rect, rectH, circ, circH, Isym, Tsec, Tinv) con `s.Ec > 0` (`s.E` es E_t). Geometría en franjas
+(cosenos en los círculos) integradas con Gauss de 5 puntos. `BM.pure(s, ±1)`: eje neutro de
+∫E·(y − y_n) dA = 0 con la zona traccionada abajo (M > 0) o arriba (M < 0), y EI± = ∫E·(y − y_n)² dA.
+`BM.state(s, N, M)`: ε(y) = a − κ·y, sistema lineal por zonas iterado hasta que la frontera no cambia;
+devuelve σ en las fibras extremas. En `fSolve` el bloque axial va antes que la flexión (N por elemento es
+estático, porque con E_t ≠ E_c se exige un solo apoyo con u = 0) y la rigidez de cada elemento es la secante
+de energía EIe = ∫M² / ∫M·κ(M, N) (Gauss 5 en el elemento), iterada hasta un cambio relativo < 10⁻¹¹
+(máx. 60 pasadas; `fLastSolveData.bimIter`, `bimConv`, aviso si no converge). Los momentos ficticios de
+temperatura usan EIe. σ en el visor con `BM.state` (quiebre en el eje neutro); τ = V·Q*/(I*·b) con
+`BM.scan` sobre la sección transformada de flexión simple (E ref. E_t, signo de M). Validación:
+F-BIM-01…04 (ejercitario y examen de la cátedra, más una referencia independiente en Python).
+
 **Visor de sección** (`drawFlexSection(x)`, SVG): la sección a escala y, a la misma altura,
 σ(y) = N/A − M·(y − ȳ)/I (+ tracción; M > 0 tracciona abajo; en una compuesta σ = n·(…) con I* y A*
 transformados, y salta en cada unión) y τ(y) = V·Q(y)/(I·b(y)). Torsión (`drawSectionPanel`) muestra el
@@ -356,7 +369,7 @@ Las reacciones se muestran en valor absoluto con su sentido (texto o flecha en e
   `[magnitud, expresión evaluada en la app, referencia, tolerancia, valor de la app al armar la batería]`;
   las ayudas viven en `__Q` (no pisan nombres de la app). Torsión: se calcula después de un `setTimeout`,
   porque `tApplyProjectData` restituye los K en un `setTimeout(0)`; Flexión con `fSolve()` directo
-  (`fSolveUI` usa requestAnimationFrame). 144 comprobaciones (dic-2026: todas bien en Chromium y WebKit).
+  (`fSolveUI` usa requestAnimationFrame). 161 comprobaciones (dic-2026: todas bien en Chromium y WebKit).
 - La interfaz se prueba de forma automática en Chromium y en WebKit (WebKitGTK, el motor de Safari),
   en escritorio y a ancho de celular: carga de cada caso, cálculo sin errores, mismos resultados en
   ambos motores, enlace, Lectura en x, lámina PNG y PDF (con lectura del QR) y manual. Firefox y los

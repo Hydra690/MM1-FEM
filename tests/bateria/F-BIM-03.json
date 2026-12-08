@@ -1,0 +1,67 @@
+{
+ "_fuente": "5T 2021_02 (gabarito): empotrada en A y apoyada en B, gradiente térmico T = 60 °C (arriba más caliente), α = 10⁻⁵, b = 5, h = 12 cm, L = 200 cm, E_c = 2,1·10⁶, E_t = 200·10³ kg/cm²",
+ "_esperado": "R_B [kgf] = 126.13496 (F = 3αT·I·E_t/(2Lh) del gabarito); M_A [kgf·cm] = 25226.99; σ_t [kgf/cm²] = 137.5509; σ_c [kgf/cm²] = 445.7158",
+ "version": "4.0",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 2.0,
+   "secType": "rect",
+   "b": 0.05,
+   "h": 0.12,
+   "E": 19613300000.0,
+   "Ec": 205939650000.0
+  }
+ ],
+ "loads": [
+  {
+   "id": 1,
+   "tipo": "temp",
+   "xa": 0,
+   "xb": 2.0,
+   "T_inf": 0,
+   "T_sup": 60,
+   "alpha": 1e-05
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 2.0,
+   "restrictV": true,
+   "restrictU": false,
+   "restrictTheta": false,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "spid": 2,
+ "n": "10",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "kgcm2",
+  "fUnitSpan": "m",
+  "fUnitForce": "kgf",
+  "fUnitDefl": "mm",
+  "fUnitStress": "kgcm2",
+  "fUnitDeltaV": "mm",
+  "fUnitDeltaR": "mrad"
+ }
+}

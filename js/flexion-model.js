@@ -539,6 +539,20 @@ function fSetSegE(id, val) {
   if (!s) return;
   s.E = fEToSI(val);
 }
+// E de compresión (material con E distinto a tracción y a compresión; s.E queda como E de tracción)
+function fSetSegEc(id, val) {
+  fTrackEdit();
+  const s = fSegs.find(s => s.id === id);
+  if (!s) return;
+  s.Ec = fEToSI(val);
+}
+function fSegBimod(id, on) {
+  const s = fSegs.find(s => s.id === id);
+  if (!s) return;
+  fPushUndo();
+  if (on) s.Ec = s.Ec > 0 ? s.Ec : (s.E || 0); else delete s.Ec;
+  fRenderSegs(); drawBeamDiagram();
+}
 
 function fSetSegBoundary(id, field, val) {
   fTrackEdit();
@@ -1162,7 +1176,7 @@ function fERef(s) {
     ? (s.layers[0].E || s.E || 1)
     : (s.E || 1);
 }
-function fGetEI2(s) { return fERef(s) * fSecProps(s).Ix; }
+function fGetEI2(s) { return BM.on(s) ? BM.pure(s, 1).EI : fERef(s) * fSecProps(s).Ix; }   // E_t ≠ E_c: EI con tracción abajo (el cálculo usa la de cada elemento)
 
 function fGetEI_at(x) {
   const s = fSegs.find(s => x >= s.xa - 1e-9 && x <= s.xb + 1e-9) || fSegs[fSegs.length-1];
@@ -1425,7 +1439,8 @@ function fDrawnThumb(s, a) {
   return `<svg class="lay-thumb" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${o.join('')}</svg>`;
 }
 function fSegSummary(s, props) {
-  const t = s.secType, E = `E ${fmtX(fEFromSI(s.E || 0))} ${fELabel()}`, u = fUnitLen;
+  const t = s.secType, u = fUnitLen;
+  const E = BM.on(s) ? `E ${fmtX(fEFromSI(s.E || 0))} / ${fmtX(fEFromSI(s.Ec || 0))} ${fELabel()} (tracc. / compr.)` : `E ${fmtX(fEFromSI(s.E || 0))} ${fELabel()}`;
   let name = (F_SEC_TYPES.find(q => q[0] === t) || [, , 'Rectangular'])[2], g;
   if (t === 'circ') g = `Ø ${fLn(s.d || 0.05)} ${u}`;
   else if (t === 'rectH') g = `${fLn(s.b || 0.10)} × ${fLn(s.h || 0.20)} · e ${fLn(s.t || 0.01)} ${u}`;
@@ -1470,12 +1485,26 @@ function fRenderSegs() {
       else if (t === 'circH') dims = dIn('d', 'D', s.d || 0.10) + dIn('t', 'e', s.t || 0.005);
       else if (t === 'Isym' || t === 'Tsec' || t === 'Tinv') dims = dIn('bf', 'b<sub>f</sub>', s.bf || 0.10) + dIn('tf', 't<sub>f</sub>', s.tf || 0.01) + dIn('hw', 'h<sub>w</sub>', s.hw || 0.10) + dIn('tw', 't<sub>w</sub>', s.tw || 0.008);
       else dims = dIn('b', 'b', s.b || 0.05) + dIn('h', 'h', s.h || 0.10);
-      const eIn = fRiF('E', fRiTxt(+fEFromSI(s.E || 0).toPrecision(6), `fSetSegE(${s.id},parseSci(this.value));fRenderSegs()`, `aria-label="E del segmento ${i + 1}"`), fELabel());
+      const bim = BM.on(s);
+      const eIn = bim
+        ? fRiF('E<sub>t</sub>', fRiTxt(+fEFromSI(s.E || 0).toPrecision(6), `fSetSegE(${s.id},parseSci(this.value));fRenderSegs()`, `aria-label="E de tracción del segmento ${i + 1}"`), fELabel(), 'Módulo de elasticidad a tracción') +
+          fRiF('E<sub>c</sub>', fRiTxt(+fEFromSI(s.Ec || 0).toPrecision(6), `fSetSegEc(${s.id},parseSci(this.value));fRenderSegs()`, `aria-label="E de compresión del segmento ${i + 1}"`), fELabel(), 'Módulo de elasticidad a compresión')
+        : fRiF('E', fRiTxt(+fEFromSI(s.E || 0).toPrecision(6), `fSetSegE(${s.id},parseSci(this.value));fRenderSegs()`, `aria-label="E del segmento ${i + 1}"`), fELabel());
+      const bimBtn = `<button type="button" class="lnk ri-bim" onclick="fSegBimod(${s.id},${!bim})">${bim ? 'Usar un solo E' : 'E distinto a tracción y a compresión'}</button>`;
       const H = t === 'circ' ? (s.d || 0.05) : t === 'circH' ? (s.d || 0.10) : t === 'Isym' ? 2 * (s.tf || 0.01) + (s.hw || 0.10) : (t === 'Tsec' || t === 'Tinv') ? (s.tf || 0.01) + (s.hw || 0.10) : (s.h || 0.10);
       const c = Math.max(H - props.yc, props.yc);
-      body = xf + dims + eIn + ro('I', fmtSI(props.Ix / l4), lu + '⁴', 'Momento de inercia respecto del eje neutro') +
-        ro('E·I', fmtSI(fForceFromSI((s.E || 0) * props.Ix)), fForceLabel() + '·m²') +
-        `<p class="ri-note">A = ${fmtSI(props.A / l2)} ${lu}² · ȳ = ${fLn(props.yc)} ${lu} desde abajo · c = ${fLn(c)} ${lu}${t === 'Tsec' || t === 'Tinv' || t === 'Isym' ? ` · I<sub>y</sub> = ${fmtSI(props.Iy / l4)} ${lu}⁴` : ''}</p>`;
+      if (bim) {
+        // eje neutro y E·I según qué lado tracciona (M > 0 tracciona abajo)
+        const pp = BM.pure(s, 1), pn = BM.pure(s, -1);
+        body = xf + dims + eIn +
+          ro('E·I <sub>M+</sub>', fmtSI(fForceFromSI(pp.EI)), fForceLabel() + '·m²', 'Rigidez con M > 0 (tracción abajo)') +
+          ro('E·I <sub>M−</sub>', fmtSI(fForceFromSI(pn.EI)), fForceLabel() + '·m²', 'Rigidez con M < 0 (tracción arriba)') +
+          `<p class="ri-note">Eje neutro (flexión simple): ${fLn(pp.yn)} ${lu} desde abajo con M > 0, ${fLn(pn.yn)} ${lu} con M < 0 (centroide ȳ = ${fLn(props.yc)} ${lu}). La rigidez de cada tramo de la viga depende del signo de M y, con N, de su valor: el cálculo se repite hasta que no cambia. · ${bimBtn}</p>`;
+      } else {
+        body = xf + dims + eIn + ro('I', fmtSI(props.Ix / l4), lu + '⁴', 'Momento de inercia respecto del eje neutro') +
+          ro('E·I', fmtSI(fForceFromSI((s.E || 0) * props.Ix)), fForceLabel() + '·m²') +
+          `<p class="ri-note">A = ${fmtSI(props.A / l2)} ${lu}² · ȳ = ${fLn(props.yc)} ${lu} desde abajo · c = ${fLn(c)} ${lu}${t === 'Tsec' || t === 'Tinv' || t === 'Isym' ? ` · I<sub>y</sub> = ${fmtSI(props.Iy / l4)} ${lu}⁴` : ''} · ${bimBtn}</p>`;
+      }
     } else {
       const L = s.layers, bd = fCompositeBounds(L), Eref = props.E_ref || (L[0] || {}).E || 1, open = fLayOpen[s.id];
       const rows = L.map((l, li) => {

@@ -1,0 +1,67 @@
+{
+ "_fuente": "Biempotrada, q = 20 kN/m, L = 4 m, T (ala arriba) bf 20 tf 5 hw 20 tw 8 cm, E_t = 2·10⁵ y E_c = 2·10⁶ kg/cm² (datos de E del 1F 2018 tema 8). M cambia de signo: EI distinta en cada zona. Referencia: integración de κ = M/EI(signo de M) con la compatibilidad θ(L) = 0 (ref.py)",
+ "_esperado": "M_A [kN·m] = −28.178296 (lineal −26.667); M centro [kN·m] = 11.821704; v máx [mm] = 1.969767; σ en x = 0 [MPa]: +12.70989 arriba, −52.85277 abajo",
+ "version": "4.0",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 4.0,
+   "secType": "Tsec",
+   "bf": 0.2,
+   "tf": 0.05,
+   "hw": 0.2,
+   "tw": 0.08,
+   "E": 19613300000.0,
+   "Ec": 196133000000.0
+  }
+ ],
+ "loads": [
+  {
+   "id": 1,
+   "tipo": "dis",
+   "xa": 0,
+   "xb": 4.0,
+   "val": -20000.0
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 4.0,
+   "restrictV": true,
+   "restrictU": false,
+   "restrictTheta": true,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "spid": 2,
+ "n": "40",
+ "units": {
+  "fUnitLen": "cm",
+  "fUnitE": "GPa",
+  "fUnitSpan": "m",
+  "fUnitForce": "kN",
+  "fUnitDefl": "mm",
+  "fUnitStress": "MPa",
+  "fUnitDeltaV": "mm",
+  "fUnitDeltaR": "mrad"
+ }
+}
