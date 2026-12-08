@@ -139,3 +139,15 @@ método de las fuerzas (X = N de la barra calentada, Σn²L/EA·X + Σn·α·ΔT
 
 - **A-BT-01:** la figura dibuja los apoyos de abajo como triángulos; se tomaron móviles ↔ (si fueran fijos, las
   barras 3 no trabajarían y el resultado sería ΔT = 555,6 °C). Vale la pena confirmarlo con la cátedra.
+
+## Perfil de tabla desde la fila de Flexión (07-dic)
+
+| Caso | Magnitud | Referencia | App |
+|---|---|---|---|
+| F-PER-01 | A / I del IPE 300 [cm² / cm⁴] (tabla del fabricante) | 53,8 / 8356 | 53,81 / 8356,1 |
+| F-PER-01 | v máx [mm] = 5qL⁴/384EI (simplemente apoyada, L = 6 m, q = 10 kN/m) | 10,098 | 10,098 |
+| F-PER-01 | σ máx [MPa] = M·c/I | 80,78 | 80,78 |
+
+Además, en la interfaz (sin archivo): HEB 200 da 78,08 cm² / 5696 cm⁴ (tabla 78,1 / 5696), girado 2003 cm⁴
+(tabla I_z 2003); UPN 200, 32,18 / 1911 (tabla 32,2 / 1910); caño Ø 114,3 × 5, 17,17 / 256,9 (tabla 17,2 / 257).
+

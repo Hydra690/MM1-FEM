@@ -1355,7 +1355,7 @@ function fGetH_at(x) {
 // tabla de capas (dimensiones, E, de qué altura a qué altura); tocando una capa se abre su
 // editor (tipo, dimensiones, centro, E, quitar). Pie: I* con E de referencia e ȳ.
 const F_SEC_TYPES = [['rect', 'Rect.', 'Rectangular'], ['rectH', 'Cajón', 'Cajón (rect. hueca)'], ['circ', 'Circ.', 'Circular'], ['circH', 'Tubo', 'Tubo (circ. hueca)'],
-                     ['Isym', 'I', 'Perfil I'], ['Tsec', 'T', 'T'], ['Tinv', 'T inv.', 'T invertida'], ['composite', 'Compuesta', 'Compuesta'], ['drawn', 'Dibujada ✎', 'Dibujada']];
+                     ['Isym', 'I', 'Perfil I'], ['Tsec', 'T', 'T'], ['Tinv', 'T inv.', 'T invertida'], ['composite', 'Compuesta', 'Compuesta'], ['perfil', 'Perfil', 'Perfil de tabla: I (IPE, HEB, W), IPN, UPN, C, L, tubos'], ['drawn', 'Dibujada ✎', 'Dibujada']];
 const F_LAY_TYPES = [['rect', 'Rect.'], ['circ', 'Circ.'], ['Isym', 'I'], ['Tsec', 'T'], ['Tinv', 'T inv.']];
 let fLayOpen = {};   // capa abierta por segmento: { segId: layerId }
 const fLn = v => fmtX(fLenFromSI(+v || 0));                           // longitud de sección, en su unidad
@@ -1373,7 +1373,11 @@ function fSecFill(s) {
   for (const k in d) if (s[k] == null || s[k] === '' || (typeof s[k] === 'number' && isNaN(s[k]))) s[k] = d[k];
 }
 function fSegType(id, t) {
-  const s = fSegs.find(q => q.id === id); if (!s || s.secType === t) return;
+  const s = fSegs.find(q => q.id === id); if (!s) return;
+  if (t === 'perfil') { if (!(s.secType === 'drawn' && s.tpl)) fTplStart(s); return; }
+  if (s.secType === t && !(t === 'drawn' && s.tpl)) return;
+  // «Dibujada» sobre un perfil: abre el editor con sus contornos (al aplicar deja de ser perfil)
+  if (t === 'drawn' && s.tpl) { SE.open(id); return; }
   // «Dibujada»: sin contornos todavía, abre el editor (el tipo cambia al aplicar)
   if (t === 'drawn' && !(Array.isArray(s.contours) && s.contours.length)) { SE.open(id); return; }
   fPushUndo();
@@ -1383,6 +1387,99 @@ function fSegType(id, t) {
     s.layers = [{ type: 'rect', b: 0.05, h: 0.10, d: 0.05, bf: 0.10, tf: 0.01, hw: 0.10, tw: 0.008, x_center: 0, y_center: 0.05, E: s.E || 200e9, id: Math.random() }];
   fRenderSegs();
 }
+// ── Perfil de tabla desde la fila (sin abrir el editor) ──────────────────────
+// Es una sección dibujada con la receta guardada: s.tpl = { key (familia de SPL), vals (medidas en mm;
+// la pendiente en %), rot (girado 90°) }. Cada cambio rearma los contornos con SPL.build, así todo lo que
+// ya sabe calcular una sección dibujada (I, ȳ, σ, τ, lámina) sirve igual. Si se edita en el editor, deja
+// de ser perfil (s.tpl se borra al aplicar).
+const fTplDefaults = key => { const v = {}; SPL.byKey(key).params.forEach(([k, , d]) => { v[k] = d == null ? '' : d; }); return v; };
+// material con ese E en la lista común (se agrega si no está)
+function fTplMat(E) {
+  let m = fMats.find(q => Math.abs(q.E - E) <= 1e-6 * E);
+  if (!m) { let id = 1; while (fMats.some(q => q.id === id)) id++; m = { id, name: E > 150e9 && E < 230e9 ? 'Acero' : E > 60e9 && E < 80e9 ? 'Aluminio' : 'Material ' + id, E, alpha: 12e-6, ref: !fMats.length }; fMats.push(m); }
+  return m.id;
+}
+// los materiales que ya no usa ningún segmento se quitan de la lista
+function fTplPruneMats() {
+  const used = new Set(); fSegs.forEach(q => { if (q.secType === 'drawn') (q.contours || []).forEach(c => used.add(c.mat)); });
+  fMats = fMats.filter(m => used.has(m.id));
+  if (fMats.length && !fMats.some(m => m.ref)) fMats[0].ref = true;
+}
+// arma los contornos (SI) desde la receta; null si las medidas no dan una sección (el error queda en s._tplErr)
+function fTplApply(s) {
+  const t = s.tpl, b = SPL.build(t.key, t.vals, { rot: !!t.rot, mm: 1 });
+  if (b.err) return b.err;
+  const mat = fTplMat(+s.E || 200e9), k = 1e-3;
+  s.contours = b.contours.map((c, i) => c.kind === 'circ'
+    ? { id: i + 1, mat: c.hole ? 'hueco' : mat, kind: 'circ', cx: c.cx * k, cy: c.cy * k, r: c.r * k }
+    : { id: i + 1, mat: c.hole ? 'hueco' : mat, kind: 'poly', pts: c.pts.map(q => q.a ? { x: q.x * k, y: q.y * k, a: q.a } : { x: q.x * k, y: q.y * k }) });
+  fTplPruneMats();
+  return '';
+}
+function fTplStart(s) {
+  fPushUndo();
+  if (!(+s.E > 0)) s.E = 200e9;
+  const prev = s.secType;
+  s.tpl = { key: 'Ipar', vals: fTplDefaults('Ipar'), rot: false };
+  s.secType = 'drawn';
+  const e = fTplApply(s);
+  if (e) { s.secType = prev; delete s.tpl; fShowErr(e); }
+  delete fTplErr[s.id];
+  fRenderSegs();
+}
+const fTplErr = {};   // error de la última medida escrita (por segmento; solo interfaz)
+function fTplFam(id, key) {
+  const s = fSegs.find(q => q.id === id); if (!s || !s.tpl || !SPL.byKey(key) || s.tpl.key === key) return;
+  fPushUndo();
+  s.tpl = { key, vals: fTplDefaults(key), rot: !!s.tpl.rot };
+  delete fTplErr[id];
+  fTplApply(s); fRenderSegs();
+}
+function fTplRot(id) {
+  const s = fSegs.find(q => q.id === id); if (!s || !s.tpl) return;
+  fPushUndo(); s.tpl.rot = !s.tpl.rot; fTplApply(s); fRenderSegs();
+}
+// medida escrita en la unidad de sección (o % para la pendiente); si no da una sección, no se aplica
+function fTplVal(id, k, raw) {
+  const s = fSegs.find(q => q.id === id); if (!s || !s.tpl) return;
+  const par = SPL.byKey(s.tpl.key).params.find(q => q[0] === k); if (!par) return;
+  const str = String(raw).trim(), v = parseSci(str);
+  const nv = par[3] === '%' ? (str === '' && s.tpl.key === 'Upn' ? '' : v) : fLenToSI(v) * 1000;
+  if (nv !== '' && !isFinite(nv)) { fTplErr[id] = 'Ese valor no es un número.'; fRenderSegs(); return; }
+  const old = s.tpl.vals[k];
+  fTrackEdit();
+  s.tpl.vals[k] = nv === '' ? '' : +(+nv).toPrecision(10);
+  const e = fTplApply(s);
+  if (e) { s.tpl.vals[k] = old; fTplApply(s); fTplErr[id] = e; } else delete fTplErr[id];
+  fRenderSegs();
+}
+function fTplE(id, Eu) {
+  const s = fSegs.find(q => q.id === id); if (!s || !s.tpl || !(Eu > 0)) return;
+  fTrackEdit(); s.E = fEToSI(Eu); fTplApply(s); fRenderSegs();
+}
+// botones de familia: dibujo chico + nombre
+// «I alas paralelas 300 × 150 × 7,1 × 10,7 mm» (sin radios ni pendiente)
+function fTplDesc(s) {
+  const f = s.tpl && SPL.byKey(s.tpl.key); if (!f) return '';
+  const d = f.params.filter(([k, , , u]) => u !== '%' && !/^r/.test(k)).map(([k]) => fmtX(+s.tpl.vals[k] || 0)).join(' × ');
+  return `${f.name} ${d} mm${s.tpl.rot ? ' (girado 90°)' : ''}`;
+}
+const F_TPL_SHORT = { Ipar: 'IPE · HEB · W', Ipn: 'IPN', Upn: 'UPN', Ucf: 'C en frío', L: 'L', Trect: 'Tubo rect.', Tcirc: 'Caño' };
+const F_TPL_SYM = { tw: 't<sub>w</sub>', tf: 't<sub>f</sub>', r1: 'r<sub>1</sub>', r2: 'r<sub>2</sub>', ri: 'r<sub>i</sub>', ro: 'r<sub>o</sub>', s: 'pend.' };
+const _fTplIco = {};
+function fTplIcon(key) {
+  if (_fTplIco[key]) return _fTplIco[key];
+  const b = SPL.build(key, fTplDefaults(key), { mm: 1 }); if (b.err) return '';
+  const cs = b.contours, W = 30, H = 24, pad = 2;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  cs.forEach(c => { const q = SG.bounds(c); x0 = Math.min(x0, q.x0); y0 = Math.min(y0, q.y0); x1 = Math.max(x1, q.x1); y1 = Math.max(y1, q.y1); });
+  const sc = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad) / (y1 - y0)), ox = W / 2 - (x0 + x1) / 2 * sc, oy = H / 2 + (y0 + y1) / 2 * sc;
+  const d = cs.map(c => c.kind === 'circ'
+    ? `M${(ox + (c.cx + c.r) * sc).toFixed(1)},${(oy - c.cy * sc).toFixed(1)}a${(c.r * sc).toFixed(1)},${(c.r * sc).toFixed(1)} 0 1 0 ${(-2 * c.r * sc).toFixed(1)},0a${(c.r * sc).toFixed(1)},${(c.r * sc).toFixed(1)} 0 1 0 ${(2 * c.r * sc).toFixed(1)},0Z`
+    : 'M' + SG.polyline(c, Math.PI / 12).map(([x, y]) => (ox + x * sc).toFixed(1) + ',' + (oy - y * sc).toFixed(1)).join('L') + 'Z').join('');
+  return (_fTplIco[key] = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><path d="${d}" fill-rule="evenodd" fill="currentColor" fill-opacity=".25" stroke="currentColor" stroke-width="1"/></svg>`);
+}
+
 // Capas (con paso de Deshacer; antes no guardaban ninguno)
 function fLayAdd(segId, type) { const s = fSegs.find(q => q.id === segId); if (!s) return; fPushUndo(); fAddCompositeLayer(s, type); fLayOpen[segId] = s.layers[s.layers.length - 1].id; fRenderSegs(); }
 function fLayDel(segId, layId) { const s = fSegs.find(q => q.id === segId); if (!s || (s.layers || []).length < 2) return; fPushUndo(); fDelCompositeLayer(s, layId); delete fLayOpen[segId]; fRenderSegs(); }
@@ -1448,6 +1545,8 @@ function fSegSummary(s, props) {
   else if (t === 'Isym' || t === 'Tsec' || t === 'Tinv') g = `${fLn(s.bf || 0.10)} × ${fLn(t === 'Isym' ? 2 * (s.tf || 0.01) + (s.hw || 0.10) : (s.tf || 0.01) + (s.hw || 0.10))} ${u}`;
   else if (t === 'composite') { const n = (s.layers || []).length, bd = fCompositeBounds(s.layers || []);
     name = `Compuesta · ${n} capa${n === 1 ? '' : 's'}`; g = `${fLn(bd.xMax - bd.xMin)} × ${fLn(bd.yMax - bd.yMin)} ${u}`; }
+  else if (t === 'drawn' && s.tpl && SPL.byKey(s.tpl.key)) { const a = fDrawnAnalysis(s), f = SPL.byKey(s.tpl.key);
+    name = `Perfil · ${f.name}${s.tpl.rot ? ' (girado)' : ''}`; g = (a && a.ok ? `${fLn(a.W)} × ${fLn(a.H)} ${u}` : 'con errores') + ` · E ${fmtX(fEFromSI(s.E || 0))} ${fELabel()}`; }
   else if (t === 'drawn') { const n = (s.contours || []).length, a = fDrawnAnalysis(s);
     name = `Dibujada · ${n} contorno${n === 1 ? '' : 's'}`; g = a && a.ok ? `${fLn(a.W)} × ${fLn(a.H)} ${u}` : 'con errores'; }
   else g = `${fLn(s.b || 0.05)} × ${fLn(s.h || 0.10)} ${u}`;
@@ -1462,12 +1561,33 @@ function fRenderSegs() {
     const t = s.secType, comp = t === 'composite';
     if (comp) fInitComposite(s);
     const props = fSecProps(s);
-    const chips = F_SEC_TYPES.map(([id, txt, full]) => `<button type="button" class="chip${t === id ? ' on' : ''}" aria-pressed="${t === id}" title="${full}" onclick="fSegType(${s.id},'${id}')">${txt}</button>`).join('');
+    const tSel = t === 'drawn' && s.tpl ? 'perfil' : t;
+    const chips = F_SEC_TYPES.map(([id, txt, full]) => `<button type="button" class="chip${tSel === id ? ' on' : ''}" aria-pressed="${tSel === id}" title="${full}" onclick="fSegType(${s.id},'${id}')">${txt}</button>`).join('');
     const dIn = (field, sym, val) => fRiF(sym, `<input type="number" inputmode="decimal" value="${fLnIn(val)}" step="any" min="0" aria-label="${sym.replace(/<[^>]+>/g, '')} del segmento ${i + 1}" onchange="fSetSegDim(${s.id},'${field}',this.value);fRenderSegs()">`, lu);
     let body = '';
     const xf = fRiF('x<sub>f</sub>', `<input type="number" inputmode="decimal" value="${+fSpanFromSI(s.xb).toFixed(4)}" step="any" aria-label="x final del segmento ${i + 1}" onchange="fSetSegBoundary(${s.id},'xb',this.value)">`, fUnitSpan);
     const ro = (sym, val, unit, title) => fRiF(sym, `<input type="text" value="${val}" disabled>`, unit, title);
-    if (t === 'drawn') {
+    if (t === 'drawn' && s.tpl && SPL.byKey(s.tpl.key)) {
+      const a = fDrawnAnalysis(s), f = SPL.byKey(s.tpl.key), v = s.tpl.vals;
+      const fams = SPL.FAM.map(q => `<button type="button" class="chip tpl-f${q.key === f.key ? ' on' : ''}" aria-pressed="${q.key === f.key}" title="${q.name} · ${q.sub}" onclick="fTplFam(${s.id},'${q.key}')">${fTplIcon(q.key)}<span>${F_TPL_SHORT[q.key] || q.key}</span></button>`).join('');
+      const rule = f.key === 'Upn' ? SPL.upnRule(+v.h || 0) : null;
+      const pIn = f.params.map(([k, lab, , un]) => {
+        const pct = un === '%', val = v[k] === '' ? '' : pct ? +v[k] : +fLenFromSI(+v[k] / 1000).toPrecision(6);
+        const sym = F_TPL_SYM[k] || k;
+        return fRiF(sym, fRiTxt(val, `fTplVal(${s.id},'${k}',this.value)`, `aria-label="${lab} del segmento ${i + 1}"${pct && f.key === 'Upn' ? ` placeholder="auto: ${rule.s}"` : ''}`), pct ? '%' : lu, lab);
+      }).join('');
+      const err = fTplErr[s.id];
+      body = xf + `<div class="ri-chips tpl-fams">${fams}</div>` +
+        `<p class="ri-note">${escHtml(f.name)} · medidas de un ${escHtml(f.typical)}: cambialas por las de tu perfil (tabla del fabricante).</p>` +
+        `<div class="lay-box">${fDrawnThumb(s, a)}<div class="drw-side"><div class="ri-chips"><button type="button" class="chip${s.tpl.rot ? ' on' : ''}" aria-pressed="${!!s.tpl.rot}" onclick="fTplRot(${s.id})" title="Gira el perfil 90°: flexión respecto del eje débil (o el alma horizontal en un U o un L)">Girar 90°</button></div>
+          <button type="button" class="chip-add drw-ed" onclick="SE.open(${s.id})" title="Abre el editor de secciones con este perfil (al aplicar pasa a ser una sección dibujada)">Editar en el editor ✎</button></div></div>` +
+        pIn + fRiF('E', fRiTxt(+fEFromSI(s.E || 0).toPrecision(6), `fTplE(${s.id},parseSci(this.value))`, `aria-label="E del segmento ${i + 1}"`), fELabel()) +
+        (err ? `<p class="ri-note ri-warn">⚠ ${escHtml(err)} Se mantiene la medida anterior.</p>` : '') +
+        (a && a.ok
+          ? ro('I', fmtSI(a.I / l4), lu + '⁴', 'Momento de inercia respecto del eje neutro (horizontal, por el baricentro)') + ro('E·I', fmtSI(fForceFromSI(a.Eref * a.I)), fForceLabel() + '·m²') +
+            `<p class="ri-note">A = ${fmtSI(a.A / l2)} ${lu}² · ȳ = ${fLn(a.yc)} ${lu} desde abajo · c = ${fLn(a.y1 - a.ybar)} / ${fLn(a.ybar - a.y0)} ${lu}${rule && v.s === '' ? ` · pendiente ${rule.s} % (tf a ${rule.at})` : ''} · ${escHtml(f.note)}</p>`
+          : `<p class="ri-note ri-warn">⚠ ${escHtml(a ? a.err : 'Sección sin contornos.')}</p>`);
+    } else if (t === 'drawn') {
       const a = fDrawnAnalysis(s);
       const used = a && a.ok ? a.mats : [...new Set((s.contours || []).map(c => c.mat).filter(m => m !== 'hueco'))];
       const matTxt = used.map(id => { const m = fMats.find(q => q.id === id); return m ? `<span class="lay-i"><span class="dot" style="background:var(--${F_LAYER_PAL_M[Math.max(0, fMats.indexOf(m)) % F_LAYER_PAL_M.length]})"></span>M${id} · ${escHtml(m.name || '')} · ${fmtX(fEFromSI(m.E))} ${fELabel()}${a && a.ok && a.refId === id && used.length > 1 ? ' · ref.' : ''}</span>` : ''; }).join('');

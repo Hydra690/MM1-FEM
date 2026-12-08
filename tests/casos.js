@@ -187,6 +187,12 @@ const CASOS_EXTRA = [
     ['σ_c en la raíz [MPa]', '__Q.fSigC()/1e6', -11.23008, 2e-5],
     ['flecha en la punta [mm]', 'Math.abs(__Q.fV(2))*1e3', 2.400572, 1e-4],
     ['giro en la punta [mrad]', 'Math.abs(__Q.fTh(2))*1e3', 1.746017, 1e-4] ] },
+  // Perfil de tabla desde la fila de Flexión (dic-2026): contornos armados con SPL desde s.tpl
+  { id: 'F-PER-01', src: 'bateria/F-PER-01.json', checks: [
+    ['I del IPE 300 [cm⁴] (tabla 8356)', 'fDrawnAnalysis(fSegs[0]).I*1e8', 8356, 1e-4],
+    ['A [cm²] (tabla 53,8)', 'fDrawnAnalysis(fSegs[0]).A*1e4', 53.81, 1e-3],
+    ['v máx [mm] = 5qL⁴/384EI (I de tabla)', '__Q.fVmax().v*1e3', 10.097535, 1e-4],
+    ['σ máx [MPa] = M·c/I (I de tabla)', '__Q.fSigMax()/1e6', 80.780278, 1e-4] ] },
   // Temperatura en Barras (dic-2026): Ejercitario Axial #10 y #16-86 resueltos a mano; dilatación libre
   { id: 'A-BT-01', src: 'bateria/A-BT-01.json', checks: [
     ['σ_1 [kg/cm²] con ΔT_1 = 611,1 °C (= −σ_adm)', '__Q.bSig(0)/__KCM2', -800, 1e-6],

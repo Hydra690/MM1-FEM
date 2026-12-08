@@ -268,10 +268,10 @@ const LAM = (() => {
         rows.push({ s: 'L', v: `${sp(fGetL())} ${U}`, n: '' });
         fSegs.forEach((s, i) => {
           let I = NaN; try { I = fSecProps(s).Ix; } catch (e) {}
-          const tr = s.secType === 'composite' || s.secType === 'drawn', Er = tr ? fERef(s) : +s.E || 0;
+          const pf = s.secType === 'drawn' && s.tpl, tr = s.secType === 'composite' || (s.secType === 'drawn' && !pf), Er = tr ? fERef(s) : +s.E || 0;
           if (BM.on(s)) { const pp = BM.pure(s, 1), pn = BM.pure(s, -1);   // E distinto a tracción y a compresión
             rows.push({ s: 'S' + (i + 1), v: `${NAME[s.secType] || s.secType} · ${sp(s.xa)} → ${sp(s.xb)} ${U}`, n: `E<sub>t</sub> ${fmtX(fEFromSI(+s.E))} · E<sub>c</sub> ${fmtX(fEFromSI(+s.Ec))} ${fELabel()} · E·I ${fmtSI(fForceFromSI(pp.EI))} (M+) / ${fmtSI(fForceFromSI(pn.EI))} (M−) ${fForceLabel()}·m²` }); return; }
-          rows.push({ s: 'S' + (i + 1), v: `${NAME[s.secType] || s.secType} · ${sp(s.xa)} → ${sp(s.xb)} ${U}`, n: `E${tr ? ' ref.' : ''} ${fmtX(fEFromSI(Er))} ${fELabel()}` + (isFinite(I) ? ` · I${tr ? '*' : ''} ${fmtSI(I * 1e8)} cm⁴` : '') });
+          rows.push({ s: 'S' + (i + 1), v: `${pf ? 'perfil ' + fTplDesc(s) : NAME[s.secType] || s.secType} · ${sp(s.xa)} → ${sp(s.xb)} ${U}`, n: `E${tr ? ' ref.' : ''} ${fmtX(fEFromSI(Er))} ${fELabel()}` + (isFinite(I) ? ` · I${tr ? '*' : ''} ${fmtSI(I * 1e8)} cm⁴` : '') });
         });
         rows.push({ h: 'APOYOS' });
         const names = fSupportNames(), KIND = { emp: 'empotramiento', guia: 'guía', art: 'articulado', mov: 'móvil', resV: 'apoyo elástico', libre: 'libre' };

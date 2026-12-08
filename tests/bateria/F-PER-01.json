@@ -1,0 +1,74 @@
+{
+ "_fuente": "Perfil de tabla desde la fila: IPE 300 (A = 53,8 cm², I = 8356 cm⁴ según la tabla del fabricante), simplemente apoyada, L = 6 m, q = 10 kN/m, E = 200 GPa. Contornos armados desde la receta (s.tpl)",
+ "_esperado": "I [cm⁴] = 8356 (tabla); v máx [mm] = 5qL⁴/384EI = 10,0976; σ máx [MPa] = M·c/I = 45·0,15/8356e-8 = 80,78",
+ "version": "4.0",
+ "module": "flexion",
+ "segs": [
+  {
+   "id": 1,
+   "xa": 0,
+   "xb": 6.0,
+   "secType": "drawn",
+   "E": 200000000000.0,
+   "tpl": {
+    "key": "Ipar",
+    "vals": {
+     "h": 300,
+     "b": 150,
+     "tw": 7.1,
+     "tf": 10.7,
+     "r": 15
+    },
+    "rot": false
+   },
+   "contours": []
+  }
+ ],
+ "loads": [
+  {
+   "tipo": "dis",
+   "xa": 0,
+   "xb": 6.0,
+   "val": -10000.0,
+   "id": 1
+  }
+ ],
+ "supports": [
+  {
+   "id": 1,
+   "x": 0,
+   "restrictV": true,
+   "restrictU": true,
+   "restrictTheta": false,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  },
+  {
+   "id": 2,
+   "x": 6.0,
+   "restrictV": true,
+   "restrictU": false,
+   "restrictTheta": false,
+   "kV": null,
+   "kTheta": null,
+   "deltaV": 0.0,
+   "deltaTheta": 0
+  }
+ ],
+ "sid": 1,
+ "lid": 1,
+ "spid": 2,
+ "n": "4",
+ "units": {
+  "fUnitLen": "mm",
+  "fUnitE": "GPa",
+  "fUnitSpan": "m",
+  "fUnitForce": "kN",
+  "fUnitDefl": "mm",
+  "fUnitStress": "MPa",
+  "fUnitDeltaV": "mm",
+  "fUnitDeltaR": "mrad"
+ }
+}

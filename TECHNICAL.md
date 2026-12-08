@@ -215,6 +215,11 @@ temperatura usan EIe. σ en el visor con `BM.state` (quiebre en el eje neutro); 
 `BM.scan` sobre la sección transformada de flexión simple (E ref. E_t, signo de M). Validación:
 F-BIM-01…04 (ejercitario y examen de la cátedra, más una referencia independiente en Python).
 
+**Perfil de tabla desde la fila** (dic-2026): ficha «Perfil» en el segmento. Es una sección dibujada con
+su receta `s.tpl = { key, vals, rot }` (familia de `SPL`, medidas en mm, pendiente en %, girado 90°);
+`fTplApply` rearma los contornos con `SPL.build` (radios como arcos exactos) y un material de `fMats` con
+el E del segmento. Validación F-PER-01: IPE 300 con A e I de la tabla del fabricante (53,8 cm², 8356 cm⁴).
+
 **Visor de sección** (`drawFlexSection(x)`, SVG): la sección a escala y, a la misma altura,
 σ(y) = N/A − M·(y − ȳ)/I (+ tracción; M > 0 tracciona abajo; en una compuesta σ = n·(…) con I* y A*
 transformados, y salta en cada unión) y τ(y) = V·Q(y)/(I·b(y)). Torsión (`drawSectionPanel`) muestra el
@@ -382,7 +387,7 @@ Las reacciones se muestran en valor absoluto con su sentido (texto o flecha en e
   `[magnitud, expresión evaluada en la app, referencia, tolerancia, valor de la app al armar la batería]`;
   las ayudas viven en `__Q` (no pisan nombres de la app). Torsión: se calcula después de un `setTimeout`,
   porque `tApplyProjectData` restituye los K en un `setTimeout(0)`; Flexión con `fSolve()` directo
-  (`fSolveUI` usa requestAnimationFrame). 173 comprobaciones (dic-2026: todas bien en Chromium y WebKit).
+  (`fSolveUI` usa requestAnimationFrame). 177 comprobaciones (dic-2026: todas bien en Chromium y WebKit).
 - La interfaz se prueba de forma automática en Chromium y en WebKit (WebKitGTK, el motor de Safari),
   en escritorio y a ancho de celular: carga de cada caso, cálculo sin errores, mismos resultados en
   ambos motores, enlace, Lectura en x, lámina PNG y PDF (con lectura del QR) y manual. Firefox y los

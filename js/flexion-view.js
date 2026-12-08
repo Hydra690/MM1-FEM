@@ -826,7 +826,8 @@ function fApplyProjectData(data) {
   fPushUndo();
   fMats = fSanitizeMats(data.mats);
   fSegs.length = 0;     safeObjArray(data, 'segs').forEach(sg => fSegs.push(sg));
-  fSegs.forEach(sg => { if (sg.secType === 'drawn') sg.contours = fSanitizeContours(sg.contours); });
+  fSegs.forEach(sg => { if (sg.secType === 'drawn') sg.contours = fSanitizeContours(sg.contours); fSanitizeTpl(sg); });
+  fSegs.forEach(sg => { if (sg.tpl) fTplApply(sg); });   // un perfil de tabla se rearma desde su receta (si no da una sección, quedan los contornos del archivo)
   fLoads.length = 0;    safeObjArray(data, 'loads').forEach(l  => fLoads.push(l));
   fSupports.length = 0; safeObjArray(data, 'supports').forEach(sp => fSupports.push(sp));
   coerceNums(fSegs, ['xa', 'xb', 'b', 'h', 'd', 't', 'bf', 'tf', 'hw', 'tw', 'E', 'E2', 'Ec']);
@@ -861,6 +862,16 @@ function fSanitizeMats(ms) {
   if (!Array.isArray(ms)) return [];
   return ms.filter(m => m && typeof m === 'object' && parseInt(m.id, 10) > 0).slice(0, 50).map(m => ({
     id: Math.max(1, parseInt(m.id, 10) || 0), name: String(m.name == null ? 'Material ' + m.id : m.name).slice(0, 40), E: +m.E || 0, alpha: isFinite(+m.alpha) ? +m.alpha : 12e-6, ref: !!m.ref }));
+}
+// Receta de un perfil de tabla (s.tpl): familia conocida, medidas numéricas (la pendiente del UPN puede ir vacía)
+function fSanitizeTpl(sg) {
+  const t = sg.tpl;
+  if (t === undefined) return;
+  const f = t && typeof t === 'object' && sg.secType === 'drawn' && typeof SPL !== 'undefined' ? SPL.byKey(t.key) : null;
+  if (!f) { delete sg.tpl; return; }
+  const vals = {};
+  f.params.forEach(([k, , d]) => { const v = t.vals && t.vals[k]; vals[k] = v === '' && k === 's' ? '' : isFinite(+v) && v !== '' && v !== null ? +v : (d == null ? '' : d); });
+  sg.tpl = { key: f.key, vals, rot: !!t.rot };
 }
 function fSanitizeContours(cs) {
   if (!Array.isArray(cs)) return [];

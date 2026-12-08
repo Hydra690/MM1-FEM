@@ -150,6 +150,7 @@ const SE = (() => {
     fPushUndo();
     fMats = matsToSI(st.mats);
     s.secType = 'drawn';
+    delete s.tpl;   // un perfil de tabla editado a mano pasa a ser una sección dibujada
     s.contours = consToSI(st.cons).map((c, i) => ({ ...c, id: i + 1 }));
     s.E = fEToSI(st.mats.find(m => m.id === a.refId).E);      // E de referencia (por si se vuelve a un tipo simple)
     close();
