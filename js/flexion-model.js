@@ -119,7 +119,7 @@ function fResolveOrClear() {
   try { _fSecCache = null; fSolve(); }
   catch (err) { fShowErr('Error interno: ' + (err.message || err)); }
   finally { _fSecCache = null; }
-  if (!fLastSolveData) { document.getElementById('fEmptyState').style.display = ''; document.getElementById('flexResContent').style.display = 'none'; }
+  if (!fLastSolveData) { document.getElementById('fEmptyState').style.display = ''; document.getElementById('flexResContent').style.display = 'none'; F_MALLA.render(); }
   try { fUpdateMobBar(); } catch (e) {}
 }
 function fClearUndo() { clearTimeout(_fEditTimer); _fPreEditSnap = null; fUndoStack.length = 0; fRedoStack.length = 0; fUpdateUndoUI(); }

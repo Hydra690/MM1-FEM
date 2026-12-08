@@ -298,6 +298,7 @@
 <div class="mob-tabs" role="tablist" aria-label="Flexión: datos o resultados">
   <button type="button" role="tab" id="fMobTabD" aria-selected="true" aria-controls="fAside" onclick="fMobTab('datos')">Datos</button>
   <button type="button" role="tab" id="fMobTabR" aria-selected="false" aria-controls="fResPanel" tabindex="-1" onclick="fMobTab('res')">Resultados</button>
+  <button type="button" role="tab" id="fMobTabM" aria-selected="false" aria-controls="fDiscCard" tabindex="-1" onclick="fMobTab('malla')" hidden>Malla</button>
 </div>
 <div class="mob-bar" id="fMobBar" hidden>
   <span id="fMobMax"></span>
@@ -419,6 +420,19 @@
       <p style="font-family:var(--mono);font-size:9px;color:var(--txt3);margin-top:6px;opacity:.6;text-align:center">Hacé clic en cualquier gráfico para ver la sección transversal en ese x</p>
     </div>
 
+    <div class="disc-bar">
+      <label class="disc-switch" title="Muestra los nodos y elementos finitos con que se resolvió la viga">
+        <input type="checkbox" id="fDiscToggle" onchange="F_MALLA.setOn(this.checked)">
+        <span class="disc-track" aria-hidden="true"></span>
+        <span>Discretización</span>
+      </label>
+      <label class="disc-switch" id="fFineWrap" style="display:none" title="Superpone en v, θ, V y M la solución con una malla mucho más fina (línea de trazos)">
+        <input type="checkbox" id="fFineToggle" onchange="F_MALLA.setFine(this.checked)">
+        <span class="disc-track" aria-hidden="true"></span>
+        <span>Comparar con malla fina (<span id="fFineN">n = 160</span>)</span>
+      </label>
+    </div>
+
     <!-- Longitudinal diagrams -->
     <div class="flex-charts" id="fCharts">
       <div class="cc" data-k="V">
@@ -470,6 +484,9 @@
       </div>
     </div>
 
+    <!-- Discretización: malla, elemento, tabla y convergencia (malla.js) -->
+    <div class="stp-card" id="fDiscCard" style="display:none"></div>
+
     <!-- Sección y máximos (dos columnas en pantallas anchas) -->
     <div class="sec-row">
     <div class="sec-col">
@@ -514,6 +531,7 @@
 <div class="mob-tabs" role="tablist" aria-label="Axial: datos o resultados">
   <button type="button" role="tab" id="aMobTabD" aria-selected="true" aria-controls="aAside" onclick="mobTab('a','datos')">Datos</button>
   <button type="button" role="tab" id="aMobTabR" aria-selected="false" aria-controls="aResPanel" tabindex="-1" onclick="mobTab('a','res')">Resultados</button>
+  <button type="button" role="tab" id="aMobTabM" aria-selected="false" aria-controls="eDiscCard" tabindex="-1" onclick="mobTab('a','malla')" hidden>Malla</button>
 </div>
 <div class="mob-bar" id="aMobBar" hidden>
   <span id="aMobMax"></span>
@@ -660,6 +678,18 @@
       <div class="resumen" id="eMrow"></div>
       <div class="mostrar" id="eShow" role="group" aria-label="Diagramas a mostrar"></div>
       <div class="lect-card" id="eLect" role="group" aria-label="Lectura en x"></div>
+      <div class="disc-bar">
+        <label class="disc-switch" title="Muestra los nodos y elementos finitos con que se resolvió la pieza">
+          <input type="checkbox" id="eDiscToggle" onchange="E_MALLA.setOn(this.checked)">
+          <span class="disc-track" aria-hidden="true"></span>
+          <span>Discretización</span>
+        </label>
+        <label class="disc-switch" id="eFineWrap" style="display:none" title="Superpone en u, N y σ la solución con una malla mucho más fina (línea de trazos)">
+          <input type="checkbox" id="eFineToggle" onchange="E_MALLA.setFine(this.checked)">
+          <span class="disc-track" aria-hidden="true"></span>
+          <span>Comparar con malla fina (<span id="eFineN">n = 80</span>)</span>
+        </label>
+      </div>
       <div class="flex-charts" id="eCharts">
         <div class="cc" data-k="N">
           <p class="ct"><span class="dot" style="background:var(--blue)"></span>Fuerza normal <span class="sym">N(x)</span> — <span class="sym" id="elN">kN</span></p>
@@ -678,6 +708,8 @@
           <div class="cw" style="height:170px"><div id="ecEps" class="dg-host"></div></div>
         </div>
       </div>
+      <!-- Discretización: malla, elemento, tabla y convergencia (malla.js) -->
+      <div class="stp-card" id="eDiscCard" style="display:none"></div>
       <!-- Sección y máximos (dos columnas en pantallas anchas) -->
       <div class="sec-row">
       <div class="stp-card" id="eSecCard">
@@ -719,6 +751,7 @@
 <script src="js/torsion.js"></script>
 <script src="js/seccion-geom.js"></script>
 <script src="js/seccion-plantillas.js"></script>
+<script src="js/malla.js"></script>
 <script src="js/flexion-bimod.js"></script>
 <script src="js/flexion-model.js"></script>
 <script src="js/flexion-solve.js"></script>
@@ -874,7 +907,7 @@
       <div class="screen"><img src="assets/manual/torsion-seccion.jpg" width="1000" height="359" loading="lazy" alt="Sección en x con el diagrama τ(r), al lado de la tabla de máximos"><div class="screen-cap">Sección en x = 1,4 m del tramo cónico con τ(r), al lado de Máximos y verificación</div></div>
       <p>La tarjeta <strong>Sección en x</strong> muestra la sección en la x de la lectura (o del diagrama que tocaste): el círculo y, a su derecha, τ(r) con el eje r alineado con el radio dibujado. τ crece linealmente desde el centro (en un tubo, desde el radio interior; en una sección compuesta salta en la unión de los dos materiales) y lleva el signo de T. Abajo están T, J (o GJ) y la fórmula. Pasando el cursor, o tocando, por el círculo o por τ(r) leés τ en cada radio. En pantallas anchas va al lado de la tabla de máximos. <strong>Limpiar selección</strong> quita el punto elegido.</p>
       <div class="screen"><img src="assets/manual/discretizacion.jpg" width="1000" height="722" loading="lazy" alt="Malla de elementos finitos y tabla de elementos"><div class="screen-cap">Interruptor Discretización: malla, elemento elegido y tabla de elementos</div></div>
-      <p>El interruptor <strong>Discretización</strong> muestra la malla con la que se resolvió el eje: los nodos obligatorios (apoyos, pares puntuales, bordes de cargas, cambios de sección), cada elemento con su GJ y los valores de T, τ y φ en sus nodos, y la tabla completa (que se puede bajar en CSV). Ahí también podés <strong>comparar con una malla fina</strong> y correr un <strong>estudio de convergencia</strong> con n = 1 … 80 elementos. En el celular, con el interruptor prendido aparece la pestaña <strong>Malla</strong> al lado de Datos y Resultados.</p>
+      <p>El interruptor <strong>Discretización</strong> (también en Flexión y en Axial · Ejes) muestra la malla con la que se resolvió el eje: los nodos obligatorios (apoyos, pares puntuales, bordes de cargas, cambios de sección), cada elemento con su GJ y los valores de T, τ y φ en sus nodos, y la tabla completa (que se puede bajar en CSV). Ahí también podés <strong>comparar con una malla fina</strong> y correr un <strong>estudio de convergencia</strong> con n = 1 … 80 elementos. En el celular, con el interruptor prendido aparece la pestaña <strong>Malla</strong> al lado de Datos y Resultados.</p>
 
       <hr>
 
@@ -919,6 +952,9 @@
       <p>La tarjeta <strong>Sección en x</strong> dibuja, en la x de la lectura, la sección a escala con su eje neutro (EN) y, a la misma altura, σ(y) = N/A − M·(y − ȳ)/I (+ tracción a la derecha; con M &gt; 0 tracciona abajo) y τ(y) = V·Q/(I·b). En una sección compuesta σ salta en cada unión de materiales (I* y A* con el E de referencia). Pasando el cursor, o tocando, sobre la tarjeta leés σ y τ en cada fibra.</p>
       <p>Si la sección es <strong>compuesta</strong>, debajo aparece <strong>σ por capa</strong> (en una dibujada con varios materiales, <strong>σ por material</strong>), en la misma x que el visor: σ = n·(N/A* − M·(y − ȳ)/I*) arriba y abajo de cada capa, con su E y su n = E / E<sub>ref</sub>. Sirve para comparar cada material con su tensión admisible. Los botones de <strong>Ir a</strong> llevan la lectura a |M| máx y a las x de σ máx de tracción y de compresión (en una sección con varios materiales pueden estar en lugares distintos).</p>
       <p>Si la x cae sobre un <strong>salto</strong> (un par, un apoyo o una carga puntual), M tiene dos valores: el visor dibuja el lado de mayor |M| y avisa; los valores y σ por capa se dan como izquierda / derecha, igual que en la lectura en x.</p>
+      <h3>Discretización</h3>
+      <p>Como en Torsión, el interruptor <strong>Discretización</strong> (arriba de los diagramas) muestra la malla con la que se resolvió la viga: los nodos obligatorios (apoyos, cargas puntuales y pares, bordes de cargas repartidas o térmicas, cambios de sección), cada elemento con su EI (con E<sub>t</sub> ≠ E<sub>c</sub>, la secante del elemento) y v, θ, V y M en sus dos nodos, y la tabla completa con CSV. <strong>Comparar con malla fina</strong> superpone a trazos v, θ, V y M de una malla cuatro veces más fina, y el <strong>estudio de convergencia</strong> resuelve con n = 1 … 80 elementos por segmento.</p>
+      <p>Lo que vas a ver: con EI constante en cada tramo, el elemento de viga da v y θ <strong>exactos en los nodos</strong>, y V y M salen del equilibrio, así que las reacciones y M no cambian con la malla. Lo que cambia es v(x) entre nodos, que dentro de cada elemento es una cúbica: por ejemplo, una viga simplemente apoyada con carga uniforme da con un solo elemento v máx = qL⁴/96EI, un 20 % menos que 5qL⁴/384EI, y con dos elementos ya es exacta. Los diagramas unen los valores de los nodos, así que con pocos elementos la malla fina muestra la curva real. Con E<sub>t</sub> ≠ E<sub>c</sub> o una q(x) que no es un polinomio, también M y las reacciones dependen un poco de la malla.</p>
 
       <h2 id="ms-f3"><span class="sn">✎</span>Flexión · sección dibujada</h2>
       <p>Con la ficha <strong>Dibujada ✎</strong> (o <strong>Editar sección</strong> en la fila del segmento) se abre un editor de pantalla completa para dibujar cualquier sección: un perfil de tabla, una viga de hormigón con sus barras, una sección armada o los cordones de una viga reticulada. La primera vez parte de la sección que ya tenía el segmento. El editor es para la computadora; en el celular la sección se ve y se calcula, pero no se dibuja.</p>
@@ -959,6 +995,7 @@
         <tr><td>Cargas</td><td>Puntual, Distribuida, Triangular y Temperatura ΔT. Positivas hacia +x (de A hacia B).</td></tr>
       </table>
       <p>Resultados: N(x), u(x), σ(x) y ε(x), la sección en la x de la lectura (σ = N/A, igual en toda la sección; en una compuesta cada material tiene la misma ε y σ = E·ε) y las reacciones. <strong>N &gt; 0 es tracción.</strong> Si hay holguras, la tabla de máximos dice si cada una <strong>se cierra</strong> o <strong>queda abierta</strong>.</p>
+      <p>El interruptor <strong>Discretización</strong> funciona como en Torsión y Flexión: malla con los nodos obligatorios (extremos, uniones, cargas puntuales, bordes de cargas), el elemento elegido con su EA, u en sus nodos y N, σ y ε en sus extremos, la tabla con CSV, la comparación con una malla fina y el estudio de convergencia. Con EA constante en cada tramo, el elemento lineal da u exacto en los nodos y N y σ exactos en los extremos de cada elemento: la malla solo importa en tramos de sección variable, donde cada elemento toma el EA de su centro.</p>
 
       <h2 id="ms-a2"><span class="sn">△</span>Axial · Barras</h2>
       <div class="screen"><img src="assets/manual/axial-barras.jpg" width="1200" height="750" loading="lazy" alt="Armadura Pratt resuelta"><div class="screen-cap">Armadura Pratt: tracción en rojo, compresión en azul, N = 0 a trazos</div></div>

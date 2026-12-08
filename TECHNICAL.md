@@ -128,7 +128,12 @@ signo menos tipográfico y `m·10ⁿ` fuera de [1e-4, 1e7). `fmtX(v)` para posic
   GJ = G_anillo·J_anillo + G_núcleo·J_núcleo).
 - Extremos: empotrado, libre (solo B) o resorte; los códigos de archivo son FF, FC, FS, SF, SC, SS.
 - Vista de discretización (malla, tabla de elementos, comparación con malla fina) y estudio de
-  convergencia con n = 1 … 80 (`tConvRun`).
+  convergencia con n = 1 … 80 (`tConvRun`). Flexión y Ejes tienen la misma vista desde `js/malla.js`
+  (`mallaCrear(adaptador)`, objetos `F_MALLA` y `E_MALLA`, registro `MALLA.f` / `MALLA.e`): los solvers
+  aceptan `fSolve({ headless: true, n })` y `eSolve({ headless: true, n })`, que devuelven los resultados
+  sin tocar la pantalla (o null con el mensaje en `fHeadlessErr` / `eHeadlessErr`). En Flexión el
+  |v| máx de la convergencia sale de la cúbica de Hermite de cada elemento (`fDiscVmax`), no solo de los
+  nodos; la guía del gráfico es de pendiente −4 (Ejes y Torsión, −2).
 
 ### 4.2 Flexión (`flexion-solve.js → fSolve()`)
 
@@ -375,7 +380,7 @@ Las reacciones se muestran en valor absoluto con su sentido (texto o flecha en e
   `[magnitud, expresión evaluada en la app, referencia, tolerancia, valor de la app al armar la batería]`;
   las ayudas viven en `__Q` (no pisan nombres de la app). Torsión: se calcula después de un `setTimeout`,
   porque `tApplyProjectData` restituye los K en un `setTimeout(0)`; Flexión con `fSolve()` directo
-  (`fSolveUI` usa requestAnimationFrame). 170 comprobaciones (dic-2026: todas bien en Chromium y WebKit).
+  (`fSolveUI` usa requestAnimationFrame). 173 comprobaciones (dic-2026: todas bien en Chromium y WebKit).
 - La interfaz se prueba de forma automática en Chromium y en WebKit (WebKitGTK, el motor de Safari),
   en escritorio y a ancho de celular: carga de cada caso, cálculo sin errores, mismos resultados en
   ambos motores, enlace, Lectura en x, lámina PNG y PDF (con lectura del QR) y manual. Firefox y los

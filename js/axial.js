@@ -99,6 +99,7 @@ function aRefresh() {
 // ══════════════════════════════════════════════════════════════
 function switchAxialSub(sub) {
   aCurSub = sub;
+  if (typeof E_MALLA !== 'undefined') setTimeout(() => E_MALLA.render(), 0);   // la pestaña Malla y la tarjeta son solo de Ejes
   document.getElementById('aEjesAside').style.display    = sub === 'ejes'   ? 'flex' : 'none';
   document.getElementById('aBarrasAside').style.display  = sub === 'barras' ? 'flex' : 'none';
   document.getElementById('aSubBtnEjes').className   = 'sub-mod-btn' + (sub === 'ejes'   ? ' on' : '');
@@ -137,6 +138,7 @@ function aResolveOrClear(sub) {
   try { sub === 'ejes' ? eSolve() : bSolve(); } catch (e) { aShowErr('Error interno: ' + (e.message || e)); }
   const ok = sub === 'ejes' ? eLastSolveData : bLastSolveData;
   if (!ok && sub === aCurSub) { document.getElementById('aEmptyState').style.display = ''; document.getElementById('aResContent').style.display = 'none'; }
+  if (sub === 'ejes') E_MALLA.render();
 }
 let aSolvedSnap = { ejes: null, barras: null };   // datos con que se hizo el último cálculo de cada sub-pestaña (main.js: redibujar con otro tema)
 function aTrackEdit() { _aUndo.trackEdit(); }
@@ -735,13 +737,19 @@ function eSolveSystem(K, F, prescribed, ndof) {
 }
 
 // ── Solver ────────────────────────────────────────────────────
-function eSolve() {
-  aShowErr('');
-  if (!eSegs.length) { aShowErr('Agregá al menos un segmento.'); return; }
-  if (eSegs.some(s => !(+s.xb - +s.xa > 0))) { aShowErr('Hay un segmento de longitud nula: revisá sus extremos.'); return; }
-  { const vErr = eValidate(); if (vErr) { aShowErr(vErr); return; } }
+// opts.headless: resuelve sin tocar la pantalla ni eLastSolveData y devuelve los resultados (o null con el
+// mensaje en eHeadlessErr); opts.n: elementos por segmento (estudio de convergencia y malla fina).
+let eHeadlessErr = '';
+function eSolve(opts) {
+  const H = !!(opts && opts.headless);
+  const _err = m => { if (H) eHeadlessErr = m; else aShowErr(m); };
+  eHeadlessErr = '';
+  if (!H) aShowErr('');
+  if (!eSegs.length) { _err('Agregá al menos un segmento.'); return; }
+  if (eSegs.some(s => !(+s.xb - +s.xa > 0))) { _err('Hay un segmento de longitud nula: revisá sus extremos.'); return; }
+  { const vErr = eValidate(); if (vErr) { _err(vErr); return; } }
   const bc = eIBC();
-  const L = eGetL(), nPer = eGetN();
+  const L = eGetL(), nPer = (opts && opts.n) || eGetN();
   // Malla: cada segmento se divide en ≈ nPer elementos (hay un nodo exacto en cada unión)
   // y además se pone un nodo en cada carga puntual y en los bordes de las cargas
   // repartidas: antes una carga puntual entre nodos se corría al nodo más cercano
@@ -780,7 +788,7 @@ function eSolve() {
     EAe.push(eGetEAAt(s, xm));
   }
   if (EAe.some(ea => !(ea > 0) || !isFinite(ea))) {
-    aShowErr('Hay un segmento con rigidez EA inválida. Revisá el módulo E y las dimensiones de la sección.');
+    _err('Hay un segmento con rigidez EA inválida. Revisá el módulo E y las dimensiones de la sección.');
     return;
   }
 
@@ -885,7 +893,7 @@ function eSolve() {
   // Check minimum stability (need at least one fixed DOF or spring)
   const hasFixedA = bc[0]==='F' || bc[0]==='S';
   const hasFixedB = bc[1]==='F' || bc[1]==='S';
-  if (!hasFixedA && !hasFixedB) { aShowErr('Estructura inestable (sin apoyos).'); return; }
+  if (!hasFixedA && !hasFixedB) { _err('Estructura inestable (sin apoyos).'); return; }
 
   // ── Contacto (conjunto activo) ────────────────────────────────
   // Se parte con todas las holguras abiertas y se itera: una holgura abierta que se
@@ -923,7 +931,7 @@ function eSolve() {
     });
     [[endA, closedA], [endB, closedB]].forEach(([en, cl]) => { if (!en) return; if (cl) pres.push({dof: en.dof, val: en.val}); else addW(en.dof, -1); });
     const uc = eSolveSystem(Kc, Fc, pres, ndof_exp);
-    if (!uc) { aShowErr('Estructura inestable (sistema singular). Revisá los apoyos y que las rigideces de los resortes sean mayores que 0.'); return; }
+    if (!uc) { _err('Estructura inestable (sistema singular). Revisá los apoyos y que las rigideces de los resortes sean mayores que 0.'); return; }
     slaves.forEach(sl => { uc[sl.slave] = uc[sl.master] - sl.delta; });
     if (!uFirst) uFirst = uc;
     u_exp = uc;
@@ -943,7 +951,7 @@ function eSolve() {
     });
     if (!changed) break;
   }
-  if (iter >= 30) { aShowErr('No se pudo determinar qué holguras se cierran (el cálculo de contacto no converge). Revisá las holguras.'); return; }
+  if (iter >= 30) { _err('No se pudo determinar qué holguras se cierran (el cálculo de contacto no converge). Revisá las holguras.'); return; }
   {
     const open = [];
     gapEntries.forEach((g, gi) => { if (!closedG.has(gi)) open.push({ a: dofL(g.k), b: dofR(g.k), name: 'holgura ' + (gi + 1) }); });
@@ -951,7 +959,7 @@ function eSolve() {
     if (endB && !closedB) open.push({ a: endB.dof, b: -1, name: 'holgura del extremo B' });
     const loose = open.find(w => kW * Math.abs(u_exp[w.a] - (w.b >= 0 ? u_exp[w.b] : 0)) > 1e-6 * fRef);
     if (loose) {
-      aShowErr(`Estructura inestable: con la ${loose.name} abierta, una parte de la barra queda suelta y las cargas no se equilibran. ` +
+      _err(`Estructura inestable: con la ${loose.name} abierta, una parte de la barra queda suelta y las cargas no se equilibran. ` +
                `Revisá las holguras, los apoyos y el sentido de las cargas.`);
       return;
     }
@@ -1013,9 +1021,10 @@ function eSolve() {
   // (carga uniforme), así que u es cuadrática; si u' cambia de signo adentro se
   // agrega ese punto (antes u máx salía en el nodo más cercano). En las uniones
   // con holgura o resorte se dibujan los dos valores (salto de u).
-  const uPts = [];
+  const uPts = [], uL = [], uR = [];   // uL/uR: u en los extremos de cada elemento (vista de malla)
   for (let e = 0; e < nEl; e++) {
     const ua = u_exp[dofR(e)], ub = u_exp[dofL(e+1)], le_ = lee[e];
+    uL.push(ua); uR.push(ub);
     if (e === 0 || dofR(e) !== dofL(e)) uPts.push({ x: X[e], y: ua });
     const gL = (NL[e] + N_thermal[e]) / EAe[e], gR = (NR[e] + N_thermal[e]) / EAe[e];   // u' en los extremos
     if (gL * gR < 0) {
@@ -1027,8 +1036,9 @@ function eSolve() {
   // Ruido de redondeo (p. ej. barra biempotrada con ΔT: u = 0 exacto) → 0; escala = |ε| máx · L
   { const uTol = 1e-9 * Math.max(...eps.map(Math.abs), 0) * L;
     uPts.forEach(p => { if (Math.abs(p.y) < uTol) p.y = 0; });
-    for (let j = 0; j < u.length; j++) if (Math.abs(u[j]) < uTol) u[j] = 0; }
-  ends.uPts = uPts;
+    for (let j = 0; j < u.length; j++) if (Math.abs(u[j]) < uTol) u[j] = 0;
+    [uL, uR].forEach(a => { for (let j = 0; j < a.length; j++) if (Math.abs(a[j]) < uTol) a[j] = 0; }); }
+  ends.uPts = uPts; ends.uL = uL; ends.uR = uR;
 
   // ── Reactions ─────────────────────────────────────────────────
   const reacA = bc[0]==='F' ? -N_raw[0] - Fv[dofR(0)]
@@ -1044,7 +1054,9 @@ function eSolve() {
     return { i: sp.i, x: X[sp.k], k: sp.ks, delta: d, F: sp.ks * d };
   });
 
-  eLastSolveData = { u, N, sig, eps, le, nEl, L, EAe, Ae_arr, X, springInfo, ends, reacA, reacB, contactInfo, bc };
+  const _data = { u, N, sig, eps, le, nEl, L, EAe, Ae_arr, X, xN: X, springInfo, ends, reacA, reacB, contactInfo, bc };
+  if (H) return _data;
+  eLastSolveData = _data;
   try { aSolvedSnap.ejes = JSON.stringify(aGetProjectData()); } catch (e) { aSolvedSnap.ejes = null; }
   eShowResults(u, N, sig, eps, le, nEl, L, reacA, reacB, contactInfo, X, springInfo, ends);
 }
@@ -1086,6 +1098,8 @@ function eShowResults(u, N, sig, eps, le, nEl, L, reacA, reacB, contactInfo, X, 
 
   eRenderSummary(eLastSolveData);
   eApplyShow();
+  if (ends) { let iS = 0, sM = -1; for (let e = 0; e < nEl; e++) { const v = Math.max(Math.abs(ends.sL[e]), Math.abs(ends.sR[e])); if (v > sM * (1 + 1e-9)) { sM = v; iS = e; } }
+    E_MALLA.afterSolve(iS); }   // discretización (malla.js): elemento del |σ| máx
   setTimeout(() => { eDrawDiagram(); if (LECT.a) { LECT.a.x = eLectX0(); eReadX = null; lectRender('a'); } }, 60);
 }
 
@@ -1417,7 +1431,7 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
     type: 'line',
     data: {
       datasets: [{ data: xs.map((x, i) => ({ x: +x, y: ys[i] })), borderColor: color, backgroundColor: color + '14',
-        fill: fill, tension: 0, pointRadius: 0,
+        fill: fill, tension: 0, pointRadius: () => E_MALLA.pointR(id), pointBackgroundColor: TH.c('bg2'), pointBorderColor: color, pointBorderWidth: 1.4,
         pointHoverRadius: 4, pointHitRadius: 12, borderWidth: 1.5,
         stepped: stepped ? 'before' : false }]
     },
@@ -1429,6 +1443,7 @@ function eMkChart(id, xs, ys, color, unit, fill, stepped, dec) {
       onClick: (evt, _items, chartInstance) => {
         const points = chartInstance.getElementsAtEventForMode(evt, 'nearest', { intersect: false }, true);
         if (!points.length || !eLastSolveData) return;
+        if (E_MALLA.on) E_MALLA.selectX(+chartInstance.data.datasets[0].data[points[0].index].x, true);   // discretización
         if (LECT.a) { const xi = +chartInstance.data.datasets[0].data[points[0].index].x; setTimeout(() => lectSet('a', xi, id, true), 0); return; }
         const xp = chartInstance.data.datasets[0].data[points[0].index].x;
         const Xs = eLastSolveData.X;
@@ -1486,7 +1501,7 @@ function eSelectedX() {
 }
 function eKinds(bc) { return { A: bc[0] === 'F' ? 'emp' : bc[0] === 'S' ? 'res' : 'libre', B: bc[1] === 'F' ? 'emp' : bc[1] === 'S' ? 'res' : 'libre' }; }
 
-function eSchemeSVG(W, selX, span, extra = 0) {
+function eSchemeSVG(W, selX, span, extra = 0, noMesh = false) {
   const L = eGetL() || 1, compact = W < 600;
   const X0 = span ? span[0] : E_PAD_L, X1 = span ? span[1] : W - E_PAD_R;
   const sx = x => X0 + (X1 - X0) * (+x) / L;
@@ -1601,6 +1616,7 @@ function eSchemeSVG(W, selX, span, extra = 0) {
     lab.add([x0 - (faceL ? 0.34 * Ra : 0), yb - Math.max(Ra, Rb) - 1, x1 + (round ? rxb : 0), yb + Math.max(Ra, Rb) + 1]);
   }
   body.push(S.line(sx(0) - 12, yb, sx(L) + 12, yb, C.ink3, 0.8, 'stroke-dasharray="14 3 2 3" opacity=".9"'));
+  if (!noMesh) body.push(E_MALLA.overlay(sx, yb - Rmax, yb + Rmax));   // discretización: nodos y elemento elegido
   // ── uniones con resorte u holgura ──
   for (let i = 0; i < sg.length - 1; i++) {
     const t = eIfTypeAt(i), xj = sx(sg[i].xb);
@@ -2603,3 +2619,94 @@ function aInit() {
 function aOnResize() {
   if(aCurSub==='ejes') { eDrawDiagram(); if (eLastSolveData && eSecIdx !== null) eDrawSectionAt(eSecIdx); } else bDrawTruss(bLastSolveData);
 }
+
+// ── Discretización (malla.js): adaptador de Axial · Ejes ─────────────────────
+function eDiscForced(xN) {
+  const n = xN.length - 1, L = xN[n], out = new Map();
+  const add = (x, lab, why) => {
+    let i = 0; for (let j = 1; j <= n; j++) if (Math.abs(xN[j] - x) < Math.abs(xN[i] - x)) i = j;
+    if (Math.abs(xN[i] - x) > 1e-7 * Math.max(1, L)) return;
+    if (!out.has(i)) out.set(i, []);
+    const arr = out.get(i); if (!arr.some(a => a.lab === lab)) arr.push({ lab, why });
+  };
+  add(0, 'A', 'extremo A'); add(L, 'B', 'extremo B');
+  const ss = eSegs.slice().sort((a, b) => a.xa - b.xa);
+  for (let i = 1; i < ss.length; i++) { const t = eIfTypeAt(i - 1); add(+ss[i].xa, `S${i}|S${i + 1}` + (t === 'gap' ? ' Δ' : t === 'spr' ? ' k' : ''), 'unión'); }
+  const k = {};
+  eLoads.forEach(l => {
+    const tag = { pun: 'P', dis: 'q', tri: 'q', temp: 'ΔT' }[l.tipo || 'pun'] || 'q';
+    k[tag] = (k[tag] || 0) + 1;
+    const lab = tag + _mSub(k[tag]);
+    if ((l.tipo || 'pun') === 'pun') add(+l.x || 0, lab, 'carga puntual');
+    else { add(Math.max(0, +l.xa || 0), lab, 'borde de carga'); add(Math.min(L, l.xb !== undefined ? +l.xb : L), lab, 'borde de carga'); }
+  });
+  return out;
+}
+function _eDiscSeg(e) {
+  const d = eLastSolveData, xm = (d.X[e] + d.X[e + 1]) / 2;
+  const ss = eSegs.slice().sort((a, b) => a.xa - b.xa);
+  const i = Math.max(0, ss.findIndex(s => xm >= s.xa - 1e-12 && xm <= s.xb + 1e-12));
+  return { s: ss[i], n: i + 1 };
+}
+const _eKU = () => aUnitForce + '/' + aUnitLen;
+const _eK = k => aFfromSI(k * aLtoSI(1));          // N/m → unidad de fuerza / unidad de longitud
+const _eSig = () => { try { const d = aGetProjectData(); return JSON.stringify([d.ejes, d.units]); } catch (e) { return null; } };
+const E_MALLA = mallaCrear({
+  p: 'e', mobP: 'a', modId: 'moduleAxial', slope: 2,
+  xf: v => aLfromSI(v), xu: () => aUnitLen,
+  data: () => (aCurSub === 'ejes' ? eLastSolveData : null),
+  sig: _eSig,
+  sigNoN: () => { try { const d = aGetProjectData(); delete d.ejes.n; return JSON.stringify([d.ejes, d.units]); } catch (e) { return null; } },
+  getN: () => eGetN(), nSegs: () => eSegs.length,
+  forced: eDiscForced,
+  forcedTxt: 'extremo, unión entre segmentos, carga puntual, borde de carga repartida o térmica',
+  stripNote: 'alto ∝ √A',
+  stripH: e => { const d = eLastSolveData, m = Math.max(...d.Ae_arr); return m > 0 ? Math.sqrt(d.Ae_arr[e] / m) : 1; },
+  meshNote: 'Entre los nodos obligatorios, los elementos se reparten según la longitud (≈ elementos/segmento × segmentos). Cada elemento es una barra de EA constante (lineal): u es la incógnita en sus nodos; N, σ y ε se dan en sus dos extremos. En un tramo de sección variable, EA es la del centro del elemento. Tocá un elemento del esquema, de un gráfico o de la tabla.',
+  convNote: 'Resuelve la misma pieza con mallas cada vez más finas y muestra cuánto cambian |u| máx, |σ| máx y la reacción en A (o en B si A está libre). La referencia es la malla más fina.',
+  exactNote: 'Los resultados no dependen de la malla: con EA constante en cada tramo, el elemento lineal da u exacto en los nodos y N, σ exactos en los extremos de cada elemento. Afinar la malla cambia algo solo en tramos de sección variable.',
+  convHint: 'Con sección variable, EA de cada elemento es la del centro: si al duplicar n el error baja a la cuarta parte, la convergencia es de orden 2.',
+  elem: e => {
+    const d = eLastSolveData, g = _eDiscSeg(e), le = d.X[e + 1] - d.X[e], EA = d.EAe[e];
+    const sm = g.s ? eSegSummary(g.s) : { name: '' };
+    return [['Sección', `S${g.n} · ${_mEsc(sm.name)}`], ['Rigidez EA', `${_mFmt(aFfromSI(EA))} ${aUnitForce}`], ['k = EA / l<sub>e</sub>', `${_mFmt(_eK(EA / le))} ${_eKU()}`]];
+  },
+  ends: e => {
+    const d = eLastSolveData, t = d.ends;
+    return [['u', 'var(--purple)', t.uL[e] * 1e3, t.uR[e] * 1e3, 'mm'],
+      ['N', 'var(--blue)', aFfromSI(t.NL[e]), aFfromSI(t.NR[e]), aUnitForce],
+      ['σ', 'var(--red)', aStressFromSI(t.sL[e]), aStressFromSI(t.sR[e]), aStressLbl()],
+      ['ε', 'var(--teal)', t.eL[e] * 1e6, t.eR[e] * 1e6, 'µε']];
+  },
+  head: () => [['e', ''], ['nodos', ''], ['x<sub>i</sub>', aUnitLen], ['x<sub>j</sub>', aUnitLen], ['l<sub>e</sub>', aUnitLen], ['EA', aUnitForce],
+    ['u<sub>i</sub>', 'mm'], ['u<sub>j</sub>', 'mm'], ['N<sub>i</sub>', aUnitForce], ['N<sub>j</sub>', aUnitForce], ['σ<sub>i</sub>', aStressLbl()], ['σ<sub>j</sub>', aStressLbl()]],
+  row: e => {
+    const d = eLastSolveData, t = d.ends;
+    return [e + 1, `${e + 1}–${e + 2}`, aLfromSI(d.X[e]), aLfromSI(d.X[e + 1]), aLfromSI(d.X[e + 1] - d.X[e]), aFfromSI(d.EAe[e]),
+      t.uL[e] * 1e3, t.uR[e] * 1e3, aFfromSI(t.NL[e]), aFfromSI(t.NR[e]), aStressFromSI(t.sL[e]), aStressFromSI(t.sR[e])];
+  },
+  csvName: 'malla_axial.csv', csvConv: 'convergencia_axial.csv',
+  csvHead: () => ['elemento', 'nodos', `x_i [${aUnitLen}]`, `x_j [${aUnitLen}]`, `le [${aUnitLen}]`, `EA [${aUnitForce}]`, 'u_i [mm]', 'u_j [mm]',
+    `N_i [${aUnitForce}]`, `N_j [${aUnitForce}]`, `sigma_i [${aStressLbl()}]`, `sigma_j [${aStressLbl()}]`],
+  charts: () => eCharts,
+  chartIds: ['ecN', 'ecU', 'ecSig', 'ecEps'],
+  pointIds: ['ecN', 'ecSig', 'ecEps'],
+  fineIds: ['ecU', 'ecN', 'ecSig'],
+  core: n => { const c = eSolve({ headless: true, n }); return c || { err: eHeadlessErr || 'No se pudo resolver.' }; },
+  fineSeries: (id, c) => {
+    const t = c.ends, pts = [];
+    if (id === 'ecU') t.uPts.forEach(q => pts.push({ x: q.x, y: q.y * 1e3 }));
+    else for (let e = 0; e < c.nEl; e++) {
+      const a = id === 'ecN' ? aFfromSI(t.NL[e]) : aStressFromSI(t.sL[e]), b = id === 'ecN' ? aFfromSI(t.NR[e]) : aStressFromSI(t.sR[e]);
+      pts.push({ x: c.X[e], y: a }, { x: c.X[e + 1], y: b });
+    }
+    return pts;
+  },
+  conv: [
+    { k: 'u', lab: '|u| máx', csv: 'u_max', unit: () => 'mm', val: c => Math.max(...c.ends.uPts.map(q => Math.abs(q.y))), show: v => v * 1e3, col: 'purple', plot: true },
+    { k: 's', lab: '|σ| máx', csv: 'sigma_max', unit: () => aStressLbl(), val: c => Math.max(...c.ends.sL.map(Math.abs), ...c.ends.sR.map(Math.abs)), show: v => aStressFromSI(v), col: 'red', plot: true },
+    { k: 'R', lab: 'R', csv: 'R', unit: () => aUnitForce, val: c => (c.reacA !== null && c.reacA !== undefined ? c.reacA : (c.reacB || 0)), show: v => aFfromSI(v), col: 'blue', plot: false },
+  ],
+  redraw: () => { if (aCurSub === 'ejes' && eLastSolveData) eDrawDiagram(); },
+  onSelect: e => { try { eDrawSectionAt(e); } catch (err) { console.warn(err); } },
+});

@@ -75,7 +75,7 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
 
   const chart = new DGChart(document.getElementById(id), {
     type:'line',
-    data:{datasets:[{data:labels.map((x,i)=>({x:+x,y:data[i]})),borderColor:color,backgroundColor:color+'14',fill:true,tension:stepped?0:tension,pointRadius:0,pointHoverRadius:4,pointHitRadius:12,borderWidth:1.5,stepped:stepped||false}]},
+    data:{datasets:[{data:labels.map((x,i)=>({x:+x,y:data[i]})),borderColor:color,backgroundColor:color+'14',fill:true,tension:stepped?0:tension,pointRadius:()=>F_MALLA.pointR(id),pointBackgroundColor:TH.c('bg2'),pointBorderColor:color,pointBorderWidth:1.4,pointHoverRadius:4,pointHitRadius:12,borderWidth:1.5,stepped:stepped||false}]},
     options:{responsive:true,maintainAspectRatio:false,animation:{duration:280},interaction:{mode:'nearest',intersect:false},layout:{padLeft:fChartPad[0],padRight:fChartPad[1]},
       onClick:(evt,elements,ci)=>{
         // Wrapped so a redraw error can't bubble through the Chart.js CDN bundle
@@ -84,6 +84,7 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
           const pts=ci.getElementsAtEventForMode(evt,'nearest',{intersect:false},true);
           if(pts.length){
             fSelectedPoints[id]=pts[0].index;
+            if (F_MALLA.on) F_MALLA.selectX(+labels[pts[0].index], true);   // discretización: elemento que contiene la x tocada
             fLastClickedChart = id;
             if (LECT.f) { const xi = +labels[pts[0].index]; setTimeout(() => lectSet('f', xi, id, true), 0); return; }
             setTimeout(() => {
@@ -103,6 +104,7 @@ function fMkChart(id, labels, data, color, yLbl, stepped, dec, reverseY = false,
   });
   chart._args = [id, labels, data, color, yLbl, stepped, dec, reverseY, tension, includeZero];
   fCharts[id] = chart;
+  if (F_MALLA.on) { F_MALLA.decorate(id, chart); try { chart.update('none'); } catch (e) {} }
 }
 
 // ── ESQUEMA DE LA VIGA (SVG) ───────────────────────────────────
@@ -140,7 +142,7 @@ function fSupportNames() {
   return m;
 }
 
-function fSchemeSVG(W, selX, span) {
+function fSchemeSVG(W, selX, span, noMesh) {
   const L = fGetL() || 1;
   const PAD = fPad(), X0 = span ? span[0] : PAD[0], X1 = span ? span[1] : W - PAD[1];
   const sx = x => X0 + (X1 - X0) * (+x) / L;
@@ -213,6 +215,7 @@ function fSchemeSVG(W, selX, span) {
   });
   // ── viga y cambios de segmento ──
   o.push(`<rect x="${X0}" y="${yb - BH}" width="${(X1 - X0).toFixed(1)}" height="${2 * BH}" fill="${C.beamfill}" stroke="${C.beam}" stroke-width="2"/>`);
+  if (!noMesh) o.push(F_MALLA.overlay(sx, yb - BH, yb + BH));   // discretización: nodos y elemento elegido
   fSegs.forEach(s => { const xb = +s.xb; if (xb > 1e-9 && xb < L - 1e-9) o.push(S.line(sx(xb), yb - BH, sx(xb), yb + BH, C.beam, 1.2)); });
   // ── apoyos ──
   const supInfo = [], yBottom = new Map();   // (no se guarda nada en los objetos de apoyo: irían al archivo)
@@ -846,6 +849,7 @@ function fApplyProjectData(data) {
   if (isUnitKey(_fDeltaRFactor, u.fUnitDeltaR)) fUnitDeltaR = u.fUnitDeltaR;
   fLastSolveData = null;
   Object.keys(fCharts).forEach(k => { if (fCharts[k]) { fCharts[k].destroy(); fCharts[k] = null; } });
+  setTimeout(() => F_MALLA.render(), 0);   // sin resultados: la pestaña Malla se esconde
   fRenderUnitPanel(); fRenderSegs(); fRenderLoads(); fRenderSupports();
   fUpdateUndoUI();
   setTimeout(() => { fDrawSegBar(); drawBeamDiagram(); fSolveUI(); }, 150);
@@ -1275,4 +1279,121 @@ lectInit('f', {
     fReadX = x;
     drawBeamDiagram();
   },
+});
+
+// ── Discretización (malla.js): adaptador de Flexión ──────────────────────────
+function _fNearest(xN, x) { let b = 0; for (let i = 1; i < xN.length; i++) if (Math.abs(xN[i] - x) < Math.abs(xN[b] - x)) b = i; return b; }
+function fDiscForced(xN) {
+  const n = xN.length - 1, L = xN[n], out = new Map();
+  const add = (x, lab, why) => {
+    const i = _fNearest(xN, +x || 0);
+    if (Math.abs(xN[i] - (+x || 0)) > 1e-7 * Math.max(1, L)) return;
+    if (!out.has(i)) out.set(i, []);
+    const arr = out.get(i); if (!arr.some(a => a.lab === lab)) arr.push({ lab, why });
+  };
+  const names = fSupportNames();
+  fSupports.forEach(s => add(s.x, names.get(s.id) || '?', 'apoyo'));
+  const ss = fSegs.slice().sort((a, b) => a.xa - b.xa);
+  for (let i = 1; i < ss.length; i++) add(ss[i].xa, `S${i}|S${i + 1}`, 'cambio de sección');
+  const k = {};
+  fLoads.forEach(l => {
+    const tag = { pun: 'P', mom: 'C', axial: 'N', dis: 'q', tri: 'q', pol: 'q', temp: 'ΔT' }[l.tipo] || 'q';
+    k[tag] = (k[tag] || 0) + 1;
+    const lab = tag + _mSub(k[tag]);
+    if (l.x !== undefined && l.x !== null && l.xa === undefined) add(l.x, lab, 'carga puntual');
+    else { add(Math.max(0, +l.xa || 0), lab, 'borde de carga'); add(Math.min(L, l.xb !== undefined ? +l.xb : L), lab, 'borde de carga'); }
+  });
+  return out;
+}
+function _fDiscSeg(e) {
+  const d = fLastSolveData, xm = (d.xN[e] + d.xN[e + 1]) / 2;
+  const ss = fSegs.slice().sort((a, b) => a.xa - b.xa);
+  const i = Math.max(0, ss.findIndex(s => xm >= s.xa - 1e-12 && xm <= s.xb + 1e-12));
+  return { s: ss[i], n: i + 1 };
+}
+// |v| máx de la solución de elementos finitos: dentro de cada elemento, la cúbica de Hermite con v y θ de sus
+// nodos (sin esto el máximo salta según caiga o no un nodo cerca de él)
+function fDiscVmax(c) {
+  let m = 0;
+  for (let e = 0; e < c.nEl; e++) {
+    const le = c.xN[e + 1] - c.xN[e], vi = c.v_nodes[e], vj = c.v_nodes[e + 1], ti = c.th_nodes[e] * le, tj = c.th_nodes[e + 1] * le;
+    const a1 = ti, a2 = -3 * vi - 2 * ti + 3 * vj - tj, a3 = 2 * vi + ti - 2 * vj + tj;
+    const v = t => vi + a1 * t + a2 * t * t + a3 * t * t * t;
+    m = Math.max(m, Math.abs(vi), Math.abs(vj));
+    const A = 3 * a3, B = 2 * a2, C = a1;            // v'(ξ) = A ξ² + B ξ + C
+    const roots = Math.abs(A) > 1e-300 ? (() => { const D = B * B - 4 * A * C; return D < 0 ? [] : [(-B + Math.sqrt(D)) / (2 * A), (-B - Math.sqrt(D)) / (2 * A)]; })()
+      : Math.abs(B) > 1e-300 ? [-C / B] : [];
+    roots.forEach(t => { if (t > 0 && t < 1) m = Math.max(m, Math.abs(v(t))); });
+  }
+  return m;
+}
+// Resumen de un cálculo para la convergencia: |v| máx, |M| máx y la reacción vertical del primer apoyo
+function _fConvR(c) {
+  const sp = fSupports.slice().sort((a, b) => a.x - b.x)[0];
+  return sp ? (c.reactions[2 * _fNearest(c.xN, +sp.x)] || 0) : 0;
+}
+const F_MALLA = mallaCrear({
+  p: 'f', mobP: 'f', modId: 'moduleFlexion', slope: 4,
+  xf: v => fSpanFromSI(v), xu: () => fUnitSpan,
+  data: () => fLastSolveData,
+  sig: () => { try { return JSON.stringify(fGetProjectData()); } catch (e) { return null; } },
+  sigNoN: () => { try { const d = fGetProjectData(); delete d.n; return JSON.stringify(d); } catch (e) { return null; } },
+  getN: () => fGetN(), nSegs: () => fSegs.length,
+  forced: fDiscForced,
+  forcedTxt: 'apoyo, carga puntual o par, borde de carga repartida o térmica, cambio de sección',
+  stripNote: 'alto ∝ ∛EI',
+  stripH: e => { const d = fLastSolveData, m = Math.max(...d.EIe); return m > 0 ? Math.cbrt(d.EIe[e] / m) : 1; },
+  meshNote: 'Entre los nodos obligatorios, los elementos se reparten según la longitud (≈ elementos/segmento × segmentos). Cada elemento es una viga de Euler-Bernoulli con EI constante (cúbica de Hermite): v y θ son incógnitas en sus nodos; V y M salen del equilibrio, exactos en cualquier x. Tocá un elemento del esquema, de un gráfico o de la tabla.',
+  convNote: 'Resuelve la misma viga con mallas cada vez más finas y muestra cuánto cambian |v| máx (dentro de cada elemento, con su cúbica de Hermite), |M| máx y la reacción del primer apoyo. La referencia es la malla más fina.',
+  exactNote: 'Los resultados no dependen de la malla: con EI constante en cada tramo, el elemento de viga da v y θ exactos en los nodos, y V y M salen del equilibrio. Afinar la malla cambia v(x) entre nodos (la cúbica del elemento se acerca a la elástica real), una q(x) que no es un polinomio o una viga con E distinto a tracción y a compresión.',
+  convHint: 'M y las reacciones no cambian con la malla salvo con E_t ≠ E_c (EI secante por elemento) o una q(x) que no es un polinomio; v máx sí, porque entre nodos v es la cúbica del elemento. Si al duplicar n el error baja 16 veces, la convergencia es de orden 4.',
+  elem: e => {
+    const d = fLastSolveData, g = _fDiscSeg(e), le = d.xN[e + 1] - d.xN[e], EI = d.EIe[e];
+    const sm = g.s ? fSegSummary(g.s) : { name: '', det: '' };
+    const EIu = fForceLabel() + '·m²';
+    return [['Sección', `S${g.n} · ${_mEsc(sm.name)}`], ['Rigidez EI' + (g.s && BM.on(g.s) ? ' (secante)' : ''), `${_mFmt(fForceFromSI(EI))} ${EIu}`],
+      ['12EI / l<sub>e</sub>³', `${_mFmt(fForceFromSI(12 * EI / le ** 3))} ${fForceLabel()}/m`], ['4EI / l<sub>e</sub>', `${_mFmt(fMomentFromSI(4 * EI / le))} ${fMomentLabel()}/rad`]];
+  },
+  ends: e => {
+    const d = fLastSolveData;
+    return [['v', 'var(--purple)', fDeflFromSI(d.v_nodes[e]), fDeflFromSI(d.v_nodes[e + 1]), fDeflLabel()],
+      ['θ', 'var(--green)', d.th_nodes[e] * 1000, d.th_nodes[e + 1] * 1000, 'mrad'],
+      ['V', 'var(--red)', fForceFromSI(d.V_right[e]), fForceFromSI(d.V_left[e + 1]), fForceLabel()],
+      ['M', 'var(--blue)', fMomentFromSI(d.M_R[e]), fMomentFromSI(d.M_L[e + 1]), fMomentLabel()]];
+  },
+  head: () => [['e', ''], ['nodos', ''], ['x<sub>i</sub>', fUnitSpan], ['x<sub>j</sub>', fUnitSpan], ['l<sub>e</sub>', fUnitSpan], ['EI', fForceLabel() + '·m²'],
+    ['v<sub>i</sub>', fDeflLabel()], ['v<sub>j</sub>', fDeflLabel()], ['θ<sub>i</sub>', 'mrad'], ['θ<sub>j</sub>', 'mrad'],
+    ['V<sub>i</sub>', fForceLabel()], ['V<sub>j</sub>', fForceLabel()], ['M<sub>i</sub>', fMomentLabel()], ['M<sub>j</sub>', fMomentLabel()]],
+  row: e => {
+    const d = fLastSolveData;
+    return [e + 1, `${e + 1}–${e + 2}`, fSpanFromSI(d.xN[e]), fSpanFromSI(d.xN[e + 1]), fSpanFromSI(d.xN[e + 1] - d.xN[e]), fForceFromSI(d.EIe[e]),
+      fDeflFromSI(d.v_nodes[e]), fDeflFromSI(d.v_nodes[e + 1]), d.th_nodes[e] * 1000, d.th_nodes[e + 1] * 1000,
+      fForceFromSI(d.V_right[e]), fForceFromSI(d.V_left[e + 1]), fMomentFromSI(d.M_R[e]), fMomentFromSI(d.M_L[e + 1])];
+  },
+  csvName: 'malla_flexion.csv', csvConv: 'convergencia_flexion.csv',
+  csvHead: () => ['elemento', 'nodos', `x_i [${fUnitSpan}]`, `x_j [${fUnitSpan}]`, `le [${fUnitSpan}]`, `EI [${fForceLabel()}·m²]`, `v_i [${fDeflLabel()}]`, `v_j [${fDeflLabel()}]`,
+    'theta_i [mrad]', 'theta_j [mrad]', `V_i [${fForceLabel()}]`, `V_j [${fForceLabel()}]`, `M_i [${fMomentLabel()}]`, `M_j [${fMomentLabel()}]`],
+  charts: () => fCharts,
+  chartIds: ['fcV', 'fcTheta', 'fcM', 'fcV2', 'fcSig', 'fcTau', 'fcQ', 'fcN'],
+  pointIds: ['fcV', 'fcTheta', 'fcSig'],
+  fineIds: ['fcV', 'fcTheta', 'fcM', 'fcV2'],
+  core: n => { try { const c = fSolve({ headless: true, n }); return c || { err: fHeadlessErr || 'No se pudo resolver.' }; } finally { _fSecCache = null; } },
+  fineSeries: (id, c) => {
+    const pts = [];
+    if (id === 'fcV') for (let i = 0; i <= c.nEl; i++) pts.push({ x: c.xN[i], y: fDeflFromSI(c.v_nodes[i]) });
+    else if (id === 'fcTheta') for (let i = 0; i <= c.nEl; i++) pts.push({ x: c.xN[i], y: c.th_nodes[i] * 1000 });
+    else if (id === 'fcV2') for (let e = 0; e < c.nEl; e++) pts.push({ x: c.xN[e], y: fForceFromSI(c.V_right[e]) }, { x: c.xN[e + 1], y: fForceFromSI(c.V_left[e + 1]) });
+    else if (id === 'fcM') for (let e = 0; e < c.nEl; e++) {
+      pts.push({ x: c.xN[e], y: fMomentFromSI(c.M_R[e]) });
+      c.M_ext.filter(q => q.e === e).forEach(q => pts.push({ x: q.x, y: fMomentFromSI(q.M) }));
+      pts.push({ x: c.xN[e + 1], y: fMomentFromSI(c.M_L[e + 1]) });
+    }
+    return pts;
+  },
+  conv: [
+    { k: 'v', lab: '|v| máx', csv: 'v_max', unit: () => fDeflLabel(), val: fDiscVmax, show: v => fDeflFromSI(v), col: 'purple', plot: true },
+    { k: 'M', lab: '|M| máx', csv: 'M_max', unit: () => fMomentLabel(), val: c => Math.max(...Array.from(c.M_L).map(Math.abs), ...Array.from(c.M_R).map(Math.abs), ...c.M_ext.map(q => Math.abs(q.M))), show: v => fMomentFromSI(v), col: 'blue', plot: true },
+    { k: 'R', lab: 'R del 1.er apoyo', csv: 'R_1', unit: () => fForceLabel(), val: _fConvR, show: v => fForceFromSI(v), col: 'red', plot: false },
+  ],
+  redraw: () => { if (fLastSolveData) drawBeamDiagram(); },
 });

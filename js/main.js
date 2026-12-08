@@ -307,7 +307,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = 
 const MOB_MOD = { t: 'moduleTorsion', f: 'moduleFlexion', a: 'moduleAxial' };
 function isMobileW() { return window.matchMedia('(max-width: 860px)').matches; }
 function mobHasData(p) { return p === 't' ? !!lastSolveData : p === 'f' ? !!fLastSolveData : p === 'a' ? !!(aCurSub === 'ejes' ? eLastSolveData : bLastSolveData) : false; }
-// Torsión tiene una tercera pestaña, Malla (solo con Discretización prendida): muestra la tarjeta de la
+// Torsión, Flexión y Axial · Ejes tienen una tercera pestaña, Malla (solo con Discretización prendida): muestra la tarjeta de la
 // malla (esquema de elementos, elemento elegido, tabla y convergencia), que sale de Resultados.
 function mobTab(p, t) {
   const m = document.getElementById(MOB_MOD[p]);
@@ -325,6 +325,7 @@ function mobTab(p, t) {
     if (window.scrollY > top) window.scrollTo(0, top);
     if (res && mobHasData(p)) requestAnimationFrame(() => {
       if (p === 't') { if (malla) { tDiscDrawMesh(); tConvDraw(); } else drawShaftDiagram(); }
+      else if (malla) { const M = MALLA[p === 'a' ? 'e' : p]; if (M) { M.drawMesh(); M.convDraw(); } }
       else if (p === 'f') drawBeamDiagram(); else if (p === 'a') aOnResize();
     });
   }

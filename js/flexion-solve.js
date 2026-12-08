@@ -128,30 +128,36 @@ function fValidate(L) {
   return '';
 }
 
-function fSolve() {
-  fShowErr('');
+// opts.headless: resuelve sin tocar la pantalla ni fLastSolveData y devuelve los resultados (o null con el
+// mensaje en fHeadlessErr); opts.n: elementos por segmento (estudio de convergencia y malla fina).
+let fHeadlessErr = '';
+function fSolve(opts) {
+  const H = !!(opts && opts.headless);
+  const _err = m => { if (H) fHeadlessErr = m; else fShowErr(m); };
+  fHeadlessErr = '';
+  if (!H) fShowErr('');
   _fSecCache = new Map();   // activate per-solve cache; cleared after solve
-  const L = fGetL(), nps = fGetN();
+  const L = fGetL(), nps = (opts && opts.n) || fGetN();
 
-  if (!L||L<=0)          { fShowErr('Longitud inválida.'); return; }
-  if (!fSegs.length)     { fShowErr('Definí al menos un segmento.'); return; }
-  if (!fSupports.length) { fShowErr('Agregá al menos un apoyo.'); return; }
+  if (!L||L<=0)          { _err('Longitud inválida.'); return; }
+  if (!fSegs.length)     { _err('Definí al menos un segmento.'); return; }
+  if (!fSupports.length) { _err('Agregá al menos un apoyo.'); return; }
   // Desplazamiento impuesto en un apoyo (asentamiento, giro, tensor acortado): también carga la viga
   const hasImposed = fSupports.some(sp => Math.abs(+sp.deltaV || 0) > 1e-14 || Math.abs(+sp.deltaTheta || 0) > 1e-14);
-  if (!fLoads.length && !hasImposed) { fShowErr('Agregá al menos una carga o un desplazamiento impuesto en un apoyo.'); return; }
+  if (!fLoads.length && !hasImposed) { _err('Agregá al menos una carga o un desplazamiento impuesto en un apoyo.'); return; }
 
   fNormalizeSegs();
   for (let i=0;i<fSegs.length;i++) {
-    if (fSegs[i].xb<=fSegs[i].xa) { fShowErr(`Segmento ${i+1} con longitud inválida.`); return; }
+    if (fSegs[i].xb<=fSegs[i].xa) { _err(`Segmento ${i+1} con longitud inválida.`); return; }
   }
 
-  { const vErr = fValidate(L); if (vErr) { fShowErr(vErr); return; } }
+  { const vErr = fValidate(L); if (vErr) { _err(vErr); return; } }
 
   // Validate section stiffness
   for (let i=0;i<fSegs.length;i++) {
     const EI = fGetEI2(fSegs[i]);
     if (!isFinite(EI) || EI <= 0) {
-      fShowErr(`Segmento ${i+1}: rigidez EI inválida. Verificá el módulo E y las dimensiones de la sección.`);
+      _err(`Segmento ${i+1}: rigidez EI inválida. Verificá el módulo E y las dimensiones de la sección.`);
       return;
     }
   }
@@ -160,7 +166,7 @@ function fSolve() {
   for (const l of fLoads) {
     if (l.tipo==='pol') {
       const v = evalExpr(l.expr, L/2, L);
-      if (isNaN(v)) { fShowErr(`Expresión inválida: "${l.expr}"`); return; }
+      if (isNaN(v)) { _err(`Expresión inválida: "${l.expr}"`); return; }
     }
   }
   const hasNonZeroLoad = hasImposed || fLoads.some(l => {
@@ -173,7 +179,7 @@ function fSolve() {
   });
   if (!hasNonZeroLoad) {
     const tempUnif = fLoads.some(l => l.tipo === 'temp' && Math.abs((+l.T_inf || 0) - (+l.T_sup || 0)) <= 1e-14 && Math.abs(+l.T_sup || 0) > 1e-14);
-    fShowErr(tempUnif
+    _err(tempUnif
       ? 'Con la misma temperatura arriba y abajo la viga no se flexiona. El esfuerzo axial por temperatura no se calcula en Flexión: usá Axial · Ejes.'
       : 'Todas las cargas tienen valor cero. Ingresá al menos una carga distinta de cero.');
     return;
@@ -214,7 +220,7 @@ function fSolve() {
 
   // ── Axial (antes de la flexión: con E_t ≠ E_c la rigidez a flexión depende de N) ──
   if (fSegs.some(BM.on) && fSupports.filter(sp => sp.restrictU).length > 1) {
-    fShowErr('Con E de tracción distinto al de compresión, u = 0 tiene que estar en un solo apoyo: el eje neutro no coincide con el eje de la viga y, con los dos extremos fijos en x, la flexión produce una fuerza axial que esta versión no calcula.');
+    _err('Con E de tracción distinto al de compresión, u = 0 tiene que estar en un solo apoyo: el eje neutro no coincide con el eje de la viga y, con los dos extremos fijos en x, la flexión produce una fuerza axial que esta versión no calcula.');
     return;
   }
   // Pre-declare axial results (populated by axial solver below, before first use)
@@ -224,7 +230,7 @@ function fSolve() {
   const hasRestrictU  = fSupports.some(s => s.restrictU);
 
   if (hasAxialLoads && !hasRestrictU) {
-    fShowErr('Sistema axial inestable: activá «↔ u = 0» en al menos un apoyo para equilibrar las cargas axiales.');
+    _err('Sistema axial inestable: activá «↔ u = 0» en al menos un apoyo para equilibrar las cargas axiales.');
     return;
   }
 
@@ -391,7 +397,7 @@ function fSolve() {
     const prescribedBCs = [..._bcMap.entries()].map(([dof, val]) => ({ dof, val }));
     const fixedDofs = prescribedBCs.map(p => p.dof).sort((a, b) => a - b);
     if (!fixedDofs.length && !rawSprings.length) {
-      fShowErr('Los apoyos no restringen ningún DOF. Activá al menos una restricción.');
+      _err('Los apoyos no restringen ningún DOF. Activá al menos una restricción.');
       return null;
     }
 
@@ -417,18 +423,18 @@ function fSolve() {
     const u_vec = bandedSolve(bw, KBf, Ff);
     if (!u_vec) {
       if (fixedDofs.length < 2 && rawSprings.length === 0)
-        fShowErr('Estructura inestable: la viga necesita al menos 2 restricciones rígidas para eliminar los modos de cuerpo rígido (traslación y rotación).');
+        _err('Estructura inestable: la viga necesita al menos 2 restricciones rígidas para eliminar los modos de cuerpo rígido (traslación y rotación).');
       else if (fixedDofs.length === 0 && rawSprings.length > 0)
-        fShowErr('Estructura apoyada solo en resortes: la rigidez combinada es insuficiente. Aumentá las constantes de resorte o agregá un apoyo rígido.');
+        _err('Estructura apoyada solo en resortes: la rigidez combinada es insuficiente. Aumentá las constantes de resorte o agregá un apoyo rígido.');
       else
-        fShowErr('Estructura inestable o mal condicionada. Verificá que los apoyos estén dentro de la viga y no haya segmentos superpuestos.');
+        _err('Estructura inestable o mal condicionada. Verificá que los apoyos estén dentro de la viga y no haya segmentos superpuestos.');
       return null;
     }
 
     // Post-solve sanity check: catch near-singular (extreme or NaN displacements)
     const maxDefl = u_vec.reduce((m, v, i) => i%2===0 ? Math.max(m, Math.abs(v)) : m, 0);
     if (!isFinite(maxDefl) || maxDefl > 1e5) {
-      fShowErr('Resultado inválido: deflexión extrema detectada (posible mecanismo). Verificá que la viga tenga restricciones suficientes en ambos extremos.');
+      _err('Resultado inválido: deflexión extrema detectada (posible mecanismo). Verificá que la viga tenga restricciones suficientes en ambos extremos.');
       return null;
     }
 
@@ -731,8 +737,10 @@ function fSolve() {
   const NMax        = Math.max(...Array.from(N_elem_arr).map(Math.abs));
 
   // Store results
-  fLastSolveData = { v_nodes, th_nodes, M_nodes, M_L, M_R, M_ext, V_nodes, M_elem, EIe, le, nEl, L, reactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, sigExt, tau_max_elem, xN: Float64Array.from(xN), xMMax, bimIter, bimConv };
-  if (!bimConv) fShowErr('Advertencia: con E de tracción distinto al de compresión el cálculo no terminó de converger (60 pasos). Revisá los resultados o probá con más elementos.');
+  const _data = { v_nodes, th_nodes, M_nodes, M_L, M_R, M_ext, V_nodes, M_elem, EIe, le, nEl, L, reactions, fixedDofs, rawSprings, N_elem_arr, V_right, V_left, sigma_crit_nodes, sigExt, tau_max_elem, xN: Float64Array.from(xN), xMMax, bimIter, bimConv };
+  if (H) { _fSecCache = null; return _data; }
+  fLastSolveData = _data;
+  if (!bimConv) _err('Advertencia: con E de tracción distinto al de compresión el cálculo no terminó de converger (60 pasos). Revisá los resultados o probá con más elementos.');
   fSolvedSnap = fSnapState();
 
   // Show results
@@ -783,6 +791,7 @@ function fSolve() {
   fRenderSummary({ reactions, axialReactions, xN, nEl, L, xs_m, M_data, MMaxVal, xMMax, v_nodes, th_nodes,
                    V_left, V_right, sigma_crit_nodes, sigExt, tau_max_elem, N_elem_arr });
   fApplyShow();
+  F_MALLA.afterSolve(fElemAt(xMMax));   // discretización (malla.js): elemento del |M| máx
 
   _fSecCache = null;   // release solve cache so interactive features recompute freely
 

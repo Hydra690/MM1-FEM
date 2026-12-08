@@ -16,11 +16,13 @@ To syntax-check a JS file without running it:
 ```
 node --check js/shared.js
 node --check js/torsion.js
+node --check js/malla.js
+node --check js/flexion-bimod.js
 node --check js/flexion-model.js
 node --check js/flexion-solve.js
 node --check js/flexion-view.js
 # Battery of course exercises with references: tests/bateria/*.json (see tests/bateria/README.md)
-# All checks in the browser: tests/correr.html (cases and tolerances in tests/casos.js; must stay all OK (144 checks, dic-2026))
+# All checks in the browser: tests/correr.html (cases and tolerances in tests/casos.js; must stay all OK (173 checks, dic-2026))
 node --check js/axial.js
 node --check js/main.js
 ```
@@ -29,7 +31,7 @@ Note: the manual screenshots are `assets/manual/*.jpg` (lazy-loaded), and the A4
 
 ## Architecture
 
-Single-page app, three switchable modules (Torsión / Flexión / Axial), loaded via plain `<script>` tags in `index.html`. Script load order matters: `theme.js` (in `<head>`) → `draw.js` → `shared.js` → `torsion.js` → `seccion-geom.js` → `seccion-plantillas.js` → `flexion-bimod.js` → `flexion-model.js` → `flexion-solve.js` → `flexion-view.js` → `axial.js` → `lamina.js` → `ejemplos.js` → `seccion.js` → `main.js`.
+Single-page app, three switchable modules (Torsión / Flexión / Axial), loaded via plain `<script>` tags in `index.html`. Script load order matters: `theme.js` (in `<head>`) → `draw.js` → `shared.js` → `torsion.js` → `seccion-geom.js` → `seccion-plantillas.js` → `malla.js` → `flexion-bimod.js` → `flexion-model.js` → `flexion-solve.js` → `flexion-view.js` → `axial.js` → `lamina.js` → `ejemplos.js` → `seccion.js` → `main.js`.
 
 ```
 index.html         Layout for all three modules, all DOM. ~900 lines.
@@ -49,6 +51,7 @@ js/shared.js       Cross-module utilities: parseSci, evalExpr, luSolve, bandedSo
                    sciField, downloadText/toCSV, lsSave/Load, share-link, createUndoManager, exportResultsPNG.
 js/torsion.js      Torsion FEM module. Global state: segs[], loads[], charts{}, lastSolveData.
 js/flexion-model.js Flexion state/undo/units/supports/segments/sections/loads. State: fSegs[], fLoads[], fSupports[].
+js/malla.js         Mesh view for Flexión and Axial · Ejes (same behaviour as Torsión's tDisc*): mallaCrear(cfg) builds the switch logic, mesh SVG, selected element, element table + CSV, fine-mesh overlay, convergence study (n = 1…80, log–log plot, CSV) and the overlay on the module scheme from an adapter; registry MALLA.f / MALLA.e; adapters F_MALLA (end of flexion-view.js) and E_MALLA (end of axial.js).
 js/flexion-bimod.js BM: sections with E_t ≠ E_c (simple types with s.Ec > 0): BM.on, BM.pure(s,sgn) (neutral axis, EI by sign of M), BM.state(s,N,M) (ε = a − κy, σ at the fibres), BM.scan (Q*/b on the transformed section, E ref. E_t). No DOM; `module.exports` for node tests.
 js/flexion-solve.js Flexion FEM solver: fElemK, fSolveUI, fSolve.
 js/flexion-view.js  Flexion charts, canvas diagrams, section viewer, fInit, save/load/share/export.
@@ -192,7 +195,7 @@ All result diagrams are `DGChart` (js/draw.js) drawn into `<div class="dg-host">
 
 ### Phone tabs (shared, main.js)
 
-Modules with class `has-mob` get Datos / Resultados tabs: `mobTab(p, t)`, `updateMobBar(p)`, `isMobileW()` (ids `<p>MobTabD`, `<p>MobTabR`, `<p>MobBar`, `<p>MobMax`). Flexion's `fMobTab` / `fUpdateMobBar` are thin wrappers. Torsión has a third tab, **Malla** (`#tMobTabM`, `mobTab('t','malla')`, class `mob-malla`), shown only while Discretización is on (`tDiscRender`); it shows `#tDiscCard` alone, and Resultados then leaves that card out (CSS in the 860 px block). Turning the mesh off while on that tab goes back to Resultados.
+Modules with class `has-mob` get Datos / Resultados tabs: `mobTab(p, t)`, `updateMobBar(p)`, `isMobileW()` (ids `<p>MobTabD`, `<p>MobTabR`, `<p>MobBar`, `<p>MobMax`). Flexion's `fMobTab` / `fUpdateMobBar` are thin wrappers. Torsión, Flexión and Axial (Ejes only) have a third tab, **Malla** (`#tMobTabM`, `#fMobTabM`, `#aMobTabM`; for f/e shown by `MALLA.*.render()`; `mobTab('t','malla')`, class `mob-malla`), shown only while Discretización is on (`tDiscRender`); it shows `#tDiscCard` alone, and Resultados then leaves that card out (CSS in the 860 px block). Turning the mesh off while on that tab goes back to Resultados.
 
 ### Diagram full screen (draw.js)
 

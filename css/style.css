@@ -1858,6 +1858,13 @@ table.maxv td.num{ font-family:var(--mono); font-size:13.5px; color:var(--txt); 
   #moduleTorsion.mob-res:not(.mob-malla) #tDiscCard{ display:none !important; }
   #moduleTorsion.mob-malla #resPanel > :not(#resContent),
   #moduleTorsion.mob-malla #resContent > :not(#tDiscCard){ display:none !important; }
+  #moduleFlexion.mob-res:not(.mob-malla) #fDiscCard{ display:none !important; }
+  #moduleFlexion.mob-malla #fResPanel > :not(#flexResContent),
+  #moduleFlexion.mob-malla #flexResContent > :not(#fDiscCard){ display:none !important; }
+  #moduleAxial.mob-res:not(.mob-malla) #eDiscCard{ display:none !important; }
+  #moduleAxial.mob-malla #aResPanel > :not(#aResContent),
+  #moduleAxial.mob-malla #aResContent > :not(#aEjesRes),
+  #moduleAxial.mob-malla #aEjesRes > :not(#eDiscCard){ display:none !important; }
   .main.has-mob .mob-bar:not([hidden]){ display:flex; align-items:center; justify-content:space-between; gap:10px; position:fixed; left:0; right:0; bottom:0; z-index:30;
     padding:10px 14px calc(10px + env(safe-area-inset-bottom)); background:var(--bg2); border-top:1px solid var(--brd2); box-shadow:0 -6px 20px rgba(var(--shadow-rgb),.25); }
   .main.has-mob .mob-bar [id$="MobMax"]{ font-family:var(--mono); font-size:15px; color:var(--txt); }
@@ -2255,3 +2262,4 @@ body.se-open{ overflow:hidden; }
 .se-tpv{ display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 0 2px; border:1px solid var(--brd); border-radius:4px; }
 .se-tpv span{ font-family:var(--mono); font-size:11.5px; color:var(--txt3); }
 .lnk.lnk-neu{ color:var(--txt2); }   /* enlaces de las filas que no borran nada (E_t ≠ E_c, mismo ΔT en todas) */
+.disc-bar{ display:flex; gap:8px 18px; flex-wrap:wrap; align-items:center; margin:0 0 10px; }   /* interruptores de la discretización (Flexión, Ejes) */

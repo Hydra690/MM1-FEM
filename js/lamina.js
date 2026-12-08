@@ -289,7 +289,7 @@ const LAM = (() => {
       nota: 'Convención: <i>V</i> (+) sube en la cara izquierda; <i>M</i> (+) tracciona abajo y se dibuja hacia abajo; <i>θ</i> (+) antihorario; <i>v</i> (+) hacia arriba.',
       charts: () => chartsFrom('#fCharts', [['V', 'fcV2'], ['M', 'fcM'], ['th', 'fcTheta'], ['v', 'fcV'], ['q', 'fcQ'], ['N', 'fcN'], ['tau', 'fcTau'], ['sig', 'fcSig']], fShow),
       pad: () => fChartPad,   // los del último cálculo (más margen con una axial en el extremo derecho)
-      scheme: (W, span) => { const o = fSchemeSVG(W, null, span); return o && o.svg; },
+      scheme: (W, span) => { const o = fSchemeSVG(W, null, span, true); return o && o.svg; },   // sin la malla
     },
     e: {
       name: 'Axial · Ejes', shareMod: 'axial', lect: 'a',
@@ -318,7 +318,7 @@ const LAM = (() => {
       nota: 'Convención: <i>N</i> y <i>σ</i> (+) tracción; <i>u</i> (+) según +x (de A hacia B).',
       charts: () => chartsFrom('#eCharts', [['N', 'ecN'], ['u', 'ecU'], ['sig', 'ecSig'], ['eps', 'ecEps']], eShow),
       pad: () => [E_PAD_L, E_PAD_R],
-      scheme: (W, span) => { let o = null; for (const ex of [0, 22, 44]) { o = eSchemeSVG(W, null, span, ex); if (!eSchemeOverlaps) break; } return o && o.svg; },
+      scheme: (W, span) => { let o = null; for (const ex of [0, 22, 44]) { o = eSchemeSVG(W, null, span, ex, true); if (!eSchemeOverlaps) break; } return o && o.svg; },
     },
     b: {
       name: 'Axial · Barras', shareMod: 'axial', lect: null,
