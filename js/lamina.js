@@ -586,13 +586,14 @@ const LAM = (() => {
     }
 
     // ---------- FIGURA: esquema + diagramas (con la paleta del destino) ----------
-    function figure(x, y, w, hAv, withPins) {
+    // list: los diagramas de esta hoja (por defecto, todos); noSch: sin el esquema (hoja 2)
+    function figure(x, y, w, hAv, withPins, list, noSch) {
       const o = [];
       const [pl, pr] = A.pad ? A.pad() : [60, 40];
       const span = [pl, w - pr];
       const pieces = withPalette(mode, () => {
-        const sch = op.scheme !== false && A.scheme ? A.scheme(w, span) : null;
-        const ch = chs.map(c => ({ c, chart: DGChart.getChart(c.id) })).filter(q => q.chart);
+        const sch = !noSch && op.scheme !== false && A.scheme ? A.scheme(w, span) : null;
+        const ch = (list || chs).map(c => ({ c, chart: DGChart.getChart(c.id) })).filter(q => q.chart);
         return { sch, ch };
       });
       // alto del esquema (natural, se achica si hace falta)
@@ -741,10 +742,14 @@ const LAM = (() => {
       });
       if (rest.length) overflow = { kind: 'tables', tabs: rest };
     } else {
-      const fig = figure(X0, figTop, XW, figH, true);
+      // si con todos los diagramas quedarían más bajos que 66 px (se pisarían con el rótulo), los últimos
+      // pasan a la hoja 2, sin el esquema; en la hoja 1 queda siempre al menos uno
+      let ch1 = chs.slice(), fig = figure(X0, figTop, XW, figH, true, ch1);
+      while (fig.hc < 66 && ch1.length > 1) { ch1 = ch1.slice(0, -1); fig = figure(X0, figTop, XW, figH, true, ch1); }
       p1.push(fig.svg); hcOut = fig.hc;
+      if (ch1.length < chs.length) overflow = { kind: 'charts', charts: chs.slice(ch1.length) };
     }
-    if (pinList.length && !pinsOnP1 && k !== 'b') overflow = { kind: 'pins' };
+    if (pinList.length && !pinsOnP1 && k !== 'b') { overflow = overflow || { kind: 'pins' }; overflow.pins = true; }
     if (secs.length && !secsP1) { overflow = overflow || { kind: 'secs' }; overflow.secs = true; }
     p1.push(rot.svg);
     const npg = overflow ? 2 : 1;
@@ -752,16 +757,23 @@ const LAM = (() => {
     pages.push(p1.join(''));
     // ══════ página 2 ══════
     if (overflow) {
-      const p2 = [frame(), header(2, 2, overflow.kind === 'pins' ? (overflow.secs ? 'PUNTOS DE LECTURA Y SECCIONES' : 'PUNTOS DE LECTURA') : overflow.kind === 'secs' ? 'SECCIONES DIBUJADAS' : 'TABLAS')];
+      const parts = [overflow.charts ? 'CONTINUACIÓN' : '', overflow.pins ? 'PUNTOS DE LECTURA' : '', overflow.secs ? 'SECCIONES' : ''].filter(Boolean);
+      const t2 = overflow.kind === 'tables' ? 'TABLAS' : parts.length === 1 && overflow.secs ? 'SECCIONES DIBUJADAS'
+        : parts.length > 1 ? parts.slice(0, -1).join(', ') + ' Y ' + parts[parts.length - 1] : parts[0];
+      const p2 = [frame(), header(2, 2, t2)];
       let y2 = FR.t + PAD + 36;
-      if (overflow.kind === 'pins') { const pt = pinTable(X0, y2, XW, pinList, false); p2.push(pt.svg); y2 += pt.h + 14; }
+      if (overflow.pins) { const pt = pinTable(X0, y2, XW, pinList, false); p2.push(pt.svg); y2 += pt.h + 14; }
       if (overflow.secs) { const b = blockSecs(X0, y2, XW, secs, true); p2.push(b.svg); y2 += b.h + 10; }
+      if (overflow.charts) {                                        // diagramas que no entraban en la hoja 1
+        const f2 = figure(X0, y2, XW, rot.top - 8 - y2, true, overflow.charts, true);
+        p2.push(f2.svg); y2 += f2.h + 10; hcOut = Math.min(hcOut, f2.hc);
+      }
       if (overflow.kind === 'tables') overflow.tabs.forEach(t => { const dt = dataTable(X0, y2, XW, t, rot.top - 8 - y2); p2.push(dt.svg); y2 += dt.h + 10; });
       p2.push(rot.svg);
       pages.push(p2.join(''));
     }
     const wrapSvg = body => `<svg xmlns="${NS}" width="${PW}" height="${PH}" viewBox="0 0 ${PW} ${PH}" font-family="Geist">${body}</svg>`;
-    return { pages: pages.map(wrapSvg), id, qr: rot.qr, mode, k, hc: hcOut };
+    return { pages: pages.map(wrapSvg), id, qr: rot.qr, mode, k, hc: hcOut, chP2: overflow && overflow.charts ? overflow.charts.length : 0 };
   }
 
   // ══════════════ EXPORTAR ══════════════
@@ -998,6 +1010,7 @@ const LAM = (() => {
         const r = build(opts());
         pv.innerHTML = r.pages[0].replace('<svg ', '<svg role="img" aria-label="Vista previa de la hoja 1 de la lámina" ');
         info.textContent = `Hoja 1 de ${r.pages.length} · ID de cálculo ${r.id}` + (r.qr && r.qr.ok ? ` · QR de ${fmtSI(r.qr.side / MM, 3)} mm (módulo ${fmtSI(r.qr.mod, 2)} mm)` : '') +
+          (r.chP2 ? ` · ${r.chP2 === 1 ? 'El último diagrama pasa' : `Los últimos ${r.chP2} diagramas pasan`} a la hoja 2 (en la hoja 1 quedarían demasiado bajos).` : '') +
           (r.hc < 80 ? ' · Los diagramas quedan bajos: con menos diagramas (o sin el esquema) se leen mejor.' : '') +
           (isLocal() && r.qr && r.qr.ok ? ' · Copia local: el QR abre el cálculo en mm1fem.netlify.app.' : '') +
           (r.qr && !r.qr.ok && _url ? ' · Sin QR: el enlace de este cálculo no entra en el QR (pasa con secciones dibujadas con muchos vértices o radios). Se puede compartir igual con Compartir o guardando el archivo.' : '');
